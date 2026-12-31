@@ -37,6 +37,7 @@ struct StartInfo {
 };
 bool Start(const StartInfo& info);
 bool Wanted();             // CbvMirror != 0: memstats installs the device hooks, osd the ExecuteCommandLists hook
+void Stop();               // no more submissions come to OnEcl: redirects end for the session
 bool WantsPresentHook();   // = Wanted() (osd installs its queue/present hooks)
 
 // memstats.cpp device hooks

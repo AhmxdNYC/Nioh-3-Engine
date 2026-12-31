@@ -1,0 +1,20 @@
+Nioh 3 mod crash report
+=======================
+time:      2030-01-04 11:59:00 (local)
+reason:    unhandled exception 0xC0000005 ACCESS_VIOLATION
+uptime:    100 s since mod start
+exe base:  0x7ff600000000, game build 3.00.02 (Steam), supported: yes
+
+-- mod build --
+  Nioh3EngineFix.dll  sha256 cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc  (1000000 bytes)
+
+-- performance (last ~10 s) --
+  threads (last 30 s, 100 threads, % of one core): busiest [App]Game 30%; top: Nioh3.exe+0x999999 / present 2%
+
+-- exception --
+code:      0xC0000005 ACCESS_VIOLATION
+address:   0x7ff600abc123 = Nioh3.exe+0xabc123
+access:    read of 0x10
+
+-- who crashed (best guess) --
+verdict:   THE GAME: Nioh3.exe+0xabc123, no mod on the unwound stack

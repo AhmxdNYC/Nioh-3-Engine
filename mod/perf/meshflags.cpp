@@ -5,6 +5,8 @@
 #include "../shared/gamerva.h"
 #include <intrin.h>
 #include <tlhelp32.h>
+#include "../shared/codepatch.h"
+#include "../shared/codehash_calc.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -19,11 +21,10 @@ namespace {
 
 // ---- DLC2 (and v2.02): MeshletUpdateEntryFlags 419A8 (-> DLC2 9CA58..9CC45, 494 bytes, patches.json deps MA) and helper 4A5768 (-> DLC2 385C24..385C3C) ----
 constexpr uint32_t kSite = 0x419A8, kResume = 0x419AD, kLen = 494;
-constexpr uint32_t kFnvStock = 0x25DF1831u;     // DLC2 stock bytes (= the MA deps hash)
-constexpr uint32_t kFnvMa = 0x897D1D13u;        // DLC2 stock + MA's 16 sites 9CA98..9CC2B ("new" bytes of patches.json MA2a..)
-constexpr uint32_t kFnvStockV202 = 0xFD5C39B9u; // v2.02 stock bytes
-constexpr uint32_t kFnvMaV202 = 0x188D0B5Bu;    // v2.02 stock + MA's 16 sites 419E8..41B7B
-constexpr uint32_t kHelper = 0x4A5768, kHelperLen = 0x19, kFnvHelper = 0xAB285DDDu;
+constexpr uint32_t kHelper = 0x4A5768;
+constexpr codehash::Region kStock = {kSite, kLen, 0x4A702F94, {0x18}};  // the call at +17h goes to the helper: checked in Start
+constexpr codehash::Region kMa = {kSite, kLen, 0x24DF7F96, {0x18}};     // stock + MA's 16 sites ("new" bytes of patches.json MA2a..)
+constexpr codehash::Region kHelperFn = {kHelper, 0x19, 0xAB285DDD};
 const uint8_t kProlog[] = {0x48, 0x89, 0x5C, 0x24, 0x08};  // mov [rsp+8],rbx
 // #194914: the stock trampoline returns to the byte-checked site + 5, never to a second lookup of kResume (Grva 0 on another
 // build = the PE header)
@@ -76,82 +77,20 @@ struct Write {
     uint8_t bytes[24];
     unsigned len;
 };
-// One Write per drawprep group (DQ, P1E7, W1B, RPA). FrozenWrite's saved-protection array is sized from this constant:
-// 1.7.42 grew Start's Write array to 4 while FrozenWrite kept `DWORD oldProt[2]`, so with three or four groups on
-// VirtualProtect wrote past it into the spilled `w` pointer ([rsp+38h] in the 1.7.42 build); the clash check then read
-// through that garbage pointer while every game thread was suspended: access violation in the frozen section = boot hang,
-// no window, 0 CPU (run8 Block A, all four groups on). tests\test_patterns.py checks the sizes.
-constexpr int kMaxWrites = 1;
-
-// Same scheme as dllmain.cpp ApplyBatch: all other threads suspended, none stopped strictly inside a site (a thread at
-// a site's first byte is at an instruction boundary in both encodings). No heap / CRT use while threads are suspended.
-bool FrozenWrite(Write* w, int n) {
-    if (n < 0 || n > kMaxWrites) return false;
-    DWORD oldProt[kMaxWrites] = {};
-    for (int i = 0; i < n; ++i)
-        if (!VirtualProtect(w[i].at, w[i].len, PAGE_EXECUTE_READWRITE, &oldProt[i])) {
-            for (int j = 0; j < i; ++j) { DWORD t; VirtualProtect(w[j].at, w[j].len, oldProt[j], &t); }
-            return false;
-        }
-    const DWORD self = GetCurrentThreadId(), pid = GetCurrentProcessId();
-    constexpr int kMaxT = 1024;
-    static DWORD tids[kMaxT];
-    static HANDLE hs[kMaxT];
-    static bool sus[kMaxT];
-    bool written = false;
-    for (int attempt = 0; attempt < 200 && !written; ++attempt) {
-        int nt = 0;
-        HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-        if (snap != INVALID_HANDLE_VALUE) {
-            THREADENTRY32 te{};
-            te.dwSize = sizeof(te);
-            for (BOOL ok = Thread32First(snap, &te); ok && nt < kMaxT; ok = Thread32Next(snap, &te))
-                if (te.th32OwnerProcessID == pid && te.th32ThreadID != self) tids[nt++] = te.th32ThreadID;
-            CloseHandle(snap);
-        }
-        int nh = 0;
-        for (int i = 0; i < nt; ++i)
-            if (HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, tids[i])) hs[nh++] = h;
-        // ---- frozen section ----
-        for (int i = 0; i < nh; ++i) sus[i] = SuspendThread(hs[i]) != (DWORD)-1;
-        bool clash = false;
-        for (int i = 0; i < nh && !clash; ++i) {
-            if (!sus[i]) continue;
-            CONTEXT ctx{};
-            ctx.ContextFlags = CONTEXT_CONTROL;
-            if (!GetThreadContext(hs[i], &ctx)) continue;
-            for (int k = 0; k < n; ++k)
-                if (ctx.Rip > (uintptr_t)w[k].at && ctx.Rip < (uintptr_t)w[k].at + w[k].len) { clash = true; break; }
-        }
-        if (!clash) {
-            for (int k = 0; k < n; ++k) memcpy(w[k].at, w[k].bytes, w[k].len);
-            FlushInstructionCache(GetCurrentProcess(), nullptr, 0);
-            written = true;
-        }
-        for (int i = 0; i < nh; ++i)
-            if (sus[i]) ResumeThread(hs[i]);
-        // ---- end frozen section ----
-        for (int i = 0; i < nh; ++i) CloseHandle(hs[i]);
-        if (!written) Sleep(1 + attempt % 4);
-    }
-    for (int i = 0; i < n; ++i) { DWORD t; VirtualProtect(w[i].at, w[i].len, oldProt[i], &t); }
-    if (!written) return false;
-    for (int i = 0; i < n; ++i)
-        if (memcmp(w[i].at, w[i].bytes, w[i].len) != 0) return false;
-    return true;
-}
-
 // #194914: Grva() 0 (pattern missing on another build) is a mismatch, never a compare / hash of the PE header
 bool Same(uintptr_t base, uint32_t rva, const uint8_t* b, size_t n) {
     return Grva(rva) && memcmp((const void*)(base + Grva(rva)), b, n) == 0;
 }
 
-uint32_t Fnv1a(uintptr_t base, uint32_t rva, uint32_t n) {
-    uint32_t h = 0x811C9DC5u;
-    if (!Grva(rva)) return 0;  // every expected hash is nonzero
-    const uint8_t* p = (const uint8_t*)(base + Grva(rva));
-    for (uint32_t i = 0; i < n; ++i) h = (h ^ p[i]) * 0x01000193u;
-    return h;
+bool Known(uintptr_t base, const codehash::Region& r) {
+    return Grva(r.rva) && codehash::Is((const uint8_t*)(base + Grva(r.rva)), r);
+}
+// the call at +17h of the function goes to the helper (its distance is not part of the hash)
+bool CallsHelper(uintptr_t base) {
+    const uintptr_t at = base + Grva(kSite) + 0x17;
+    int32_t d;
+    memcpy(&d, (const void*)(at + 1), 4);
+    return *(const uint8_t*)at == 0xE8 && at + 5 + (intptr_t)d == base + Grva(kHelper);
 }
 
 }  // namespace
@@ -175,11 +114,9 @@ void Start(const StartInfo& info) {
     const int key = (int)patchdef::SecIniInt(L"Patches", L"C419", 0, info.iniPath);
     if (key != 1 && key != 2) return;
     const uintptr_t b = info.base;
-    const uint32_t h = Fnv1a(b, kSite, kLen);
-    const bool isStock = (h == kFnvStock || h == kFnvStockV202);
-    const bool isMa = (h == kFnvMa || h == kFnvMaV202);
-    if ((!isStock && !isMa) || Fnv1a(b, kHelper, kHelperLen) != kFnvHelper || !Same(b, kSite, kProlog, sizeof(kProlog))) {
-        g_log("C419: MeshletUpdateEntryFlags 419A8..41B95 / 4A5768 differ from DLC2/v2.02 (another mod or a probe?) - skipped");
+    const bool isStock = Known(b, kStock), isMa = Known(b, kMa);
+    if ((!isStock && !isMa) || !Known(b, kHelperFn) || !CallsHelper(b) || !Same(b, kSite, kProlog, sizeof(kProlog))) {
+        g_log("C419: MeshletUpdateEntryFlags 419A8..41B95 / 4A5768 are not the game code I know - skipped");
         PSkip_Off("EngineFix", "C419", "C419");  // #163749
         return;
     }
@@ -219,7 +156,7 @@ void Start(const StartInfo& info) {
     w.bytes[0] = 0xE9;
     const int32_t r2 = (int32_t)dSite;
     memcpy(w.bytes + 1, &r2, 4);
-    if (!FrozenWrite(&w, 1)) {
+    if (!codepatch::FrozenWrite<1>(&w, 1)) {
         g_log("C419: site write failed (a thread kept sitting inside 419A8..419AC) - not installed");
         PSkip_Off("EngineFix", "C419 (site write failed)", "C419");  // #169683
         g_enable = 0;

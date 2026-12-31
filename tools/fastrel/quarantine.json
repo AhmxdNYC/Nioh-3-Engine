@@ -1,0 +1,4 @@
+{
+ "_comment": "Known failures, each with the reason and what would clear it. fastrel.py shows them as QUARANTINED on every run (not silently), does not fail on them, and shows XPASS when one passes again (then delete the entry). Add an entry only with a reason; never to get a release out.",
+ "jobs": {}
+}

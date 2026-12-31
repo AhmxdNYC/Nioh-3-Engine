@@ -1,5 +1,5 @@
 // #106253: one-time [Menu] ButtonStyle Xbox -> Auto migration on real ini files (old / fresh / already migrated / other values).
-#include "../src/btnstyle_migrate.h"
+#include "btnstyle_migrate.h"
 #include <cstdio>
 #include <string>
 static int g_fail = 0, g_n = 0;

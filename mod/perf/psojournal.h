@@ -10,14 +10,14 @@
 // What it does (D3D12 level, nothing in Nioh3.exe is patched):
 //   * hooks ID3D12Device::CreateGraphicsPipelineState / CreateComputePipelineState / CreateRootSignature and
 //     ID3D12Device2::CreatePipelineState (stream) on the vtable of the device the engine creates. The device comes from
-//     psoswap's D3D12CreateDevice IAT hook (psoswap arms it when PJ != 0; it then only reports the device).
+//     the Pso tool (pso_client.h: on_device, asked for when PJ != 0).
 //   * every PSO the engine creates successfully is serialized (all desc fields, shader stages as content keys, the root
 //     signature as its serialized blob's key, the input layout with its semantic names; a cached-PSO blob is dropped)
 //     and appended to <ini folder>\Nioh3EngineFix_pj\pj_<os>_<gpu>_sm<NN>.bin - one file per device class - with each
 //     shader / root-signature blob stored once. Padding is zeroed, so a desc gets the same key in every session.
 //   * the next launch reads the journal and, once the title screen is idle (G+58Ah clear, no engine PSO create for
 //     PJ_QuietMs), creates on ONE lowest-priority background thread every journaled PSO the engine has not created in
-//     this session yet, through the same device method the engine used (and the hooks below PJ, e.g. psoswap), then
+//     this session yet, through the same device method the engine used (and the hooks below PJ, e.g. the Pso tool's), then
 //     releases it. The driver's in-memory and disk caches are warm when the engine asks for the same PSO; the game's
 //     own ComputePsoWarmOrCache 2EC8BF4 does exactly this for 16 compute PSOs at boot.
 //
@@ -53,7 +53,7 @@
 // driver version, size, Hash128 of the blob, and D3D12's own check (DRIVER_VERSION_MISMATCH / ADAPTER_NOT_FOUND). Off on
 // Wine and when ShaderSwap / GPUProf 2 / GIProbe / GIMerge hook PSO creation. Works with or without PJ.
 // ini ([Patches]):  PJ = 0 off | 1 journal + prewarm | 2 journal only;  PJ_MaxMB = 64;  PJ_QuietMs = 3000;
-//                   PJH = 0 | 1 | 2;  PJ_KeepMax = 4096;  PL = 0 | 1 (default) | 2;  PL_MaxMB = 1024
+//                   PJH = 0 | 1 | 2;  PJ_KeepMax = 4096;  PJ_KeepOverUpdate = 0 | 1 (default);  PL = 0 | 1 (default) | 2;  PL_MaxMB = 1024
 #pragma once
 #include "lever.h"
 #include <cstddef>
@@ -66,6 +66,7 @@ struct StartInfo : lever::Base {  // log, iniPath (lever.h)
     uintptr_t base = 0;                           // Nioh3.exe image base (title gate reads [base+4759910]+58Ah)
     bool knownBuild = false;                      // title gate: 3.00.02, or any DLC2 build once GameMain is found by pattern; else quiet time only
     bool wine = false;                            // part of the journal's device-class name
+    bool shaderSwap = false;                      // the Shader Optimizer swaps shaders this session: PL = 1 is refused
     // tests only (tests\pj_harness.cpp): override the folder / quiet time, start the prewarm without the quiet gate
     const wchar_t* folder = nullptr;
     int quietMs = -1;
@@ -73,11 +74,11 @@ struct StartInfo : lever::Base {  // log, iniPath (lever.h)
     int bootLongQuietMs = -1;  // boot gate fallback: quiet time that opens it whatever the count (default 60000)
 };
 
-// [Patches] PJ != 0 (dllmain passes this to psoswap so its D3D12CreateDevice hook is armed and reports the device).
+// [Patches] PJ != 0 (dllmain passes this to psotool::Start, which asks the Pso tool for the device).
 bool Wanted(const wchar_t* iniPath, bool wine = false);  // wine: PL = 1 is off on Proton/Wine (v2.0.16)
 // Reads the ini; PJ = 0 -> nothing at all. Otherwise starts the writer / prewarm threads (they wait for the device).
 void Start(const StartInfo& info);
-// Every device the engine creates (called from psoswap's D3D12CreateDevice hook, any thread). Hooks its vtable once.
+// Every device the engine creates (called by the Pso tool, any thread). Hooks its vtable once.
 void OnDevice(void* device);
 
 struct Stats {
@@ -104,6 +105,8 @@ struct Stats {
     uint64_t bootCreates = 0;    // engine creates during the boot list (not journaled)
     int handover = 0;            // PJH value (0 off)
     uint64_t handed = 0;         // engine creates answered with a prewarmed PSO
+    uint64_t playN = 0, playSlow = 0;  // creates after the boot list that D3D12 really made (not `handed`); of those the slow ones
+    double playMs = 0, playMaxMs = 0;  // their time, on the thread that asked
     uint64_t handMiss = 0;       // engine creates after boot with the switch on and no prewarmed PSO (compiled as usual)
     uint64_t kept = 0;           // prewarmed PSOs waiting for the engine
     uint64_t keepRefused = 0;    // prewarmed but released: PJ_KeepMax reached

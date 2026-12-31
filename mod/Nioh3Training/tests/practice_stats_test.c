@@ -38,10 +38,6 @@ int main(void) {
     assert(PstStep(PS_BOSS_KI_DRAIN, 0, 1) == 5 && PstStep(PS_BOSS_KI_DRAIN, 5, -1) == 0 && PstStep(PS_BOSS_KI_DRAIN, 1000, 1) == 1000 && PstStep(PS_BOSS_KI_DRAIN, 40, -1) == 30);
     assert(PstStep(PS_PLAYER_INF_KI, 0, 0) == 1 && PstStep(PS_PLAYER_INF_KI, 1, 0) == 0 && PstStep(PS_PLAYER_INF_KI, 0, 1) == 1 && PstStep(PS_PLAYER_INF_KI, 1, -1) == 0);
     // damage scaling
-    assert(PstScaleDmg(400, 100) == 400 && PstScaleDmg(400, 200) == 800 && PstScaleDmg(400, 50) == 200 && PstScaleDmg(400, 0) == 0);
-    assert(PstScaleDmg(1, 10) == 1 /* never rounds a real hit to 0 */ && PstScaleDmg(5, 25) == 1 && PstScaleDmg(7, 50) == 4);
-    assert(PstScaleDmg(0, 500) == 0 && PstScaleDmg(-30, 500) == -30 /* heals untouched */);
-    assert(PstScaleDmg(0x7FFFFFFF, 1000) == 0x7FFFFFFF /* no overflow */);
     // boss Ki drain in Ki per second (live boss Ki 1040)
     float k = 0; const float K = 1040.0f;
     assert(!PstKiDrain(0, 50, 0, 0, 0, 0, 1000, K, &k));  // OFF
@@ -57,26 +53,29 @@ int main(void) {
     assert(!PstPlayerKiRefill(0, 10, 100) && PstPlayerKiRefill(1, 10, 100) && !PstPlayerKiRefill(1, 100, 100) && !PstPlayerKiRefill(1, 99.8f, 100));
     assert(!PstPlayerKiRefill(1, 0, 0) && !PstPlayerKiRefill(1, 0, 1e9f) && !PstPlayerKiRefill(1, 0, -5));  // garbage read: no write
     // boss speed + infinite ninjutsu
-    assert(c.v[PS_BOSS_SPEED] == 100 && c.v[PS_PLAYER_INF_NIN] == 0 && PS_N == 43);
+    assert(c.v[PS_BOSS_SPEED] == 100 && c.v[PS_PLAYER_INF_NIN] == 0 && PS_N == 45);
     // human #156969/#156988 Dark Realm whole fight: appended id 41, an OFF-by-default 0/1 toggle
     assert(PS_DARK_REALM == 41 && c.v[PS_DARK_REALM] == 0 && PstIsToggle(PS_DARK_REALM) && PstClamp(PS_DARK_REALM, 5) == 1 && PstStep(PS_DARK_REALM, 0, 0) == 1);
     assert(PstClamp(PS_BOSS_SPEED, 0) == 10 && PstClamp(PS_BOSS_SPEED, 999) == 300 && PstClamp(PS_PLAYER_INF_NIN, 7) == 1);
     assert(PstStep(PS_BOSS_SPEED, 100, 1) == 125 && PstStep(PS_BOSS_SPEED, 100, -1) == 75 && PstStep(PS_BOSS_SPEED, 10, -1) == 10 && PstStep(PS_BOSS_SPEED, 300, 1) == 300);
     assert(PstStep(PS_PLAYER_INF_NIN, 0, 0) == 1 && PstStep(PS_PLAYER_INF_NIN, 1, 0) == 0);
-    assert(PstSpeedScale(100, 1.0f) == 1.0f && PstSpeedScale(50, 1.0f) == 0.5f && PstSpeedScale(200, 0.75f) == 1.5f);
-    assert(PstSpeedScale(50, 0.0f) == 0.0f /* hit-stop stays 0 */ && PstSpeedScale(50, -1.0f) == -1.0f && PstSpeedScale(50, 1e9f) == 1e9f);
     assert(PstNinjutsuFill(1, 10, 100) && !PstNinjutsuFill(0, 10, 100) && !PstNinjutsuFill(1, 100, 100) && !PstNinjutsuFill(1, 0, 0) && !PstNinjutsuFill(1, 0, 1e9f));
-    assert(c.v[PS_PLAYER_SPEED] == 100 && PS_N == 43 && PstClamp(PS_PLAYER_SPEED, 0) == 10 && PstClamp(PS_PLAYER_SPEED, 999) == 300);
+    assert(c.v[PS_PLAYER_SPEED] == 100 && PS_N == 45 && PstClamp(PS_PLAYER_SPEED, 0) == 10 && PstClamp(PS_PLAYER_SPEED, 999) == 300);
     // pc #57367 infinite soul cores: an OFF-by-default 0/1 toggle
     assert(PS_PLAYER_INF_SOUL == 35 && c.v[PS_PLAYER_INF_SOUL] == 0 && PstIsToggle(PS_PLAYER_INF_SOUL) && PstClamp(PS_PLAYER_INF_SOUL, 5) == 1 && PstStep(PS_PLAYER_INF_SOUL, 0, 0) == 1);
     assert(PstStep(PS_PLAYER_SPEED, 100, 1) == 125 && PstStep(PS_PLAYER_SPEED, 100, -1) == 75 && PstStep(PS_PLAYER_SPEED, 300, 1) == 300);
+    // Arts Proficiency always full / never ends: appended ids, OFF by default; works everywhere offline (no mode lock), Training on
+    assert(PS_AP_FULL == 43 && PS_AP_HOLD == 44 && !c.v[PS_AP_FULL] && !c.v[PS_AP_HOLD] && PstIsToggle(PS_AP_FULL) && PstIsToggle(PS_AP_HOLD) && PstClamp(PS_AP_FULL, 5) == 1);
+    assert(PstApOn(1, 1, 1, 0, 0) && PstApOn(1, 1, 0, 0, 0) && PstApOn(1, 1, 1, 1, 0) && !PstApOn(0, 1, 1, 0, 0) && !PstApOn(1, 0, 1, 0, 0) && !PstApOn(1, 1, 1, 0, 1) && !PstApOn(1, 1, 1, 0, -1));
+    assert(!PstApWhy(1, 1, 1, 0, 0) && !PstApWhy(1, 1, 0, 0, 0) && !PstApWhy(1, 1, 1, 1, 0) && strstr(PstApWhy(0, 1, 1, 0, 0), "switches") && strstr(PstApWhy(1, 0, 1, 0, 0), "Training is off"));
+    assert(!strcmp(PstApWhy(1, 1, 1, 0, 1), "online play") && strstr(PstApWhy(1, 1, 1, 0, -1), "cannot tell"));  // the log names the condition
     // damage multiplier by attacker side: player hits -> dealt, Training boss hits -> boss, everyone else x1
     assert(PstDmgPct(1, 0, 0, 200, 50) == 200 && PstDmgPct(0, 1, 1, 200, 50) == 50 && PstDmgPct(0, 1, 0, 200, 50) == 50);
     assert(PstDmgPct(0, 0, 1, 200, 50) == 100 /* an ally / NPC / unknown attacker hitting the player */ && PstDmgPct(0, 0, 0, 200, 50) == 100);
-    /* TASK #136492: Soul core damage = a soul-core yokai hit on anyone but the player; default 100, 10..1000 */
-    assert(PstSoulDmgPct(1, 0, 300) == 300 && PstSoulDmgPct(1, 1, 300) == 100 && PstSoulDmgPct(0, 0, 300) == 100);
-    assert(PstDefault(PS_SOUL_DMG) == 200 && PstClamp(PS_SOUL_DMG, 0) == 10 && PstClamp(PS_SOUL_DMG, 5000) == 1000 && !PstIsToggle(PS_SOUL_DMG));
-    // TASK #148044: transformations get their own value, default 4x; 400 is a slider stop (300 -> 400 -> 500)
+    // 36 / 37 have no setting any more: no key, never read or written, the ids after them keep their numbers
+    assert(PS_FREE_36 == 36 && PS_FREE_37 == 37 && !PstDefault(PS_FREE_36) && !PstDefault(PS_FREE_37) && !PstClamp(PS_FREE_36, 500) && !PstClamp(PS_FREE_37, 500));
+    // Practice's % goes on top of what another user of the Combat tool set for the hit: they multiply, 100 % on either side changes nothing
+    assert(PstPctOnTop(100, 200) == 200 && PstPctOnTop(200, 100) == 200 && PstPctOnTop(400, 50) == 200 && PstPctOnTop(150, 200) == 300 && PstPctOnTop(200, 0) == 0 && PstPctOnTop(100000, 1000) == 100000);
     // human #156704: whole frame meter size and position
     assert(PS_FRAME_SCALE == 38 && PS_FRAME_X == 39 && PS_FRAME_Y == 40 && c.v[PS_FRAME_SCALE] == 100 && c.v[PS_FRAME_X] == -1 && c.v[PS_FRAME_Y] == -1);
     assert(PstClamp(PS_FRAME_SCALE, 10) == 50 && PstClamp(PS_FRAME_SCALE, 999) == 150 && PstClamp(PS_FRAME_X, -5) == -1 && PstClamp(PS_FRAME_X, 300) == 100 && PstClamp(PS_FRAME_Y, 95) == 90);
@@ -84,11 +83,8 @@ int main(void) {
     assert(PstStep(PS_FRAME_X, -1, 1) == 55 && PstStep(PS_FRAME_X, -1, -1) == 45 && PstStep(PS_FRAME_X, 55, 1) == 60 && PstStep(PS_FRAME_X, 100, 1) == 100 && PstStep(PS_FRAME_X, 0, -1) == 0 && PstStep(PS_FRAME_X, 40, 0) == -1);
     assert(PstStep(PS_FRAME_Y, -1, 1) == 70 && PstStep(PS_FRAME_Y, 90, 1) == 90 && PstStep(PS_FRAME_Y, 5, -1) == 0 && PstFromIni(PS_FRAME_Y, -1) == -1 && PstToIni(PS_FRAME_X, -1) == -1);
     assert(!PstIsToggle(PS_FRAME_SCALE) && !PstIsToggle(PS_FRAME_X) && !PstIsToggle(PS_FRAME_Y));
-    assert(PS_SOUL_DMG_TF == 37 && PstDefault(PS_SOUL_DMG_TF) == 400 && PstClamp(PS_SOUL_DMG_TF, 0) == 10 && PstClamp(PS_SOUL_DMG_TF, 5000) == 1000 && !PstIsToggle(PS_SOUL_DMG_TF));
-    assert(PstStep(PS_SOUL_DMG_TF, 300, 1) == 400 && PstStep(PS_SOUL_DMG_TF, 400, 1) == 500 && PstStep(PS_SOUL_DMG_TF, 400, -1) == 300);
-    assert(PstSoulDmgPct(1, 0, 400) == 400 && PstSoulDmgPct(1, 1, 400) == 100 && PstSoulDmgPct(0, 0, 400) == 100);
     assert(PstDmgPct(1, 0, 1, 200, 50) == 100 /* the player hurting itself */ && PstDmgPct(1, 1, 0, 200, 0) == 200 /* player wins */);
-    assert(PstScaleDmg(400, PstDmgPct(0, 1, 1, 100, 0)) == 0 && PstScaleDmg(400, PstDmgPct(1, 0, 0, 10, 100)) == 40);
+    assert(PstDmgPct(0, 1, 1, 100, 0) == 0 && PstDmgPct(1, 0, 0, 10, 100) == 10);  // the scale itself: tools/combat/tests/combat_calc_test.c
     // frame meter toggle (default OFF)
     assert(c.v[PS_FRAME_METER] == 0 && PstDefault(PS_FRAME_METER) == 0 && PstIsToggle(PS_FRAME_METER) && !PstIsToggle(PS_BOSS_SPEED));
     assert(PstClamp(PS_FRAME_METER, 5) == 1 && PstClamp(PS_FRAME_METER, -1) == 0);
@@ -193,9 +189,9 @@ int main(void) {
       assert(!PstWeatherValue(PS_WX_CLEAR, PS_EF_TEMP, &v) && !PstWeatherValue(PS_WX_CLEAR, PS_EF_GUST, &v) && !PstWeatherValue(PS_WX_CLEAR, PS_EF_HUMID, &v));
       assert(PstWeatherValue(PS_WX_OVERCAST, PS_EF_CLOUDY, &v) && v == 1.0f && PstWeatherValue(PS_WX_OVERCAST, PS_EF_HUMID, &v) && v == 0.7f && PstWeatherValue(PS_WX_OVERCAST, PS_EF_PRECIP, &v) && v == 0.0f);
       assert(PstWeatherValue(PS_WX_OVERCAST, PS_EF_CLEAR, &v) && v == 0.0f && !PstWeatherValue(PS_WX_OVERCAST, PS_EF_TEMP, &v));
-      assert(PstWeatherValue(PS_WX_RAIN, PS_EF_PRECIP, &v) && v == 0.2f && PstWeatherValue(PS_WX_RAIN, PS_EF_RAINDROP, &v) && v == 1.0f && !PstWeatherValue(PS_WX_RAIN, PS_EF_GUST, &v));
+      assert(PstWeatherValue(PS_WX_RAIN, PS_EF_PRECIP, &v) && v == 0.2f && PstWeatherValue(PS_WX_RAIN, PS_EF_RAINDROP, &v) && v == 1.0f && !PstWeatherValue(PS_WX_RAIN, PS_EF_GUST, &v) && PstWeatherValue(PS_WX_RAIN, PS_EF_TEMP, &v) && v == 10.0f);
       assert(PstWeatherValue(PS_WX_STORM, PS_EF_PRECIP, &v) && v == 0.25f && PstWeatherValue(PS_WX_STORM, PS_EF_FOGSCATTER, &v) && v == 12.0f && PstWeatherValue(PS_WX_STORM, PS_EF_GUST, &v) && v == 750.0f);
-      assert(PstWeatherValue(PS_WX_STORM, PS_EF_GUSTINT, &v) && v == 550.0f && PstWeatherValue(PS_WX_STORM, PS_EF_TREEWIND, &v) && v == 2.0f && !PstWeatherValue(PS_WX_STORM, PS_EF_TEMP, &v));
+      assert(PstWeatherValue(PS_WX_STORM, PS_EF_GUSTINT, &v) && v == 550.0f && PstWeatherValue(PS_WX_STORM, PS_EF_TREEWIND, &v) && v == 2.0f && PstWeatherValue(PS_WX_STORM, PS_EF_TEMP, &v) && v == 10.0f);
       assert(PstWeatherValue(PS_WX_SNOW, PS_EF_TEMP, &v) && v == -20.0f && PstWeatherValue(PS_WX_SNOW, PS_EF_PRECIP, &v) && v == 0.2f && !PstWeatherValue(PS_WX_SNOW, PS_EF_GUST, &v)); }
     // per-frame override + Stock restore. (a) the game re-fills S every frame: nothing to restore, stock tracks the preset
     {   PstEnvField e; memset(&e, 0, sizeof e); float s = 0.43f, o = 9;

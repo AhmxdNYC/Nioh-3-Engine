@@ -1,0 +1,419 @@
+menu get XPRE: ok, Visual quality preset (changes look) (XPRE) = game (all off) (value 0)
+menu set XPRE on: ok, Visual quality preset (changes look) (XPRE) = preset 1 (value 1) | [ExtraPerf] Preset = 0 | [ExtraPerf] XCLD = 1 | [ExtraPerf] XRES = 0 | [ExtraPerf] XHALF = 0 | [Perf] VrsCeiling = 0
+menu set XPRE off: ok, Visual quality preset (changes look) (XPRE) = game (all off) (value 0) | [ExtraPerf] Preset = 0 | [ExtraPerf] XCLD = 0 | [ExtraPerf] XRES = 0 | [ExtraPerf] XHALF = 0 | [Perf] VrsCeiling = 0
+menu set XPRE 0: ok, Visual quality preset (changes look) (XPRE) = game (all off) (value 0) | [ExtraPerf] Preset = 0 | [ExtraPerf] XCLD = 0 | [ExtraPerf] XRES = 0 | [ExtraPerf] XHALF = 0 | [Perf] VrsCeiling = 0
+menu set XPRE 1: ok, Visual quality preset (changes look) (XPRE) = preset 1 (value 1) | [ExtraPerf] Preset = 0 | [ExtraPerf] XCLD = 1 | [ExtraPerf] XRES = 0 | [ExtraPerf] XHALF = 0 | [Perf] VrsCeiling = 0
+menu set XPRE 2: ok, Visual quality preset (changes look) (XPRE) = preset 2 (value 2) | [ExtraPerf] Preset = 0 | [ExtraPerf] XCLD = 1 | [ExtraPerf] XRES = 0 | [ExtraPerf] XHALF = 0 | [Perf] VrsCeiling = 0
+menu set XPRE 3: ok, Visual quality preset (changes look) (XPRE) = preset 3 (value 3) | [ExtraPerf] Preset = 0 | [ExtraPerf] XCLD = 2 | [ExtraPerf] XRES = 0 | [ExtraPerf] XHALF = 0 | [Perf] VrsCeiling = 0
+menu set XPRE 5: ok, Visual quality preset (changes look) (XPRE) = preset 5 (value 5) | [ExtraPerf] Preset = 0 | [ExtraPerf] XCLD = 2 | [ExtraPerf] XRES = 0 | [ExtraPerf] XHALF = 0 | [Perf] VrsCeiling = 0
+menu set XPRE 6: ok, Visual quality preset (changes look) (XPRE) = preset 6 (value 6) | [ExtraPerf] Preset = 0 | [ExtraPerf] XCLD = 2 | [ExtraPerf] XRES = 3 | [ExtraPerf] XHALF = 0 | [Perf] VrsCeiling = 0
+menu set XPRE 12: ok, Visual quality preset (changes look) (XPRE) = preset 8 (value 8) | [ExtraPerf] Preset = 0 | [ExtraPerf] XCLD = 2 | [ExtraPerf] XRES = 4 | [ExtraPerf] XHALF = 0 | [Perf] VrsCeiling = 0
+menu set XPRE 16: ok, Visual quality preset (changes look) (XPRE) = preset 8 (value 8) | [ExtraPerf] Preset = 0 | [ExtraPerf] XCLD = 2 | [ExtraPerf] XRES = 4 | [ExtraPerf] XHALF = 0 | [Perf] VrsCeiling = 0
+menu set XPRE 31: ok, Visual quality preset (changes look) (XPRE) = preset 8 (value 8) | [ExtraPerf] Preset = 0 | [ExtraPerf] XCLD = 2 | [ExtraPerf] XRES = 4 | [ExtraPerf] XHALF = 0 | [Perf] VrsCeiling = 0
+menu set XPRE 40: ok, Visual quality preset (changes look) (XPRE) = preset 8 (value 8) | [ExtraPerf] Preset = 0 | [ExtraPerf] XCLD = 2 | [ExtraPerf] XRES = 4 | [ExtraPerf] XHALF = 0 | [Perf] VrsCeiling = 0
+menu set XPRE 99: ok, Visual quality preset (changes look) (XPRE) = preset 8 (value 8) | [ExtraPerf] Preset = 0 | [ExtraPerf] XCLD = 2 | [ExtraPerf] XRES = 4 | [ExtraPerf] XHALF = 0 | [Perf] VrsCeiling = 0
+menu set XPRE -1: ok, Visual quality preset (changes look) (XPRE) = game (all off) (value 0) | [ExtraPerf] Preset = 0 | [ExtraPerf] XCLD = 0 | [ExtraPerf] XRES = 0 | [ExtraPerf] XHALF = 0 | [Perf] VrsCeiling = 0
+menu set XPRE -7: ok, Visual quality preset (changes look) (XPRE) = game (all off) (value 0) | [ExtraPerf] Preset = 0 | [ExtraPerf] XCLD = 0 | [ExtraPerf] XRES = 0 | [ExtraPerf] XHALF = 0 | [Perf] VrsCeiling = 0
+menu set XPRE 1: ok, Visual quality preset (changes look) (XPRE) = preset 1 (value 1) | [ExtraPerf] Preset = 0 | [ExtraPerf] XCLD = 1 | [ExtraPerf] XRES = 0 | [ExtraPerf] XHALF = 0 | [Perf] VrsCeiling = 0
+menu set XPRE 0: ok, Visual quality preset (changes look) (XPRE) = game (all off) (value 0) | [ExtraPerf] Preset = 0 | [ExtraPerf] XCLD = 0 | [ExtraPerf] XRES = 0 | [ExtraPerf] XHALF = 0 | [Perf] VrsCeiling = 0
+menu get VRS: ok, World shading strength (VRS) = Off (next launch) (value 0)
+menu set VRS on: ok, World shading strength (VRS) = 2 Selective high (next launch) (value 1) | [Perf] VrsCeiling = 3 | [Perf] VrsWideExclude = 0 | [Perf] VrsLayouts = 7 | [Perf] VrsRate = 0 | [Perf] VrsSkipSkinned = 0 | [Perf] VrsKeepCharacters = 0
+menu set VRS off: ok, World shading strength (VRS) = Off (next launch) (value 0) | [Perf] VrsCeiling = 0 | [Perf] VrsWideExclude = 0 | [Perf] VrsLayouts = 7 | [Perf] VrsRate = 0 | [Perf] VrsSkipSkinned = 0 | [Perf] VrsKeepCharacters = 0
+menu set VRS 0: ok, World shading strength (VRS) = Off (next launch) (value 0) | [Perf] VrsCeiling = 0 | [Perf] VrsWideExclude = 0 | [Perf] VrsLayouts = 7 | [Perf] VrsRate = 0 | [Perf] VrsSkipSkinned = 0 | [Perf] VrsKeepCharacters = 0
+menu set VRS 1: ok, World shading strength (VRS) = 2 Selective high (next launch) (value 1) | [Perf] VrsCeiling = 3 | [Perf] VrsWideExclude = 0 | [Perf] VrsLayouts = 7 | [Perf] VrsRate = 0 | [Perf] VrsSkipSkinned = 0 | [Perf] VrsKeepCharacters = 0
+menu set VRS 2: ok, World shading strength (VRS) = 2 Selective high (next launch) (value 1) | [Perf] VrsCeiling = 3 | [Perf] VrsWideExclude = 0 | [Perf] VrsLayouts = 7 | [Perf] VrsRate = 0 | [Perf] VrsSkipSkinned = 0 | [Perf] VrsKeepCharacters = 0
+menu set VRS 3: ok, World shading strength (VRS) = 2 Selective high (next launch) (value 1) | [Perf] VrsCeiling = 3 | [Perf] VrsWideExclude = 0 | [Perf] VrsLayouts = 7 | [Perf] VrsRate = 0 | [Perf] VrsSkipSkinned = 0 | [Perf] VrsKeepCharacters = 0
+menu set VRS 5: ok, World shading strength (VRS) = 2 Selective high (next launch) (value 1) | [Perf] VrsCeiling = 3 | [Perf] VrsWideExclude = 0 | [Perf] VrsLayouts = 7 | [Perf] VrsRate = 0 | [Perf] VrsSkipSkinned = 0 | [Perf] VrsKeepCharacters = 0
+menu set VRS 6: ok, World shading strength (VRS) = 2 Selective high (next launch) (value 1) | [Perf] VrsCeiling = 3 | [Perf] VrsWideExclude = 0 | [Perf] VrsLayouts = 7 | [Perf] VrsRate = 0 | [Perf] VrsSkipSkinned = 0 | [Perf] VrsKeepCharacters = 0
+menu set VRS 12: ok, World shading strength (VRS) = 2 Selective high (next launch) (value 1) | [Perf] VrsCeiling = 3 | [Perf] VrsWideExclude = 0 | [Perf] VrsLayouts = 7 | [Perf] VrsRate = 0 | [Perf] VrsSkipSkinned = 0 | [Perf] VrsKeepCharacters = 0
+menu set VRS 16: ok, World shading strength (VRS) = 2 Selective high (next launch) (value 1) | [Perf] VrsCeiling = 3 | [Perf] VrsWideExclude = 0 | [Perf] VrsLayouts = 7 | [Perf] VrsRate = 0 | [Perf] VrsSkipSkinned = 0 | [Perf] VrsKeepCharacters = 0
+menu set VRS 31: ok, World shading strength (VRS) = 2 Selective high (next launch) (value 1) | [Perf] VrsCeiling = 3 | [Perf] VrsWideExclude = 0 | [Perf] VrsLayouts = 7 | [Perf] VrsRate = 0 | [Perf] VrsSkipSkinned = 0 | [Perf] VrsKeepCharacters = 0
+menu set VRS 40: ok, World shading strength (VRS) = 2 Selective high (next launch) (value 1) | [Perf] VrsCeiling = 3 | [Perf] VrsWideExclude = 0 | [Perf] VrsLayouts = 7 | [Perf] VrsRate = 0 | [Perf] VrsSkipSkinned = 0 | [Perf] VrsKeepCharacters = 0
+menu set VRS 99: ok, World shading strength (VRS) = 2 Selective high (next launch) (value 1) | [Perf] VrsCeiling = 3 | [Perf] VrsWideExclude = 0 | [Perf] VrsLayouts = 7 | [Perf] VrsRate = 0 | [Perf] VrsSkipSkinned = 0 | [Perf] VrsKeepCharacters = 0
+menu set VRS -1: ok, World shading strength (VRS) = 2 Selective high (next launch) (value 1) | [Perf] VrsCeiling = 3 | [Perf] VrsWideExclude = 0 | [Perf] VrsLayouts = 7 | [Perf] VrsRate = 0 | [Perf] VrsSkipSkinned = 0 | [Perf] VrsKeepCharacters = 0
+menu set VRS -7: ok, World shading strength (VRS) = 2 Selective high (next launch) (value 1) | [Perf] VrsCeiling = 3 | [Perf] VrsWideExclude = 0 | [Perf] VrsLayouts = 7 | [Perf] VrsRate = 0 | [Perf] VrsSkipSkinned = 0 | [Perf] VrsKeepCharacters = 0
+menu set VRS 1: ok, World shading strength (VRS) = 2 Selective high (next launch) (value 1) | [Perf] VrsCeiling = 3 | [Perf] VrsWideExclude = 0 | [Perf] VrsLayouts = 7 | [Perf] VrsRate = 0 | [Perf] VrsSkipSkinned = 0 | [Perf] VrsKeepCharacters = 0
+menu set VRS 0: ok, World shading strength (VRS) = Off (next launch) (value 0) | [Perf] VrsCeiling = 0 | [Perf] VrsWideExclude = 0 | [Perf] VrsLayouts = 7 | [Perf] VrsRate = 0 | [Perf] VrsSkipSkinned = 0 | [Perf] VrsKeepCharacters = 0
+menu get XCLD: ok, Simpler sky clouds (XCLD) = game (value 0)
+menu set XCLD on: ok, Simpler sky clouds (XCLD) = level one (value 1) | [ExtraPerf] XCLD = 1 | [ExtraPerf] Preset = 0 | [ExtraPerf] XHALF = 0
+menu set XCLD off: ok, Simpler sky clouds (XCLD) = game (value 0) | [ExtraPerf] XCLD = 0 | [ExtraPerf] Preset = 0 | [ExtraPerf] XHALF = 0
+menu set XCLD 0: ok, Simpler sky clouds (XCLD) = game (value 0) | [ExtraPerf] XCLD = 0 | [ExtraPerf] Preset = 0 | [ExtraPerf] XHALF = 0
+menu set XCLD 1: ok, Simpler sky clouds (XCLD) = level one (value 1) | [ExtraPerf] XCLD = 1 | [ExtraPerf] Preset = 0 | [ExtraPerf] XHALF = 0
+menu set XCLD 2: ok, Simpler sky clouds (XCLD) = level two (value 2) | [ExtraPerf] XCLD = 2 | [ExtraPerf] Preset = 0 | [ExtraPerf] XHALF = 0
+menu set XCLD 3: ok, Simpler sky clouds (XCLD) = level three (value 3) | [ExtraPerf] XCLD = 3 | [ExtraPerf] Preset = 0 | [ExtraPerf] XHALF = 0
+menu set XCLD 5: ok, Simpler sky clouds (XCLD) = level three (value 3) | [ExtraPerf] XCLD = 3 | [ExtraPerf] Preset = 0 | [ExtraPerf] XHALF = 0
+menu set XCLD 6: ok, Simpler sky clouds (XCLD) = level three (value 3) | [ExtraPerf] XCLD = 3 | [ExtraPerf] Preset = 0 | [ExtraPerf] XHALF = 0
+menu set XCLD 12: ok, Simpler sky clouds (XCLD) = level three (value 3) | [ExtraPerf] XCLD = 3 | [ExtraPerf] Preset = 0 | [ExtraPerf] XHALF = 0
+menu set XCLD 16: ok, Simpler sky clouds (XCLD) = level three (value 3) | [ExtraPerf] XCLD = 3 | [ExtraPerf] Preset = 0 | [ExtraPerf] XHALF = 0
+menu set XCLD 31: ok, Simpler sky clouds (XCLD) = level three (value 3) | [ExtraPerf] XCLD = 3 | [ExtraPerf] Preset = 0 | [ExtraPerf] XHALF = 0
+menu set XCLD 40: ok, Simpler sky clouds (XCLD) = level three (value 3) | [ExtraPerf] XCLD = 3 | [ExtraPerf] Preset = 0 | [ExtraPerf] XHALF = 0
+menu set XCLD 99: ok, Simpler sky clouds (XCLD) = level three (value 3) | [ExtraPerf] XCLD = 3 | [ExtraPerf] Preset = 0 | [ExtraPerf] XHALF = 0
+menu set XCLD -1: ok, Simpler sky clouds (XCLD) = game (value 0) | [ExtraPerf] XCLD = 0 | [ExtraPerf] Preset = 0 | [ExtraPerf] XHALF = 0
+menu set XCLD -7: ok, Simpler sky clouds (XCLD) = game (value 0) | [ExtraPerf] XCLD = 0 | [ExtraPerf] Preset = 0 | [ExtraPerf] XHALF = 0
+menu set XCLD 1: ok, Simpler sky clouds (XCLD) = level one (value 1) | [ExtraPerf] XCLD = 1 | [ExtraPerf] Preset = 0 | [ExtraPerf] XHALF = 0
+menu set XCLD 0: ok, Simpler sky clouds (XCLD) = game (value 0) | [ExtraPerf] XCLD = 0 | [ExtraPerf] Preset = 0 | [ExtraPerf] XHALF = 0
+menu get XFOG: ok, Lower volumetric fog quality (XFOG) = game (value 0)
+menu set XFOG on: ok, Lower volumetric fog quality (XFOG) = level one (value 1) | [ExtraPerf] XFOG = 1
+menu set XFOG off: ok, Lower volumetric fog quality (XFOG) = game (value 0) | [ExtraPerf] XFOG = 0
+menu set XFOG 0: ok, Lower volumetric fog quality (XFOG) = game (value 0) | [ExtraPerf] XFOG = 0
+menu set XFOG 1: ok, Lower volumetric fog quality (XFOG) = level one (value 1) | [ExtraPerf] XFOG = 1
+menu set XFOG 2: ok, Lower volumetric fog quality (XFOG) = level two (value 2) | [ExtraPerf] XFOG = 2
+menu set XFOG 3: ok, Lower volumetric fog quality (XFOG) = level three (value 3) | [ExtraPerf] XFOG = 3
+menu set XFOG 5: ok, Lower volumetric fog quality (XFOG) = level three (value 3) | [ExtraPerf] XFOG = 3
+menu set XFOG 6: ok, Lower volumetric fog quality (XFOG) = level three (value 3) | [ExtraPerf] XFOG = 3
+menu set XFOG 12: ok, Lower volumetric fog quality (XFOG) = level three (value 3) | [ExtraPerf] XFOG = 3
+menu set XFOG 16: ok, Lower volumetric fog quality (XFOG) = level three (value 3) | [ExtraPerf] XFOG = 3
+menu set XFOG 31: ok, Lower volumetric fog quality (XFOG) = level three (value 3) | [ExtraPerf] XFOG = 3
+menu set XFOG 40: ok, Lower volumetric fog quality (XFOG) = level three (value 3) | [ExtraPerf] XFOG = 3
+menu set XFOG 99: ok, Lower volumetric fog quality (XFOG) = level three (value 3) | [ExtraPerf] XFOG = 3
+menu set XFOG -1: ok, Lower volumetric fog quality (XFOG) = game (value 0) | [ExtraPerf] XFOG = 0
+menu set XFOG -7: ok, Lower volumetric fog quality (XFOG) = game (value 0) | [ExtraPerf] XFOG = 0
+menu set XFOG 1: ok, Lower volumetric fog quality (XFOG) = level one (value 1) | [ExtraPerf] XFOG = 1
+menu set XFOG 0: ok, Lower volumetric fog quality (XFOG) = game (value 0) | [ExtraPerf] XFOG = 0
+menu get XGI: ok, Simpler indirect lighting (XGI) = game (value 0)
+menu set XGI on: ok, Simpler indirect lighting (XGI) = level one (value 1) | [ExtraPerf] XGI = 1
+menu set XGI off: ok, Simpler indirect lighting (XGI) = game (value 0) | [ExtraPerf] XGI = 0
+menu set XGI 0: ok, Simpler indirect lighting (XGI) = game (value 0) | [ExtraPerf] XGI = 0
+menu set XGI 1: ok, Simpler indirect lighting (XGI) = level one (value 1) | [ExtraPerf] XGI = 1
+menu set XGI 2: ok, Simpler indirect lighting (XGI) = level two (value 2) | [ExtraPerf] XGI = 2
+menu set XGI 3: ok, Simpler indirect lighting (XGI) = level three (value 3) | [ExtraPerf] XGI = 3
+menu set XGI 5: ok, Simpler indirect lighting (XGI) = level four (value 4) | [ExtraPerf] XGI = 4
+menu set XGI 6: ok, Simpler indirect lighting (XGI) = level four (value 4) | [ExtraPerf] XGI = 4
+menu set XGI 12: ok, Simpler indirect lighting (XGI) = level four (value 4) | [ExtraPerf] XGI = 4
+menu set XGI 16: ok, Simpler indirect lighting (XGI) = level four (value 4) | [ExtraPerf] XGI = 4
+menu set XGI 31: ok, Simpler indirect lighting (XGI) = level four (value 4) | [ExtraPerf] XGI = 4
+menu set XGI 40: ok, Simpler indirect lighting (XGI) = level four (value 4) | [ExtraPerf] XGI = 4
+menu set XGI 99: ok, Simpler indirect lighting (XGI) = level four (value 4) | [ExtraPerf] XGI = 4
+menu set XGI -1: ok, Simpler indirect lighting (XGI) = game (value 0) | [ExtraPerf] XGI = 0
+menu set XGI -7: ok, Simpler indirect lighting (XGI) = game (value 0) | [ExtraPerf] XGI = 0
+menu set XGI 1: ok, Simpler indirect lighting (XGI) = level one (value 1) | [ExtraPerf] XGI = 1
+menu set XGI 0: ok, Simpler indirect lighting (XGI) = game (value 0) | [ExtraPerf] XGI = 0
+menu get XSHD: ok, Shorter sun shadow distance (XSHD) = game (value 0)
+menu set XSHD on: ok, Shorter sun shadow distance (XSHD) = level one (value 1) | [ExtraPerf] XSHD = 1
+menu set XSHD off: ok, Shorter sun shadow distance (XSHD) = game (value 0) | [ExtraPerf] XSHD = 0
+menu set XSHD 0: ok, Shorter sun shadow distance (XSHD) = game (value 0) | [ExtraPerf] XSHD = 0
+menu set XSHD 1: ok, Shorter sun shadow distance (XSHD) = level one (value 1) | [ExtraPerf] XSHD = 1
+menu set XSHD 2: ok, Shorter sun shadow distance (XSHD) = level two (value 2) | [ExtraPerf] XSHD = 2
+menu set XSHD 3: ok, Shorter sun shadow distance (XSHD) = level three (value 3) | [ExtraPerf] XSHD = 3
+menu set XSHD 5: ok, Shorter sun shadow distance (XSHD) = level three (value 3) | [ExtraPerf] XSHD = 3
+menu set XSHD 6: ok, Shorter sun shadow distance (XSHD) = level three (value 3) | [ExtraPerf] XSHD = 3
+menu set XSHD 12: ok, Shorter sun shadow distance (XSHD) = level three (value 3) | [ExtraPerf] XSHD = 3
+menu set XSHD 16: ok, Shorter sun shadow distance (XSHD) = level three (value 3) | [ExtraPerf] XSHD = 3
+menu set XSHD 31: ok, Shorter sun shadow distance (XSHD) = level three (value 3) | [ExtraPerf] XSHD = 3
+menu set XSHD 40: ok, Shorter sun shadow distance (XSHD) = level three (value 3) | [ExtraPerf] XSHD = 3
+menu set XSHD 99: ok, Shorter sun shadow distance (XSHD) = level three (value 3) | [ExtraPerf] XSHD = 3
+menu set XSHD -1: ok, Shorter sun shadow distance (XSHD) = game (value 0) | [ExtraPerf] XSHD = 0
+menu set XSHD -7: ok, Shorter sun shadow distance (XSHD) = game (value 0) | [ExtraPerf] XSHD = 0
+menu set XSHD 1: ok, Shorter sun shadow distance (XSHD) = level one (value 1) | [ExtraPerf] XSHD = 1
+menu set XSHD 0: ok, Shorter sun shadow distance (XSHD) = game (value 0) | [ExtraPerf] XSHD = 0
+menu get XSHF: ok, Harder shadow edges (XSHF) = game (value 0)
+menu set XSHF on: ok, Harder shadow edges (XSHF) = level one (value 1) | [ExtraPerf] XSHF = 1
+menu set XSHF off: ok, Harder shadow edges (XSHF) = game (value 0) | [ExtraPerf] XSHF = 0
+menu set XSHF 0: ok, Harder shadow edges (XSHF) = game (value 0) | [ExtraPerf] XSHF = 0
+menu set XSHF 1: ok, Harder shadow edges (XSHF) = level one (value 1) | [ExtraPerf] XSHF = 1
+menu set XSHF 2: ok, Harder shadow edges (XSHF) = level two (value 2) | [ExtraPerf] XSHF = 2
+menu set XSHF 3: ok, Harder shadow edges (XSHF) = level two (value 2) | [ExtraPerf] XSHF = 2
+menu set XSHF 5: ok, Harder shadow edges (XSHF) = level two (value 2) | [ExtraPerf] XSHF = 2
+menu set XSHF 6: ok, Harder shadow edges (XSHF) = level two (value 2) | [ExtraPerf] XSHF = 2
+menu set XSHF 12: ok, Harder shadow edges (XSHF) = level two (value 2) | [ExtraPerf] XSHF = 2
+menu set XSHF 16: ok, Harder shadow edges (XSHF) = level two (value 2) | [ExtraPerf] XSHF = 2
+menu set XSHF 31: ok, Harder shadow edges (XSHF) = level two (value 2) | [ExtraPerf] XSHF = 2
+menu set XSHF 40: ok, Harder shadow edges (XSHF) = level two (value 2) | [ExtraPerf] XSHF = 2
+menu set XSHF 99: ok, Harder shadow edges (XSHF) = level two (value 2) | [ExtraPerf] XSHF = 2
+menu set XSHF -1: ok, Harder shadow edges (XSHF) = game (value 0) | [ExtraPerf] XSHF = 0
+menu set XSHF -7: ok, Harder shadow edges (XSHF) = game (value 0) | [ExtraPerf] XSHF = 0
+menu set XSHF 1: ok, Harder shadow edges (XSHF) = level one (value 1) | [ExtraPerf] XSHF = 1
+menu set XSHF 0: ok, Harder shadow edges (XSHF) = game (value 0) | [ExtraPerf] XSHF = 0
+menu get XLOD: ok, Simpler distant models sooner (XLOD) = game (value 0)
+menu set XLOD on: ok, Simpler distant models sooner (XLOD) = level one (value 1) | [ExtraPerf] XLOD = 1
+menu set XLOD off: ok, Simpler distant models sooner (XLOD) = game (value 0) | [ExtraPerf] XLOD = 0
+menu set XLOD 0: ok, Simpler distant models sooner (XLOD) = game (value 0) | [ExtraPerf] XLOD = 0
+menu set XLOD 1: ok, Simpler distant models sooner (XLOD) = level one (value 1) | [ExtraPerf] XLOD = 1
+menu set XLOD 2: ok, Simpler distant models sooner (XLOD) = level two (value 2) | [ExtraPerf] XLOD = 2
+menu set XLOD 3: ok, Simpler distant models sooner (XLOD) = level three (value 3) | [ExtraPerf] XLOD = 3
+menu set XLOD 5: ok, Simpler distant models sooner (XLOD) = level three (value 3) | [ExtraPerf] XLOD = 3
+menu set XLOD 6: ok, Simpler distant models sooner (XLOD) = level three (value 3) | [ExtraPerf] XLOD = 3
+menu set XLOD 12: ok, Simpler distant models sooner (XLOD) = level three (value 3) | [ExtraPerf] XLOD = 3
+menu set XLOD 16: ok, Simpler distant models sooner (XLOD) = level three (value 3) | [ExtraPerf] XLOD = 3
+menu set XLOD 31: ok, Simpler distant models sooner (XLOD) = level three (value 3) | [ExtraPerf] XLOD = 3
+menu set XLOD 40: ok, Simpler distant models sooner (XLOD) = level three (value 3) | [ExtraPerf] XLOD = 3
+menu set XLOD 99: ok, Simpler distant models sooner (XLOD) = level three (value 3) | [ExtraPerf] XLOD = 3
+menu set XLOD -1: ok, Simpler distant models sooner (XLOD) = game (value 0) | [ExtraPerf] XLOD = 0
+menu set XLOD -7: ok, Simpler distant models sooner (XLOD) = game (value 0) | [ExtraPerf] XLOD = 0
+menu set XLOD 1: ok, Simpler distant models sooner (XLOD) = level one (value 1) | [ExtraPerf] XLOD = 1
+menu set XLOD 0: ok, Simpler distant models sooner (XLOD) = game (value 0) | [ExtraPerf] XLOD = 0
+menu get XTER: ok, Flatter distant terrain (XTER) = game (value 0)
+menu set XTER on: ok, Flatter distant terrain (XTER) = level one (value 1) | [ExtraPerf] XTER = 1
+menu set XTER off: ok, Flatter distant terrain (XTER) = game (value 0) | [ExtraPerf] XTER = 0
+menu set XTER 0: ok, Flatter distant terrain (XTER) = game (value 0) | [ExtraPerf] XTER = 0
+menu set XTER 1: ok, Flatter distant terrain (XTER) = level one (value 1) | [ExtraPerf] XTER = 1
+menu set XTER 2: ok, Flatter distant terrain (XTER) = level two (value 2) | [ExtraPerf] XTER = 2
+menu set XTER 3: ok, Flatter distant terrain (XTER) = level three (value 3) | [ExtraPerf] XTER = 3
+menu set XTER 5: ok, Flatter distant terrain (XTER) = level three (value 3) | [ExtraPerf] XTER = 3
+menu set XTER 6: ok, Flatter distant terrain (XTER) = level three (value 3) | [ExtraPerf] XTER = 3
+menu set XTER 12: ok, Flatter distant terrain (XTER) = level three (value 3) | [ExtraPerf] XTER = 3
+menu set XTER 16: ok, Flatter distant terrain (XTER) = level three (value 3) | [ExtraPerf] XTER = 3
+menu set XTER 31: ok, Flatter distant terrain (XTER) = level three (value 3) | [ExtraPerf] XTER = 3
+menu set XTER 40: ok, Flatter distant terrain (XTER) = level three (value 3) | [ExtraPerf] XTER = 3
+menu set XTER 99: ok, Flatter distant terrain (XTER) = level three (value 3) | [ExtraPerf] XTER = 3
+menu set XTER -1: ok, Flatter distant terrain (XTER) = game (value 0) | [ExtraPerf] XTER = 0
+menu set XTER -7: ok, Flatter distant terrain (XTER) = game (value 0) | [ExtraPerf] XTER = 0
+menu set XTER 1: ok, Flatter distant terrain (XTER) = level one (value 1) | [ExtraPerf] XTER = 1
+menu set XTER 0: ok, Flatter distant terrain (XTER) = game (value 0) | [ExtraPerf] XTER = 0
+menu get XPRT: ok, Particle count (XPRT) = game (value 0)
+menu set XPRT on: ok, Particle count (XPRT) = level one (value 1) | [ExtraPerf] XPRT = 1 | [ExtraPerf] ParticleAmount = 75
+menu set XPRT off: ok, Particle count (XPRT) = game (value 0) | [ExtraPerf] XPRT = 0 | [ExtraPerf] ParticleAmount = 100
+menu set XPRT 0: ok, Particle count (XPRT) = game (value 0) | [ExtraPerf] XPRT = 0 | [ExtraPerf] ParticleAmount = 100
+menu set XPRT 1: ok, Particle count (XPRT) = level one (value 1) | [ExtraPerf] XPRT = 1 | [ExtraPerf] ParticleAmount = 75
+menu set XPRT 2: ok, Particle count (XPRT) = level two (value 2) | [ExtraPerf] XPRT = 2 | [ExtraPerf] ParticleAmount = 50
+menu set XPRT 3: ok, Particle count (XPRT) = level three (value 3) | [ExtraPerf] XPRT = 3 | [ExtraPerf] ParticleAmount = 25
+menu set XPRT 5: ok, Particle count (XPRT) = level four (value 4) | [ExtraPerf] XPRT = 4 | [ExtraPerf] ParticleAmount = 10
+menu set XPRT 6: ok, Particle count (XPRT) = level four (value 4) | [ExtraPerf] XPRT = 4 | [ExtraPerf] ParticleAmount = 10
+menu set XPRT 12: ok, Particle count (XPRT) = level four (value 4) | [ExtraPerf] XPRT = 4 | [ExtraPerf] ParticleAmount = 10
+menu set XPRT 16: ok, Particle count (XPRT) = level four (value 4) | [ExtraPerf] XPRT = 4 | [ExtraPerf] ParticleAmount = 10
+menu set XPRT 31: ok, Particle count (XPRT) = level four (value 4) | [ExtraPerf] XPRT = 4 | [ExtraPerf] ParticleAmount = 10
+menu set XPRT 40: ok, Particle count (XPRT) = level four (value 4) | [ExtraPerf] XPRT = 4 | [ExtraPerf] ParticleAmount = 10
+menu set XPRT 99: ok, Particle count (XPRT) = level four (value 4) | [ExtraPerf] XPRT = 4 | [ExtraPerf] ParticleAmount = 10
+menu set XPRT -1: ok, Particle count (XPRT) = game (value 0) | [ExtraPerf] XPRT = 0 | [ExtraPerf] ParticleAmount = 100
+menu set XPRT -7: ok, Particle count (XPRT) = game (value 0) | [ExtraPerf] XPRT = 0 | [ExtraPerf] ParticleAmount = 100
+menu set XPRT 1: ok, Particle count (XPRT) = level one (value 1) | [ExtraPerf] XPRT = 1 | [ExtraPerf] ParticleAmount = 75
+menu set XPRT 0: ok, Particle count (XPRT) = game (value 0) | [ExtraPerf] XPRT = 0 | [ExtraPerf] ParticleAmount = 100
+menu get XAO: ok, Disable contact shadows (XAO) = game (value 0)
+menu set XAO on: ok, Disable contact shadows (XAO) = level one (value 1) | [ExtraPerf] XAO = 1
+menu set XAO off: ok, Disable contact shadows (XAO) = game (value 0) | [ExtraPerf] XAO = 0
+menu set XAO 0: ok, Disable contact shadows (XAO) = game (value 0) | [ExtraPerf] XAO = 0
+menu set XAO 1: ok, Disable contact shadows (XAO) = level one (value 1) | [ExtraPerf] XAO = 1
+menu set XAO 2: ok, Disable contact shadows (XAO) = level one (value 1) | [ExtraPerf] XAO = 1
+menu set XAO 3: ok, Disable contact shadows (XAO) = level one (value 1) | [ExtraPerf] XAO = 1
+menu set XAO 5: ok, Disable contact shadows (XAO) = level one (value 1) | [ExtraPerf] XAO = 1
+menu set XAO 6: ok, Disable contact shadows (XAO) = level one (value 1) | [ExtraPerf] XAO = 1
+menu set XAO 12: ok, Disable contact shadows (XAO) = level one (value 1) | [ExtraPerf] XAO = 1
+menu set XAO 16: ok, Disable contact shadows (XAO) = level one (value 1) | [ExtraPerf] XAO = 1
+menu set XAO 31: ok, Disable contact shadows (XAO) = level one (value 1) | [ExtraPerf] XAO = 1
+menu set XAO 40: ok, Disable contact shadows (XAO) = level one (value 1) | [ExtraPerf] XAO = 1
+menu set XAO 99: ok, Disable contact shadows (XAO) = level one (value 1) | [ExtraPerf] XAO = 1
+menu set XAO -1: ok, Disable contact shadows (XAO) = game (value 0) | [ExtraPerf] XAO = 0
+menu set XAO -7: ok, Disable contact shadows (XAO) = game (value 0) | [ExtraPerf] XAO = 0
+menu set XAO 1: ok, Disable contact shadows (XAO) = level one (value 1) | [ExtraPerf] XAO = 1
+menu set XAO 0: ok, Disable contact shadows (XAO) = game (value 0) | [ExtraPerf] XAO = 0
+menu get XFOGS: ok, Fine-tune fog resolution (XFOGS) = game (value 0)
+menu set XFOGS on: ok, Fine-tune fog resolution (XFOGS) = level one (value 1) | [ExtraPerf] XFOGS = 1
+menu set XFOGS off: ok, Fine-tune fog resolution (XFOGS) = game (value 0) | [ExtraPerf] XFOGS = 0
+menu set XFOGS 0: ok, Fine-tune fog resolution (XFOGS) = game (value 0) | [ExtraPerf] XFOGS = 0
+menu set XFOGS 1: ok, Fine-tune fog resolution (XFOGS) = level one (value 1) | [ExtraPerf] XFOGS = 1
+menu set XFOGS 2: ok, Fine-tune fog resolution (XFOGS) = level two (value 2) | [ExtraPerf] XFOGS = 2
+menu set XFOGS 3: ok, Fine-tune fog resolution (XFOGS) = level two (value 2) | [ExtraPerf] XFOGS = 2
+menu set XFOGS 5: ok, Fine-tune fog resolution (XFOGS) = level two (value 2) | [ExtraPerf] XFOGS = 2
+menu set XFOGS 6: ok, Fine-tune fog resolution (XFOGS) = level two (value 2) | [ExtraPerf] XFOGS = 2
+menu set XFOGS 12: ok, Fine-tune fog resolution (XFOGS) = level two (value 2) | [ExtraPerf] XFOGS = 2
+menu set XFOGS 16: ok, Fine-tune fog resolution (XFOGS) = level two (value 2) | [ExtraPerf] XFOGS = 2
+menu set XFOGS 31: ok, Fine-tune fog resolution (XFOGS) = level two (value 2) | [ExtraPerf] XFOGS = 2
+menu set XFOGS 40: ok, Fine-tune fog resolution (XFOGS) = level two (value 2) | [ExtraPerf] XFOGS = 2
+menu set XFOGS 99: ok, Fine-tune fog resolution (XFOGS) = level two (value 2) | [ExtraPerf] XFOGS = 2
+menu set XFOGS -1: ok, Fine-tune fog resolution (XFOGS) = game (value 0) | [ExtraPerf] XFOGS = 0
+menu set XFOGS -7: ok, Fine-tune fog resolution (XFOGS) = game (value 0) | [ExtraPerf] XFOGS = 0
+menu set XFOGS 1: ok, Fine-tune fog resolution (XFOGS) = level one (value 1) | [ExtraPerf] XFOGS = 1
+menu set XFOGS 0: ok, Fine-tune fog resolution (XFOGS) = game (value 0) | [ExtraPerf] XFOGS = 0
+menu get XSSR: ok, Half-resolution reflections (XSSR) = game (value 0)
+menu set XSSR on: ok, Half-resolution reflections (XSSR) = level one (value 1) | [ExtraPerf] XSSR = 1
+menu set XSSR off: ok, Half-resolution reflections (XSSR) = game (value 0) | [ExtraPerf] XSSR = 0
+menu set XSSR 0: ok, Half-resolution reflections (XSSR) = game (value 0) | [ExtraPerf] XSSR = 0
+menu set XSSR 1: ok, Half-resolution reflections (XSSR) = level one (value 1) | [ExtraPerf] XSSR = 1
+menu set XSSR 2: ok, Half-resolution reflections (XSSR) = level two (value 2) | [ExtraPerf] XSSR = 2
+menu set XSSR 3: ok, Half-resolution reflections (XSSR) = level two (value 2) | [ExtraPerf] XSSR = 2
+menu set XSSR 5: ok, Half-resolution reflections (XSSR) = level two (value 2) | [ExtraPerf] XSSR = 2
+menu set XSSR 6: ok, Half-resolution reflections (XSSR) = level two (value 2) | [ExtraPerf] XSSR = 2
+menu set XSSR 12: ok, Half-resolution reflections (XSSR) = level two (value 2) | [ExtraPerf] XSSR = 2
+menu set XSSR 16: ok, Half-resolution reflections (XSSR) = level two (value 2) | [ExtraPerf] XSSR = 2
+menu set XSSR 31: ok, Half-resolution reflections (XSSR) = level two (value 2) | [ExtraPerf] XSSR = 2
+menu set XSSR 40: ok, Half-resolution reflections (XSSR) = level two (value 2) | [ExtraPerf] XSSR = 2
+menu set XSSR 99: ok, Half-resolution reflections (XSSR) = level two (value 2) | [ExtraPerf] XSSR = 2
+menu set XSSR -1: ok, Half-resolution reflections (XSSR) = game (value 0) | [ExtraPerf] XSSR = 0
+menu set XSSR -7: ok, Half-resolution reflections (XSSR) = game (value 0) | [ExtraPerf] XSSR = 0
+menu set XSSR 1: ok, Half-resolution reflections (XSSR) = level one (value 1) | [ExtraPerf] XSSR = 1
+menu set XSSR 0: ok, Half-resolution reflections (XSSR) = game (value 0) | [ExtraPerf] XSSR = 0
+menu get RenderDistance: ok, Shorter draw distance (RenderDistance) = 0.70 (value 70)
+menu set RenderDistance on: ok, Shorter draw distance (RenderDistance) = 0.50 (value 50) | [ExtraPerf] RenderDistance = 0.50
+menu set RenderDistance off: ok, Shorter draw distance (RenderDistance) = 0.50 (value 50) | [ExtraPerf] RenderDistance = 0.50
+menu set RenderDistance 0: ok, Shorter draw distance (RenderDistance) = 0.50 (value 50) | [ExtraPerf] RenderDistance = 0.50
+menu set RenderDistance 1: ok, Shorter draw distance (RenderDistance) = 0.50 (value 50) | [ExtraPerf] RenderDistance = 0.50
+menu set RenderDistance 2: ok, Shorter draw distance (RenderDistance) = 0.50 (value 50) | [ExtraPerf] RenderDistance = 0.50
+menu set RenderDistance 3: ok, Shorter draw distance (RenderDistance) = 0.50 (value 50) | [ExtraPerf] RenderDistance = 0.50
+menu set RenderDistance 5: ok, Shorter draw distance (RenderDistance) = 0.50 (value 50) | [ExtraPerf] RenderDistance = 0.50
+menu set RenderDistance 6: ok, Shorter draw distance (RenderDistance) = 0.50 (value 50) | [ExtraPerf] RenderDistance = 0.50
+menu set RenderDistance 12: ok, Shorter draw distance (RenderDistance) = 0.50 (value 50) | [ExtraPerf] RenderDistance = 0.50
+menu set RenderDistance 16: ok, Shorter draw distance (RenderDistance) = 0.50 (value 50) | [ExtraPerf] RenderDistance = 0.50
+menu set RenderDistance 31: ok, Shorter draw distance (RenderDistance) = 0.50 (value 50) | [ExtraPerf] RenderDistance = 0.50
+menu set RenderDistance 40: ok, Shorter draw distance (RenderDistance) = 0.50 (value 50) | [ExtraPerf] RenderDistance = 0.50
+menu set RenderDistance 99: ok, Shorter draw distance (RenderDistance) = 1.00 (value 100) | [ExtraPerf] RenderDistance = 1.00
+menu set RenderDistance -1: ok, Shorter draw distance (RenderDistance) = 0.50 (value 50) | [ExtraPerf] RenderDistance = 0.50
+menu set RenderDistance -7: ok, Shorter draw distance (RenderDistance) = 0.50 (value 50) | [ExtraPerf] RenderDistance = 0.50
+menu set RenderDistance 1: ok, Shorter draw distance (RenderDistance) = 0.50 (value 50) | [ExtraPerf] RenderDistance = 0.50
+menu set RenderDistance 0: ok, Shorter draw distance (RenderDistance) = 0.50 (value 50) | [ExtraPerf] RenderDistance = 0.50
+menu get ParticleAmount: refused, 'ParticleAmount' (Particle amount) is not shown this session
+menu set ParticleAmount on: refused, 'ParticleAmount' (Particle amount) is not shown this session | [ExtraPerf] ParticleAmount = 100
+menu set ParticleAmount off: refused, 'ParticleAmount' (Particle amount) is not shown this session | [ExtraPerf] ParticleAmount = 100
+menu set ParticleAmount 0: refused, 'ParticleAmount' (Particle amount) is not shown this session | [ExtraPerf] ParticleAmount = 100
+menu set ParticleAmount 1: refused, 'ParticleAmount' (Particle amount) is not shown this session | [ExtraPerf] ParticleAmount = 100
+menu set ParticleAmount 2: refused, 'ParticleAmount' (Particle amount) is not shown this session | [ExtraPerf] ParticleAmount = 100
+menu set ParticleAmount 3: refused, 'ParticleAmount' (Particle amount) is not shown this session | [ExtraPerf] ParticleAmount = 100
+menu set ParticleAmount 5: refused, 'ParticleAmount' (Particle amount) is not shown this session | [ExtraPerf] ParticleAmount = 100
+menu set ParticleAmount 6: refused, 'ParticleAmount' (Particle amount) is not shown this session | [ExtraPerf] ParticleAmount = 100
+menu set ParticleAmount 12: refused, 'ParticleAmount' (Particle amount) is not shown this session | [ExtraPerf] ParticleAmount = 100
+menu set ParticleAmount 16: refused, 'ParticleAmount' (Particle amount) is not shown this session | [ExtraPerf] ParticleAmount = 100
+menu set ParticleAmount 31: refused, 'ParticleAmount' (Particle amount) is not shown this session | [ExtraPerf] ParticleAmount = 100
+menu set ParticleAmount 40: refused, 'ParticleAmount' (Particle amount) is not shown this session | [ExtraPerf] ParticleAmount = 100
+menu set ParticleAmount 99: refused, 'ParticleAmount' (Particle amount) is not shown this session | [ExtraPerf] ParticleAmount = 100
+menu set ParticleAmount -1: refused, 'ParticleAmount' (Particle amount) is not shown this session | [ExtraPerf] ParticleAmount = 100
+menu set ParticleAmount -7: refused, 'ParticleAmount' (Particle amount) is not shown this session | [ExtraPerf] ParticleAmount = 100
+menu set ParticleAmount 1: refused, 'ParticleAmount' (Particle amount) is not shown this session | [ExtraPerf] ParticleAmount = 100
+menu set ParticleAmount 0: refused, 'ParticleAmount' (Particle amount) is not shown this session | [ExtraPerf] ParticleAmount = 100
+menu get ParticleVisibility: ok, Particle opacity (fainter) (ParticleVisibility) = 100% (game) (value 100)
+menu set ParticleVisibility on: ok, Particle opacity (fainter) (ParticleVisibility) = 5% (value 5) | [ExtraPerf] ParticleVisibility = 5
+menu set ParticleVisibility off: ok, Particle opacity (fainter) (ParticleVisibility) = 5% (value 5) | [ExtraPerf] ParticleVisibility = 5
+menu set ParticleVisibility 0: ok, Particle opacity (fainter) (ParticleVisibility) = 5% (value 5) | [ExtraPerf] ParticleVisibility = 5
+menu set ParticleVisibility 1: ok, Particle opacity (fainter) (ParticleVisibility) = 5% (value 5) | [ExtraPerf] ParticleVisibility = 5
+menu set ParticleVisibility 2: ok, Particle opacity (fainter) (ParticleVisibility) = 5% (value 5) | [ExtraPerf] ParticleVisibility = 5
+menu set ParticleVisibility 3: ok, Particle opacity (fainter) (ParticleVisibility) = 5% (value 5) | [ExtraPerf] ParticleVisibility = 5
+menu set ParticleVisibility 5: ok, Particle opacity (fainter) (ParticleVisibility) = 5% (value 5) | [ExtraPerf] ParticleVisibility = 5
+menu set ParticleVisibility 6: ok, Particle opacity (fainter) (ParticleVisibility) = 5% (value 5) | [ExtraPerf] ParticleVisibility = 5
+menu set ParticleVisibility 12: ok, Particle opacity (fainter) (ParticleVisibility) = 15% (value 15) | [ExtraPerf] ParticleVisibility = 15
+menu set ParticleVisibility 16: ok, Particle opacity (fainter) (ParticleVisibility) = 15% (value 15) | [ExtraPerf] ParticleVisibility = 15
+menu set ParticleVisibility 31: ok, Particle opacity (fainter) (ParticleVisibility) = 35% (value 35) | [ExtraPerf] ParticleVisibility = 35
+menu set ParticleVisibility 40: ok, Particle opacity (fainter) (ParticleVisibility) = 35% (value 35) | [ExtraPerf] ParticleVisibility = 35
+menu set ParticleVisibility 99: ok, Particle opacity (fainter) (ParticleVisibility) = 100% (game) (value 100) | [ExtraPerf] ParticleVisibility = 100
+menu set ParticleVisibility -1: ok, Particle opacity (fainter) (ParticleVisibility) = 5% (value 5) | [ExtraPerf] ParticleVisibility = 5
+menu set ParticleVisibility -7: ok, Particle opacity (fainter) (ParticleVisibility) = 5% (value 5) | [ExtraPerf] ParticleVisibility = 5
+menu set ParticleVisibility 1: ok, Particle opacity (fainter) (ParticleVisibility) = 5% (value 5) | [ExtraPerf] ParticleVisibility = 5
+menu set ParticleVisibility 0: ok, Particle opacity (fainter) (ParticleVisibility) = 5% (value 5) | [ExtraPerf] ParticleVisibility = 5
+menu get ParticleSize: ok, Particle size (smaller) (ParticleSize) = 100% (game) (value 100)
+menu set ParticleSize on: ok, Particle size (smaller) (ParticleSize) = 25% (restart) (value 25) | [ExtraPerf] ParticleSize = 25
+menu set ParticleSize off: ok, Particle size (smaller) (ParticleSize) = 25% (restart) (value 25) | [ExtraPerf] ParticleSize = 25
+menu set ParticleSize 0: ok, Particle size (smaller) (ParticleSize) = 25% (restart) (value 25) | [ExtraPerf] ParticleSize = 25
+menu set ParticleSize 1: ok, Particle size (smaller) (ParticleSize) = 25% (restart) (value 25) | [ExtraPerf] ParticleSize = 25
+menu set ParticleSize 2: ok, Particle size (smaller) (ParticleSize) = 25% (restart) (value 25) | [ExtraPerf] ParticleSize = 25
+menu set ParticleSize 3: ok, Particle size (smaller) (ParticleSize) = 25% (restart) (value 25) | [ExtraPerf] ParticleSize = 25
+menu set ParticleSize 5: ok, Particle size (smaller) (ParticleSize) = 25% (restart) (value 25) | [ExtraPerf] ParticleSize = 25
+menu set ParticleSize 6: ok, Particle size (smaller) (ParticleSize) = 25% (restart) (value 25) | [ExtraPerf] ParticleSize = 25
+menu set ParticleSize 12: ok, Particle size (smaller) (ParticleSize) = 25% (restart) (value 25) | [ExtraPerf] ParticleSize = 25
+menu set ParticleSize 16: ok, Particle size (smaller) (ParticleSize) = 25% (restart) (value 25) | [ExtraPerf] ParticleSize = 25
+menu set ParticleSize 31: ok, Particle size (smaller) (ParticleSize) = 25% (restart) (value 25) | [ExtraPerf] ParticleSize = 25
+menu set ParticleSize 40: ok, Particle size (smaller) (ParticleSize) = 40% (restart) (value 40) | [ExtraPerf] ParticleSize = 40
+menu set ParticleSize 99: ok, Particle size (smaller) (ParticleSize) = 100% (game) (value 100) | [ExtraPerf] ParticleSize = 100
+menu set ParticleSize -1: ok, Particle size (smaller) (ParticleSize) = 25% (restart) (value 25) | [ExtraPerf] ParticleSize = 25
+menu set ParticleSize -7: ok, Particle size (smaller) (ParticleSize) = 25% (restart) (value 25) | [ExtraPerf] ParticleSize = 25
+menu set ParticleSize 1: ok, Particle size (smaller) (ParticleSize) = 25% (restart) (value 25) | [ExtraPerf] ParticleSize = 25
+menu set ParticleSize 0: ok, Particle size (smaller) (ParticleSize) = 25% (restart) (value 25) | [ExtraPerf] ParticleSize = 25
+menu get XSHARP: ok, FSR sharpening strength (XSHARP) = game (value 0)
+menu set XSHARP on: ok, FSR sharpening strength (XSHARP) = level one (value 1) | [ExtraPerf] XSHARP = 1
+menu set XSHARP off: ok, FSR sharpening strength (XSHARP) = game (value 0) | [ExtraPerf] XSHARP = 0
+menu set XSHARP 0: ok, FSR sharpening strength (XSHARP) = game (value 0) | [ExtraPerf] XSHARP = 0
+menu set XSHARP 1: ok, FSR sharpening strength (XSHARP) = level one (value 1) | [ExtraPerf] XSHARP = 1
+menu set XSHARP 2: ok, FSR sharpening strength (XSHARP) = level two (value 2) | [ExtraPerf] XSHARP = 2
+menu set XSHARP 3: ok, FSR sharpening strength (XSHARP) = level three (value 3) | [ExtraPerf] XSHARP = 3
+menu set XSHARP 5: ok, FSR sharpening strength (XSHARP) = level four (value 5) | [ExtraPerf] XSHARP = 5
+menu set XSHARP 6: ok, FSR sharpening strength (XSHARP) = level four (value 5) | [ExtraPerf] XSHARP = 5
+menu set XSHARP 12: ok, FSR sharpening strength (XSHARP) = level four (value 5) | [ExtraPerf] XSHARP = 5
+menu set XSHARP 16: ok, FSR sharpening strength (XSHARP) = level four (value 5) | [ExtraPerf] XSHARP = 5
+menu set XSHARP 31: ok, FSR sharpening strength (XSHARP) = level four (value 5) | [ExtraPerf] XSHARP = 5
+menu set XSHARP 40: ok, FSR sharpening strength (XSHARP) = level four (value 5) | [ExtraPerf] XSHARP = 5
+menu set XSHARP 99: ok, FSR sharpening strength (XSHARP) = level four (value 5) | [ExtraPerf] XSHARP = 5
+menu set XSHARP -1: ok, FSR sharpening strength (XSHARP) = game (value 0) | [ExtraPerf] XSHARP = 0
+menu set XSHARP -7: ok, FSR sharpening strength (XSHARP) = game (value 0) | [ExtraPerf] XSHARP = 0
+menu set XSHARP 1: ok, FSR sharpening strength (XSHARP) = level one (value 1) | [ExtraPerf] XSHARP = 1
+menu set XSHARP 0: ok, FSR sharpening strength (XSHARP) = game (value 0) | [ExtraPerf] XSHARP = 0
+menu get GPU: ok, Batch GPU sync barriers (GPU) = OFF (hooked) (value 0)
+menu set GPU on: ok, Batch GPU sync barriers (GPU) = ON (value 1) | [GpuOpt] Barriers = 1
+menu set GPU off: ok, Batch GPU sync barriers (GPU) = OFF (hooked) (value 0) | [GpuOpt] Barriers = 0
+menu set GPU 0: ok, Batch GPU sync barriers (GPU) = OFF (hooked) (value 0) | [GpuOpt] Barriers = 0
+menu set GPU 1: ok, Batch GPU sync barriers (GPU) = ON (value 1) | [GpuOpt] Barriers = 1
+menu set GPU 2: ok, Batch GPU sync barriers (GPU) = ON (value 1) | [GpuOpt] Barriers = 1
+menu set GPU 3: ok, Batch GPU sync barriers (GPU) = ON (value 1) | [GpuOpt] Barriers = 1
+menu set GPU 5: ok, Batch GPU sync barriers (GPU) = ON (value 1) | [GpuOpt] Barriers = 1
+menu set GPU 6: ok, Batch GPU sync barriers (GPU) = ON (value 1) | [GpuOpt] Barriers = 1
+menu set GPU 12: ok, Batch GPU sync barriers (GPU) = ON (value 1) | [GpuOpt] Barriers = 1
+menu set GPU 16: ok, Batch GPU sync barriers (GPU) = ON (value 1) | [GpuOpt] Barriers = 1
+menu set GPU 31: ok, Batch GPU sync barriers (GPU) = ON (value 1) | [GpuOpt] Barriers = 1
+menu set GPU 40: ok, Batch GPU sync barriers (GPU) = ON (value 1) | [GpuOpt] Barriers = 1
+menu set GPU 99: ok, Batch GPU sync barriers (GPU) = ON (value 1) | [GpuOpt] Barriers = 1
+menu set GPU -1: ok, Batch GPU sync barriers (GPU) = ON (value 1) | [GpuOpt] Barriers = 1
+menu set GPU -7: ok, Batch GPU sync barriers (GPU) = ON (value 1) | [GpuOpt] Barriers = 1
+menu set GPU 1: ok, Batch GPU sync barriers (GPU) = ON (value 1) | [GpuOpt] Barriers = 1
+menu set GPU 0: ok, Batch GPU sync barriers (GPU) = OFF (hooked) (value 0) | [GpuOpt] Barriers = 0
+menu get R2a: ok, Relaxed GPU barriers A (Linux/Proton) (R2a) = off (value 0)
+menu set R2a on: ok, Relaxed GPU barriers A (Linux/Proton) (R2a) = ON (value 1) | [GpuOpt] R2a = 1
+menu set R2a off: ok, Relaxed GPU barriers A (Linux/Proton) (R2a) = off (value 0) | [GpuOpt] R2a = 0
+menu set R2a 0: ok, Relaxed GPU barriers A (Linux/Proton) (R2a) = off (value 0) | [GpuOpt] R2a = 0
+menu set R2a 1: ok, Relaxed GPU barriers A (Linux/Proton) (R2a) = ON (value 1) | [GpuOpt] R2a = 1
+menu set R2a 2: ok, Relaxed GPU barriers A (Linux/Proton) (R2a) = ON (value 1) | [GpuOpt] R2a = 1
+menu set R2a 3: ok, Relaxed GPU barriers A (Linux/Proton) (R2a) = ON (value 1) | [GpuOpt] R2a = 1
+menu set R2a 5: ok, Relaxed GPU barriers A (Linux/Proton) (R2a) = ON (value 1) | [GpuOpt] R2a = 1
+menu set R2a 6: ok, Relaxed GPU barriers A (Linux/Proton) (R2a) = ON (value 1) | [GpuOpt] R2a = 1
+menu set R2a 12: ok, Relaxed GPU barriers A (Linux/Proton) (R2a) = ON (value 1) | [GpuOpt] R2a = 1
+menu set R2a 16: ok, Relaxed GPU barriers A (Linux/Proton) (R2a) = ON (value 1) | [GpuOpt] R2a = 1
+menu set R2a 31: ok, Relaxed GPU barriers A (Linux/Proton) (R2a) = ON (value 1) | [GpuOpt] R2a = 1
+menu set R2a 40: ok, Relaxed GPU barriers A (Linux/Proton) (R2a) = ON (value 1) | [GpuOpt] R2a = 1
+menu set R2a 99: ok, Relaxed GPU barriers A (Linux/Proton) (R2a) = ON (value 1) | [GpuOpt] R2a = 1
+menu set R2a -1: ok, Relaxed GPU barriers A (Linux/Proton) (R2a) = ON (value 1) | [GpuOpt] R2a = 1
+menu set R2a -7: ok, Relaxed GPU barriers A (Linux/Proton) (R2a) = ON (value 1) | [GpuOpt] R2a = 1
+menu set R2a 1: ok, Relaxed GPU barriers A (Linux/Proton) (R2a) = ON (value 1) | [GpuOpt] R2a = 1
+menu set R2a 0: ok, Relaxed GPU barriers A (Linux/Proton) (R2a) = off (value 0) | [GpuOpt] R2a = 0
+menu get R2b: ok, Relaxed GPU barriers B (Linux/Proton) (R2b) = off (value 0)
+menu set R2b on: ok, Relaxed GPU barriers B (Linux/Proton) (R2b) = ON (value 1) | [GpuOpt] R2b = 1
+menu set R2b off: ok, Relaxed GPU barriers B (Linux/Proton) (R2b) = off (value 0) | [GpuOpt] R2b = 0
+menu set R2b 0: ok, Relaxed GPU barriers B (Linux/Proton) (R2b) = off (value 0) | [GpuOpt] R2b = 0
+menu set R2b 1: ok, Relaxed GPU barriers B (Linux/Proton) (R2b) = ON (value 1) | [GpuOpt] R2b = 1
+menu set R2b 2: ok, Relaxed GPU barriers B (Linux/Proton) (R2b) = ON (value 1) | [GpuOpt] R2b = 1
+menu set R2b 3: ok, Relaxed GPU barriers B (Linux/Proton) (R2b) = ON (value 1) | [GpuOpt] R2b = 1
+menu set R2b 5: ok, Relaxed GPU barriers B (Linux/Proton) (R2b) = ON (value 1) | [GpuOpt] R2b = 1
+menu set R2b 6: ok, Relaxed GPU barriers B (Linux/Proton) (R2b) = ON (value 1) | [GpuOpt] R2b = 1
+menu set R2b 12: ok, Relaxed GPU barriers B (Linux/Proton) (R2b) = ON (value 1) | [GpuOpt] R2b = 1
+menu set R2b 16: ok, Relaxed GPU barriers B (Linux/Proton) (R2b) = ON (value 1) | [GpuOpt] R2b = 1
+menu set R2b 31: ok, Relaxed GPU barriers B (Linux/Proton) (R2b) = ON (value 1) | [GpuOpt] R2b = 1
+menu set R2b 40: ok, Relaxed GPU barriers B (Linux/Proton) (R2b) = ON (value 1) | [GpuOpt] R2b = 1
+menu set R2b 99: ok, Relaxed GPU barriers B (Linux/Proton) (R2b) = ON (value 1) | [GpuOpt] R2b = 1
+menu set R2b -1: ok, Relaxed GPU barriers B (Linux/Proton) (R2b) = ON (value 1) | [GpuOpt] R2b = 1
+menu set R2b -7: ok, Relaxed GPU barriers B (Linux/Proton) (R2b) = ON (value 1) | [GpuOpt] R2b = 1
+menu set R2b 1: ok, Relaxed GPU barriers B (Linux/Proton) (R2b) = ON (value 1) | [GpuOpt] R2b = 1
+menu set R2b 0: ok, Relaxed GPU barriers B (Linux/Proton) (R2b) = off (value 0) | [GpuOpt] R2b = 0
+menu get R1gpu: ok, Skip redundant GPU read barriers (R1 gpu) = off (value 0)
+menu set R1gpu on: ok, Skip redundant GPU read barriers (R1 gpu) = ON (value 1) | [GpuOpt] R1 = 1
+menu set R1gpu off: ok, Skip redundant GPU read barriers (R1 gpu) = off (value 0) | [GpuOpt] R1 = 0
+menu set R1gpu 0: ok, Skip redundant GPU read barriers (R1 gpu) = off (value 0) | [GpuOpt] R1 = 0
+menu set R1gpu 1: ok, Skip redundant GPU read barriers (R1 gpu) = ON (value 1) | [GpuOpt] R1 = 1
+menu set R1gpu 2: ok, Skip redundant GPU read barriers (R1 gpu) = ON (value 1) | [GpuOpt] R1 = 1
+menu set R1gpu 3: ok, Skip redundant GPU read barriers (R1 gpu) = ON (value 1) | [GpuOpt] R1 = 1
+menu set R1gpu 5: ok, Skip redundant GPU read barriers (R1 gpu) = ON (value 1) | [GpuOpt] R1 = 1
+menu set R1gpu 6: ok, Skip redundant GPU read barriers (R1 gpu) = ON (value 1) | [GpuOpt] R1 = 1
+menu set R1gpu 12: ok, Skip redundant GPU read barriers (R1 gpu) = ON (value 1) | [GpuOpt] R1 = 1
+menu set R1gpu 16: ok, Skip redundant GPU read barriers (R1 gpu) = ON (value 1) | [GpuOpt] R1 = 1
+menu set R1gpu 31: ok, Skip redundant GPU read barriers (R1 gpu) = ON (value 1) | [GpuOpt] R1 = 1
+menu set R1gpu 40: ok, Skip redundant GPU read barriers (R1 gpu) = ON (value 1) | [GpuOpt] R1 = 1
+menu set R1gpu 99: ok, Skip redundant GPU read barriers (R1 gpu) = ON (value 1) | [GpuOpt] R1 = 1
+menu set R1gpu -1: ok, Skip redundant GPU read barriers (R1 gpu) = ON (value 1) | [GpuOpt] R1 = 1
+menu set R1gpu -7: ok, Skip redundant GPU read barriers (R1 gpu) = ON (value 1) | [GpuOpt] R1 = 1
+menu set R1gpu 1: ok, Skip redundant GPU read barriers (R1 gpu) = ON (value 1) | [GpuOpt] R1 = 1
+menu set R1gpu 0: ok, Skip redundant GPU read barriers (R1 gpu) = off (value 0) | [GpuOpt] R1 = 0
+menu set NoSuchRow 1: refused, no menu item 'NoSuchRow'
+menu set XPRE 1: refused, 'XPRE' (Visual quality preset (changes look)) is extra-performance hook was not found - see the log
+menu set VRS 1: refused, 'VRS' is not shown this session
+menu set XCLD 1: refused, 'XCLD' (Simpler sky clouds) is extra-performance hook was not found - see the log
+menu set XFOG 1: refused, 'XFOG' (Lower volumetric fog quality) is extra-performance hook was not found - see the log
+menu set XGI 1: refused, 'XGI' (Simpler indirect lighting) is extra-performance hook was not found - see the log
+menu set XSHD 1: refused, 'XSHD' (Shorter sun shadow distance) is extra-performance hook was not found - see the log
+menu set XSHF 1: refused, 'XSHF' (Harder shadow edges) is extra-performance hook was not found - see the log
+menu set XLOD 1: refused, 'XLOD' (Simpler distant models sooner) is extra-performance hook was not found - see the log
+menu set XTER 1: refused, 'XTER' (Flatter distant terrain) is extra-performance hook was not found - see the log
+menu set XPRT 1: refused, 'XPRT' (Particle count) is extra-performance hook was not found - see the log
+menu set XAO 1: refused, 'XAO' (Disable contact shadows) is extra-performance hook was not found - see the log
+menu set XFOGS 1: refused, 'XFOGS' (Fine-tune fog resolution) is extra-performance hook was not found - see the log
+menu set XSSR 1: refused, 'XSSR' (Half-resolution reflections) is extra-performance hook was not found - see the log
+menu set RenderDistance 1: refused, 'RenderDistance' (Shorter draw distance) is render-distance hook was not found - see the log
+menu set ParticleAmount 1: refused, 'ParticleAmount' (Particle amount) is not shown this session
+menu set ParticleVisibility 1: refused, 'ParticleVisibility' (Particle opacity (fainter)) is extra-performance hook was not found - see the log
+menu set ParticleSize 1: ok, Particle size (smaller) (ParticleSize) = 25% (restart) (value 25)
+menu set XSHARP 1: refused, 'XSHARP' (FSR sharpening strength) is extra-performance hook was not found - see the log
+menu set GPU 1: refused, 'GPU' (Batch GPU sync barriers) is GPU hook failed - see the log
+menu set R2a 1: refused, 'R2a' (Relaxed GPU barriers A (Linux/Proton)) is GPU hook failed - see the log
+menu set R2b 1: refused, 'R2b' (Relaxed GPU barriers B (Linux/Proton)) is GPU hook failed - see the log
+menu set R1gpu 1: refused, 'R1gpu' (Skip redundant GPU read barriers) is GPU hook failed - see the log

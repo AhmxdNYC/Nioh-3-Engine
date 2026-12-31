@@ -1,4 +1,4 @@
-// gridplan.h - which 0x4A2E00 hook ossprobe installs for [Debug] GridProbe / GridFast (#642, #160086). Pure, tested offline.
+// gridplan.h - which 0x4A2E00 hook gridfast.cpp installs for [Debug] GridProbe / GridFast (#642, #160086). Pure, tested offline.
 #pragma once
 #include <cstdint>
 

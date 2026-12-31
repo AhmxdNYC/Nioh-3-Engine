@@ -1,6 +1,6 @@
 """Shrine settings catalog, atomic comment-preserving INI engine, and live-reload bridge (Linux/Proton).
 
-Mirrors launcher/shrine/Settings.cs so Windows WPF and Linux Tk share identical
+Mirrors launcher/forge-core/Settings.cs so Windows WPF and Linux Tk share identical
 Layout-2/Layout-1 INI resolution, catalog metadata, manifest rows, atomic INI
 writes, and mid-game live-reload signaling (.shrine-reload trigger file).
 """
@@ -11,20 +11,23 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import time
 from typing import Callable, Dict, List, Optional, Tuple
 import uuid
 
+import color_list
+import forge_layout
+import mod_catalog
 import shrine_lib as lib
+import ini_defaults
 
 RELOAD_TRIGGER_FILE = ".shrine-reload"
 
-_HERE_PARENTS = Path(__file__).resolve().parents
-CATALOG_CANDIDATES = (
-    lib.RESOURCE_DIR / "catalog.json",
-    *((_HERE_PARENTS[3] / "mod" / "settings" / "catalog.json",) if len(_HERE_PARENTS) > 3 else ()),
-)
+CATALOG_CANDIDATES = lib.CATALOG_PATHS
 
+# B8: Boss Rematch applies its live flags when it re-reads its ini: at every menu open, and once a second while the menu is open
+BOSS_REMATCH_LIVE_NOTE = "Applies live (when the One boss page opens)"
 LIVE_LEGACY_IDS = {
     "kvrr", "kframewarp", "khitstop", "kw3", "kw3mode", "kr1", "kl1", "kf1", "kwk", "klat",
     "kfps", "kframetime", "kspeed", "kpos", "kscale", "koffx", "koffy",
@@ -36,30 +39,6 @@ LIVE_LEGACY_IDS = {
     "kxed", "kxgf", "kxwl", "kxwg", "kxtg", "kxds", "kxcp", "kxspf", "kxmq", "kxpt1", "kxdl",
     "kxdq", "kxp1e7", "kxbpo", "kxw1b", "kxrpa", "kxas", "kxpjh", "kxtr",
     "kxvsma", "kxlpvr", "kxskyr", "kxfogt", "kxcldr", "kxrtp", "kxpcm",
-}
-
-BUILTIN_INI_FOLDERS = {
-    "nioh3enginefix": os.path.join("Performance", "EngineFix"),
-    "nioh3bossrematch": os.path.join("Mods", "BossRematch"),
-    "nioh3training": os.path.join("Mods", "Training"),
-    "nioh3camkiprobe": os.path.join("Mods", "CamKi"),
-    "nioh3colorfilters": os.path.join("Mods", "ColorFilters"),
-    "nioh3diagnostics": os.path.join("Performance", "Diagnostics"),
-    "nioh3framepacing": os.path.join("Performance", "FramePacing"),
-    "nioh3streaming": os.path.join("Performance", "Streaming"),
-    "nioh3fpsshaders": os.path.join("Performance", "FpsShaders"),
-    "nioh3soulcores": os.path.join("Mods", "SoulCores"),
-    "nioh3darkrealm": os.path.join("Mods", "DarkRealm"),
-    "nioh3bossinsert": os.path.join("Mods", "BossInsert"),
-    "nioh3enemyai": os.path.join("Mods", "EnemyAI"),
-    "nioh3stylemeter": os.path.join("Mods", "StyleMeter"),
-    "nioh3framemeter": os.path.join("Mods", "FrameMeter"),
-    "nioh3dpsmeter": os.path.join("Mods", "DpsMeter"),
-    "nioh3extraweapons": os.path.join("Mods", "ExtraWeapons"),
-    "nioh3artsproficiency": os.path.join("Mods", "ArtsProficiency"),
-    "nioh3playerlog": os.path.join("Mods", "PlayerLog"),
-    "nioh3tokoyamiwatch": os.path.join("Mods", "TokoyamiWatch"),
-    "nioh3jumpscare": os.path.join("Mods", "Jumpscare"),
 }
 
 MANIFEST_KEYS = [
@@ -232,7 +211,7 @@ class SettingItem:
     help: str
     default: str
     value: str
-    kind: str  # "toggle", "choice", "number", "manual"
+    kind: str  # "toggle", "choice", "number", "text", "manual" (read-only)
     lo: float = 0.0
     hi: float = 0.0
     step: float = 1.0
@@ -246,6 +225,19 @@ class SettingItem:
     is_yaml: bool = False
     yaml_path_key: str = ""
     yaml_fallback_path: str = ""
+    color_parts: Optional[list] = field(default=None, repr=False, compare=False)  # a colour: its hue, saturation, brightness (color_list)
+    color_of: Optional["SettingItem"] = field(default=None, repr=False, compare=False)  # one of those three: its colour
+    sets_all: bool = False  # the row for every colour of its mod at once (Sets=all)
+    color_sets: Optional[list] = field(default=None, repr=False, compare=False)  # those colours
+    color_all: Optional["SettingItem"] = field(default=None, repr=False, compare=False)  # a colour: that row
+    third_party: bool = False  # no shipped default: the first seen value is the default (ini_defaults)
+
+    @property
+    def tucked(self) -> bool:  # the three sliders of a colour are there for "My own colour" only
+        return self.color_of is not None and self.color_of.display_value() != color_list.OWN
+
+    def shown(self, advanced: bool) -> bool:
+        return (advanced or not self.experimental) and not self.tucked
 
     @property
     def is_modified(self) -> bool:
@@ -294,6 +286,46 @@ def _strip_inline_comment(raw: str) -> str:
         if ch in (";", "#") and (i == 0 or s[i - 1] in (" ", "\t")):
             return s[:i].rstrip()
     return s
+
+
+def strip_restart_hint(text: str) -> str:
+    """A live row's help must not tell the player to restart (RenderDistance: "Save and restart if you edit it here.")."""
+    s = text or ""
+    for phrase in ("Save and restart if you edit it here.", "Save and restart if you edit it here"):
+        i = s.lower().find(phrase.lower())
+        if i >= 0:
+            s = (s[:i] + s[i + len(phrase):]).strip()
+    return s.strip()
+
+
+LOOK_NOT_ARMED_NOTE = ('Applies live only if a filter was on at launch; turn on "Arm live color filter at boot" '
+                       "to make it always live. Otherwise next launch")
+
+
+def look_armed(raw: str) -> bool:
+    try:
+        return int((raw or "").split(";")[0].split("#")[0].strip()) != 0
+    except ValueError:
+        return False
+
+
+LOOSE_HEADING = "Installed Mods"
+LINUX = mod_catalog.NAMES["linux"]  # what only this app needs of our mods
+
+
+def _poll_text(ms: int) -> str:
+    """IniPollMs= in a manifest: the mod re-reads its rows' ini keys about that often while the game runs. "~0.5 s", or "" (the rows
+    then say "Applies on next launch")."""
+    return f"~{ms / 1000:g} s" if ms > 0 else ""
+
+
+# The settings a mod re-reads from its ini while the game runs, as it says itself in the catalog ("live": ApplyLiveNote in Settings.cs).
+_LIVE = {stem.lower(): {k.lower() for k in says.get("keys", [])} for stem, says in mod_catalog.declared("live")}
+
+
+def key_live(stem: str, section: str, key: str) -> bool:
+    keys = _LIVE.get((stem or "").lower(), ())
+    return f"{section}.{key}".lower() in keys or f"{section}.*".lower() in keys
 
 
 def read_ini(path: str) -> Dict[str, Dict[str, str]]:
@@ -502,61 +534,41 @@ def format_number(item: SettingItem, val: float) -> str:
     return s if s else "0"
 
 
+# The mod menu listens for the reload signal beside its own ini; the other modules re-read theirs, or read it at start only.
+RELOAD_OWNER = mod_catalog.MENU.name.lower()
+
+# Catalog groups of the mod menu and its overlay, shown under the heading "Mod Menu"
+MENU_GROUPS = ("Overlay", "Menu")
+
+
 class SettingsStore:
     def __init__(self, game_root: str):
         self.root = os.path.abspath(game_root)
+        # (ini name, section, key), lower case -> the ini of the module that owns the key now (catalog.json: "owner", "ownerIniOnly")
+        self._moved_keys: Dict[Tuple[str, str, str], str] = {}
         self.categories: List[SettingCategory] = []
         self.reload()
 
-    def _is_layout2(self) -> bool:
-        return bool(
-            lib._named(self.root, lib.ENGINE_ASI)
-            or lib._named(self.root, lib.ENGINE_ASI + lib.PARKED)
-            or os.path.isdir(os.path.join(self.root, "Performance", "EngineFix"))
-        )
-
     def resolve_module_ini(self, base_name: str) -> str:
-        ini_file = base_name + ".ini"
-        root_path = lib._named(self.root, ini_file) or os.path.join(self.root, ini_file)
-        sub = BUILTIN_INI_FOLDERS.get(base_name.lower())
-        if sub:
-            mod_dir = os.path.join(self.root, sub)
-            mod_path = (lib._named(mod_dir, ini_file) if os.path.isdir(mod_dir) else None) or os.path.join(mod_dir, ini_file)
-            if os.path.isfile(mod_path):
-                return mod_path
-            if os.path.isfile(root_path):
-                return root_path
-            if (os.path.isdir(mod_dir) and lib._named(mod_dir, base_name + ".dll")) or self._is_layout2():
-                return mod_path
-        return root_path
+        return lib.own_ini(self.root, base_name + ".ini")
 
-    def _resolve_manifest_ini(self, folder: str, ini_name: str, ini_root: bool) -> str:
-        if not ini_root:
-            return os.path.join(self.root, "Mods", folder, ini_name)
-        stem = os.path.splitext(ini_name)[0].lower()
-        root_path = lib._named(self.root, ini_name) or os.path.join(self.root, ini_name)
-        sub = BUILTIN_INI_FOLDERS.get(stem)
-        if sub:
-            mod_dir = os.path.join(self.root, sub)
-            mod_path = os.path.join(mod_dir, ini_name)
-            if os.path.isfile(mod_path):
-                return mod_path
-            if os.path.isfile(root_path):
-                return root_path
-            if os.path.isdir(mod_dir) or self._is_layout2():
-                return mod_path
-        return root_path
+    def ini_of(self, base_name: str, section: str, key: str) -> str:
+        """The ini one setting lives in; base_name is the file it was in before its module got its own."""
+        return self._moved_keys.get((base_name.lower(), section.lower(), key.lower())) or self.resolve_module_ini(base_name)
+
+    def _resolve_manifest_ini(self, group: str, folder: str, ini_name: str, ini_root: bool) -> str:
+        return lib.own_ini(self.root, ini_name) if ini_root else forge_layout.at(self.root, group, folder, ini_name)
 
     def _rel(self, full: str) -> str:
         try:
-            return os.path.relpath(full, self.root).replace("\\", "/")
+            return (forge_layout.rel(self.root, full) or os.path.relpath(full, self.root)).replace("\\", "/")
         except ValueError:
             return os.path.basename(full)
 
     def _load_catalog(self) -> Optional[dict]:
         candidates = [
-            Path(self.root) / "Common" / "catalog.json",
-            Path(self.root) / "catalog.json",
+            Path(forge_layout.at(self.root, "Common", "catalog.json")),
+            Path(forge_layout.at(self.root, "catalog.json")),
             *CATALOG_CANDIDATES,
         ]
         for p in candidates:
@@ -569,6 +581,7 @@ class SettingsStore:
 
     def reload(self) -> None:
         self.categories.clear()
+        self._moved_keys.clear()
         cache: Dict[str, Dict[str, Dict[str, str]]] = {}
 
         def get_val(ini_path: str, sec: str, key: str, default: str) -> str:
@@ -578,18 +591,35 @@ class SettingsStore:
             return cache[low].get(sec.lower(), {}).get(key.lower(), default)
 
         cat = self._load_catalog()
-        ef_ini = self.resolve_module_ini("Nioh3EngineFix")
+        ef_ini = self.resolve_module_ini(mod_catalog.MAIN.stem)
         ef_disp = self._rel(ef_ini)
         if cat:
-            self._load_catalog_mod(cat, "Nioh3EngineFix", "Engine Fix", ef_ini, ef_disp, True, get_val)
-            self._add_look_category(ef_ini, ef_disp, get_val)
-            cam_ini = self.resolve_module_ini("Nioh3CamKiProbe")
+            self._load_catalog_mod(cat, mod_catalog.MAIN.stem, mod_catalog.MAIN.shown, ef_ini, ef_disp, True, get_val)
+            cf_ini = self.resolve_module_ini(LINUX["lookStem"])
+            self._add_look_category(cf_ini, self._rel(cf_ini), get_val)
+            cam_ini = self.resolve_module_ini(LINUX["cameraStem"])
             self._add_cam_category(cam_ini, self._rel(cam_ini), get_val)
-            br_ini = self.resolve_module_ini("Nioh3BossRematch")
-            self._load_catalog_mod(cat, "Nioh3BossRematch", "Boss Rematch", br_ini, self._rel(br_ini), False, get_val)
+            for stem, mod in cat.items():
+                for page in mod.get("pages", ()):
+                    if page["source"] not in LINUX["ownPages"]:  # these two have their own lists here
+                        self._add_page(stem, page, get_val)
+            for stem, mod in cat.items():  # other mods whose pages are made from their own settings/groups rows in the catalog
+                if stem.lower() in (mod_catalog.MAIN.stem.lower(), mod_catalog.MENU.stem.lower()):
+                    continue
+                if not isinstance(mod, dict) or "settings" not in mod or "groups" not in mod:
+                    continue
+                info = mod_catalog.shipped_by_stem(stem)
+                shown = info.display_name if info and info.display_name else stem
+                ini = self.resolve_module_ini(stem)
+                self._load_catalog_mod(cat, stem, shown, ini, self._rel(ini), False, get_val)
+        self._combo_rows, self._manifest_titles = [], {}
         self._load_manifests(get_val)
+        self._add_combo_rows()
+        self._load_training_categories()
         self._load_installed_mod_inis()
         self._load_community_yaml_and_charts()
+        for c in self.categories:
+            color_list.link(c.items)
 
     def _load_community_yaml_and_charts(self) -> None:
         """Generic community YAML (including hex-catalog SkillConfig) + PNG reference chart discovery."""
@@ -719,7 +749,7 @@ class SettingsStore:
                 item = SettingItem(
                     id=f"Yaml:{rel}:{ypath}", source=mod_name, ini_path=tgt, ini_display=rel,
                     section=sec_lbl, key=key, label=humanize(key), help=cmt,
-                    default=val, value=val, kind="manual", live=False,
+                    default=val, value=val, kind="text", live=False,
                     apply_note=f"Saved to {rel}", is_yaml=True, yaml_path_key=ypath, yaml_fallback_path=full,
                 )
                 inl_pairs = parse_inline_hex(cmt)
@@ -791,14 +821,14 @@ class SettingsStore:
                     seen_dirs.add(norm)
                     folders.append((disp, os.path.abspath(dpath)))
 
-        add_dir("Nioh 3 Skill Mod", os.path.join(self.root, "Nioh3SkillMod"))
+        add_dir(lib.SKILL.shown, os.path.join(self.root, lib.SKILL.dir))
         for fn in sorted(os.listdir(self.root), key=str.lower):
             if not fn.lower().endswith(".asi"):
                 continue
             stem = os.path.splitext(fn)[0]
-            if stem.lower().startswith("nioh3engine") or stem.lower() in ("nioh3training", "nioh3bossrematch", "nioh3camkiprobe"):
+            if stem.lower().startswith("nioh3engine") or stem.lower() in (n.lower() for n in mod_catalog.NAMES["noChartFolders"]):
                 continue
-            disp = "Nioh 3 Skill Mod" if stem.lower() == "nioh3skillmod" else humanize(stem)
+            disp = lib.SKILL.shown if stem.lower() == lib.SKILL.stem.lower() else humanize(stem)
             add_dir(disp, os.path.join(self.root, stem))
 
         for mod_name, dpath in folders:
@@ -809,12 +839,12 @@ class SettingsStore:
                 continue
             yamls = [fn for fn in entries if fn.lower().endswith((".yaml", ".yml")) and "default" not in fn.lower()]
             skill_target = skill_src = None
-            if mod_name == "Nioh 3 Skill Mod":
+            if mod_name == lib.SKILL.shown:
                 # only the settings file the mod reads now (SkillMod_<ver>.yaml / SkillMod.yaml); older ones are left alone
                 skill_target = lib.skill_mod_settings_yaml(dpath)
                 yamls = [fn for fn in yamls if not lib.is_stale_skill_mod_settings(os.path.join(dpath, fn), skill_target)]
                 if not os.path.isfile(skill_target):
-                    skill_src = lib._named(dpath, "SkillMod.default.yaml")
+                    skill_src = lib._named(dpath, lib.SKILL.settings + ".default.yaml")
                     if skill_src and (lib._is_link(skill_src) or not os.path.isfile(skill_src)):
                         skill_src = None
             # Primary config matching folder name first
@@ -848,10 +878,72 @@ class SettingsStore:
                 mod_cats[0].name = mod_name
             self.categories.extend(mod_cats)
 
+    def _load_training_categories(self) -> None:
+        """Audit M5: the sections of one mod's ini as categories of their own (rules.json "sections"), minus keys a manifest row already shows."""
+        own = mod_catalog.SECTIONS
+        ini_path = self.resolve_module_ini(own.stem)
+        if not os.path.isfile(ini_path) or lib._is_link(ini_path):
+            return
+        try:
+            if os.lstat(ini_path).st_size > 512 * 1024:
+                return
+            with open(ini_path, "rb") as fh:
+                text, _ = lib._decode_ini_bytes(fh.read())
+        except OSError:
+            return
+        norm = os.path.normcase(os.path.abspath(ini_path))
+        shown = {(it.section.lower(), it.key.lower()) for it in [i for c in self.categories for i in c.items] + [r[0] for r in self._combo_rows]
+                 if it.ini_path and os.path.normcase(os.path.abspath(it.ini_path)) == norm}
+        disp = self._rel(ini_path)
+        by_sec: Dict[str, SettingCategory] = {}
+        seen = set()
+        sec, comments = "", []
+        for raw in text.splitlines():
+            line = raw.strip()
+            if not line:
+                comments = []
+                continue
+            if line[0] in (";", "#"):
+                if not re.fullmatch(r"type:\s*(number|switch|text)", line[1:].strip(), re.I):  # for Mod Forge, not for the reader
+                    comments.append(line[1:].strip())
+                continue
+            if line[0] == "[" and "]" in line:
+                sec, comments = line[1:line.index("]")].strip(), []
+                continue
+            if "=" not in line:
+                continue
+            k, rest = line.split("=", 1)
+            k = k.strip()
+            sig = (sec.lower(), k.lower())
+            if not k or sig in seen or sig in shown:
+                comments = []
+                continue
+            seen.add(sig)
+            val = _strip_inline_comment(rest)
+            help_txt = " ".join(comments).strip()
+            comments = []
+            if len(help_txt) > 220:
+                help_txt = help_txt[:217].rstrip() + "..."
+            low_v = val.lower()
+            kind = "toggle" if low_v in ("0", "1") else "text"  # same controls as the other generic inis
+            live = key_live(own.stem, sec, k)
+            cat = by_sec.get(sec.lower())
+            if cat is None:
+                cat = SettingCategory(f"{own.name}:{sec or 'General'}", sec or "General", own.shown, ini_path, disp, False)
+                by_sec[sec.lower()] = cat
+            item = SettingItem(
+                id=f"{own.name}:{sec}.{k}", source=own.stem, ini_path=ini_path, ini_display=disp,
+                section=sec, key=k, label=k, help=help_txt or f"Setting from {disp}.",
+                default=val, value=val, kind=kind,
+                live=live, apply_note="Applies live (~1 s)" if live else "Applies on next launch",
+            )
+            cat.items.append(item)
+        self.categories.extend(c for c in by_sec.values() if c.items)
+
     def _load_installed_mod_inis(self) -> None:
         """Auto-discover installed mod INIs (cancel.ini, nioh3fps.ini, plugins/*.ini) under Installed Mods."""
         covered = {os.path.normcase(os.path.abspath(c.ini_path)) for c in self.categories if c.ini_path}
-        skip_names = {"dinput8.ini", "global.ini", "nioh3engine.ini", "nioh3updater.ini", "manifest.ini"}
+        skip_names = set(LINUX["notSettings"])
         candidates: List[Tuple[str, str]] = []
         for fn in sorted(os.listdir(self.root), key=str.lower):
             if not fn.lower().endswith(".ini") or fn.lower() in skip_names:
@@ -867,8 +959,14 @@ class SettingsStore:
                 full = os.path.join(pdir, fn)
                 if os.path.isfile(full) and not lib._is_link(full):
                     candidates.append((os.path.splitext(fn)[0], full))
+        for stem in LINUX["ownInis"]:  # our mods whose settings are in no manifest: the game's menu draws their page
+            at = lib.own_ini(self.root, stem + ".ini")
+            if os.path.dirname(at) != self.root and os.path.isfile(at) and not lib._is_link(at) and not lib._is_link(os.path.dirname(at)):
+                candidates.append((stem, at))
 
-        friendly = {"cancel": "Cancel Mod", "nioh3fps": "Nioh3fps", "optiscaler": "OptiScaler", "reshade": "ReShade"}
+        friendly = {m.stem: m.display_name for m in mod_catalog.SHIPPED if m.display_name}
+        friendly.update({k.lower(): v for k, v in mod_catalog.NAMES["shownNames"].items()})
+        first_seen = ini_defaults.load(self.root)
         for stem, ini_path in candidates:
             norm = os.path.normcase(os.path.abspath(ini_path))
             if norm in covered:
@@ -883,7 +981,7 @@ class SettingsStore:
             covered.add(norm)
             title = friendly.get(stem.lower(), stem)
             disp = self._rel(ini_path)
-            grp_name = "Graphics & Overlays" if stem.lower() in ("optiscaler", "reshade") else "Installed Mods"
+            grp_name = "Graphics & Overlays" if stem.lower() in (n.lower() for n in mod_catalog.NAMES["graphicsInis"]) else "Installed Mods"
             cat = SettingCategory(f"Installed:{stem}", title, grp_name, ini_path, disp, False)
             sec = ""
             seen_keys = set()
@@ -919,18 +1017,15 @@ class SettingsStore:
                 if ";" in rest:
                     help_txt = rest.split(";", 1)[1].strip()
                 low_v = val.lower()
-                if low_v in ("0", "1", "true", "false"):
-                    kind = "toggle"
-                    val_norm = "1" if low_v in ("1", "true") else "0"
-                else:
-                    kind = "manual"
-                    val_norm = val
+                kind = "toggle" if low_v in ("0", "1", "true", "false") else "text"
+                words = ("1", "0") if low_v in ("0", "1") else ("True", "False") if val[:1].isupper() else ("true", "false")
                 cat.items.append(SettingItem(
                     id=f"Installed:{stem}:{sec}.{k}", source=stem, ini_path=ini_path, ini_display=disp,
                     section=sec, key=k, label=k,
                     help=help_txt or (f"Default setting from {disp}." if commented else f"Setting from {disp}."),
-                    default=val_norm, value=val_norm, kind=kind,
-                    live=False, apply_note="Applies on next launch",
+                    default=ini_defaults.lookup(first_seen, disp, sec, k, val), value=val, kind=kind,
+                    toggle_true=words[0], toggle_false=words[1], third_party=True,
+                    live=key_live(stem, sec, k), apply_note="Applies live (~1 s)" if key_live(stem, sec, k) else "Applies on next launch",
                 ))
             if cat.items:
                 self.categories.append(cat)
@@ -949,6 +1044,10 @@ class SettingsStore:
                 id=f"{mod_key}:{gname}", name=lbl, group=group,
                 ini_path=ini_path, ini_display=ini_disp, needs_engine_signal=is_ef,
             )
+        for owner, names in (mod.get("ownerIniOnly") or {}).items():
+            for full in names:
+                sec, _, key = str(full).partition(".")
+                self._moved_keys[(mod_key.lower(), sec.lower(), key.lower())] = self.resolve_module_ini("Nioh3" + owner)
         for row in mod.get("settings", []):
             sec = str(row.get("section", ""))
             key = str(row.get("key", ""))
@@ -959,7 +1058,19 @@ class SettingsStore:
             mode = str(row.get("mode", "NextLaunch"))
             legacy = str(row.get("legacy", ""))
             help_txt = str(row.get("help", ""))
+            # audit M2: Reset writes the shipped ini value where it differs from the code default
+            shipped = str(row.get("shipped", "") or "")
+            # audit M27: applied live by the reload signal (shrine_reload.h Pass 5) though the in-game row is NextLaunch
+            forge_live = bool(row.get("forgeLive", False))
+            # audit #1: a row another mod owns ("owner": "Streaming") lives in that mod's own ini (Nioh3Streaming.ini)
+            owner = str(row.get("owner", "") or "")
+            row_ini = self.resolve_module_ini("Nioh3" + owner) if owner else ini_path
+            row_disp = self._rel(row_ini) if owner else ini_disp
+            if owner:
+                self._moved_keys[(mod_key.lower(), sec.lower(), key.lower())] = row_ini
             grp = int(row.get("group", 0))
+            if is_ef and owner.lower() == RELOAD_OWNER and grp < len(groups) and groups[grp] not in MENU_GROUPS:
+                grp = groups.index("Menu")  # the menu's rows on a page of Engine Fix
             exp = bool(row.get("experimental", False))
             if sec.lower() == "extraperf" and key.lower() == "preset":
                 exp = False
@@ -974,36 +1085,45 @@ class SettingsStore:
                 kind = "choice"
 
             choices = [(p, friendly_choice_label(sec, key, p)) for p in choices_raw.split("|")] if (kind == "choice" and choices_raw) else []
-            live = is_ef and (mode.lower() != "nextlaunch" or (legacy and legacy.lower() in LIVE_LEGACY_IDS))
+            # B8: Boss Rematch's plain flags (forgeLive there) are applied by Boss Rematch when it re-reads its ini; no engine signal
+            live = (is_ef and (mode.lower() != "nextlaunch" or bool(legacy and legacy.lower() in LIVE_LEGACY_IDS) or forge_live)) or (not is_ef and forge_live)
+            if live:
+                help_txt = strip_restart_hint(help_txt)
             step = float(row.get("step", 1) or 1)
             item = SettingItem(
-                id=f"{mod_key}:{sec}.{key}", source=mod_key, ini_path=ini_path, ini_display=ini_disp,
-                section=sec, key=key, label=label, help=help_txt, default=default,
-                value=get_val(ini_path, sec, key, default), kind=kind,
+                id=f"{mod_key}:{sec}.{key}", source=mod_key, ini_path=row_ini, ini_display=row_disp,
+                section=sec, key=key, label=label, help=help_txt, default=shipped or default,
+                value=get_val(row_ini, sec, key, default), kind=kind,
                 lo=float(row.get("lo", 0)), hi=float(row.get("hi", 0)), step=step,
                 choices=choices, live=live,
-                apply_note="Applies live" if live else "Applies on next launch",
-                experimental=exp, needs_engine_signal=is_ef and live,
+                apply_note=("Applies live" if is_ef else BOSS_REMATCH_LIVE_NOTE) if live else "Applies on next launch",
+                experimental=exp, needs_engine_signal=is_ef and live and owner.lower() in ("", RELOAD_OWNER),
             )
             cat = cats.setdefault(grp, SettingCategory(
                 id=f"{mod_key}:{sec}", name=sec, group=group,
                 ini_path=ini_path, ini_display=ini_disp, needs_engine_signal=is_ef,
             ))
             cat.items.append(item)
-        for i in sorted(cats):
+        # the mod menu's own settings come last, under their own heading; the ids stay as they were
+        for i in cats:
+            if is_ef and cats[i].id.partition(":")[2] in MENU_GROUPS:
+                cats[i].group = mod_catalog.MENU.shown
+                own = cats[i].id.partition(":")[2]
+                cats[i].items.sort(key=lambda item: item.section != own)  # the rows that came from another page go after its own
+        for i in sorted(cats, key=lambda i: (cats[i].group != group, i)):
             if cats[i].items:
                 self.categories.append(cats[i])
 
-    def _add_look_category(self, ef_ini: str, ef_disp: str, get_val) -> None:
-        cat = SettingCategory("Look:ColorFilter", "Color filter (Look)", "Camera & Look", ef_ini, ef_disp, True)
+    def _add_look_category(self, cf_ini: str, cf_disp: str, get_val) -> None:
+        cat = SettingCategory("Look:ColorFilter", "Color filter (Look)", "Camera & Look", cf_ini, cf_disp, False)
         cat.items.append(SettingItem(
-            id="Look:Look.Filter", source="Look", ini_path=ef_ini, ini_display=ef_disp,
+            id="Look:Look.Filter", source="Look", ini_path=cf_ini, ini_display=cf_disp,
             section="Look", key="Filter", label="Color filter preset",
             help="LUT color grade applied to the game's composite pass.",
-            default="0", value=get_val(ef_ini, "Look", "Filter", "0"), kind="choice",
+            default="0", value=get_val(cf_ini, "Look", "Filter", "0"), kind="choice",
             choices=[("0", "0 — Off"), ("1", "1 — Vivid"), ("2", "2 — Cinematic"),
                      ("3", "3 — Warm"), ("4", "4 — Cold"), ("5", "5 — Custom")],
-            live=True, apply_note="Applies live", needs_engine_signal=True,
+            live=True, apply_note="Applies live", needs_engine_signal=False,
         ))
         for k, lbl, help_s, lo, hi, step in (
             ("Saturation", "Filter saturation (%)", "Saturation adjustment (-50..50).", -50, 50, 5),
@@ -1013,22 +1133,30 @@ class SettingsStore:
             ("Sharpen", "Sharpening (%)", "CAS-style sharpening strength (0..100).", 0, 100, 10),
         ):
             cat.items.append(SettingItem(
-                id=f"Look:Look.{k}", source="Look", ini_path=ef_ini, ini_display=ef_disp,
+                id=f"Look:Look.{k}", source="Look", ini_path=cf_ini, ini_display=cf_disp,
                 section="Look", key=k, label=lbl, help=help_s, default="0",
-                value=get_val(ef_ini, "Look", k, "0"), kind="number",
-                lo=lo, hi=hi, step=step, live=True, apply_note="Applies live", needs_engine_signal=True,
+                value=get_val(cf_ini, "Look", k, "0"), kind="number",
+                lo=lo, hi=hi, step=step, live=True, apply_note="Applies live", needs_engine_signal=False,
             ))
         cat.items.append(SettingItem(
-            id="Look:Look.Live", source="Look", ini_path=ef_ini, ini_display=ef_disp,
+            id="Look:Look.Live", source="Look", ini_path=cf_ini, ini_display=cf_disp,
             section="Look", key="Live", label="Arm live color filter at boot",
             help="Watches the color pass from startup so filter changes apply immediately.",
-            default="0", value=get_val(ef_ini, "Look", "Live", "0"), kind="toggle",
+            default="0", value=get_val(cf_ini, "Look", "Live", "0"), kind="toggle",
             live=False, apply_note="Applies on next launch", needs_engine_signal=False,
         ))
+        # The filter rows are live only when the color pass is watched: [Look] Live=1, or a filter was on at launch.
+        # Without Live=1 say so instead of "Applies live". Color Filters re-reads its ini itself: no engine signal.
+        if not look_armed(get_val(cf_ini, "Look", "Live", "0")):
+            for it in cat.items:
+                if it.key.lower() != "live":
+                    it.live = False
+                    it.apply_note = LOOK_NOT_ARMED_NOTE
         self.categories.append(cat)
 
     def _add_cam_category(self, cam_ini: str, cam_disp: str, get_val) -> None:
-        cat = SettingCategory("CamKi:Camera", "Camera (CamKi)", "Camera & Look", cam_ini, cam_disp, False)
+        cam = LINUX["camera"]
+        cat = SettingCategory(cam["id"], cam["shown"], cam["group"], cam_ini, cam_disp, False)
         for k, lbl, help_s, default, lo, hi, step in (
             ("CamDist", "Camera distance", "Follow distance (0 = native, 50..4000).", "0", 0, 4000, 60),
             ("CamFovDeg", "Camera FOV (degrees)", "Field of view (0 = native, 20..90).", "0", 0, 90, 5),
@@ -1037,18 +1165,45 @@ class SettingsStore:
             ("CamYawDeg", "Rotate camera (degrees)", "Yaw offset (-180..180).", "0", -180, 180, 5),
             ("CamPitchDeg", "Tilt camera (degrees)", "Pitch offset (-80..80).", "0", -80, 80, 5),
             ("CamFloorMargin", "Camera floor gap", "Floor/wall clearance (0..100).", "15", 0, 100, 5),
-            ("LockOnStrength", "Lock-on camera (%)", "0 = static, 100 = game default snap.", "100", 0, 100, 10),
+            ("LockOnPull", "Lock-on strength", "Turn to the enemy: 0 = the game's own, -100 = none, 100 = three times as fast.", "0", -100, 100, 10),
+            ("LockOnStrength", "Camera in grabs / finishers (%)", "Grabs and finishers only: 0 = the camera does not follow, 100 = the game's own.", "100", 0, 100, 10),
         ):
             cat.items.append(SettingItem(
-                id=f"CamKi:CamKiProbe.{k}", source="CamKi", ini_path=cam_ini, ini_display=cam_disp,
-                section="CamKiProbe", key=k, label=lbl, help=help_s, default=default,
-                value=get_val(cam_ini, "CamKiProbe", k, default), kind="number",
+                id=f"{cam['source']}:{cam['section']}.{k}", source=cam["source"], ini_path=cam_ini, ini_display=cam_disp,
+                section=cam["section"], key=k, label=lbl, help=help_s, default=default,
+                value=get_val(cam_ini, cam["section"], k, default), kind="number",
                 lo=lo, hi=hi, step=step, live=True, apply_note="Applies live (~2 s)", needs_engine_signal=False,
             ))
         self.categories.append(cat)
 
+    def _add_page(self, stem: str, page: dict, get_val) -> None:
+        """A page of switches that a mod describes whole in its catalog entry ("pages", = AddPage in Settings.cs)."""
+        ini, source, every = self.resolve_module_ini(stem), page["source"], page["everyMs"] / 1000
+        cat = SettingCategory(f"{source}:{page['id']}", page["name"], page["group"], ini, self._rel(ini), False)
+        for r in page["rows"]:
+            sec, key = r["section"], r["key"]
+            cat.items.append(SettingItem(
+                id=f"{source}:{sec}.{key}", source=source, ini_path=ini, ini_display=cat.ini_display, section=sec, key=key,
+                label=r["label"], help=r["help"], default=r["default"], value=get_val(ini, sec, key, r["default"]), kind=r["kind"],
+                live=bool(r.get("live")), apply_note=f"Applies live (~{every:g} s)" if r.get("live") else "Applies on next launch",
+                needs_engine_signal=False,
+            ))
+        self.categories.append(cat)
+
     def _load_manifests(self, get_val) -> None:
-        mdir = lib._named(self.root, "Mods")
+        for group in ("Mods", "Performance"):
+            self._load_manifests_in(group, get_val)
+
+    def _add_combo_rows(self) -> None:
+        """The rows with ForCombo= (n3manifest.h) stand on Mod Combos' page only (= AddComboRows in Settings.cs)."""
+        page = next((c for c in self.categories if c.id.lower() == "manifest:" + mod_catalog.COMBOS.name.lower()), None)
+        for item, mod, partner in self._combo_rows if page else ():
+            names = [self._manifest_titles.get(n.lower()) or re.sub(r"(?<=[a-z])(?=[A-Z])", " ", n) for n in (mod, partner)]
+            item.label = f"{names[0]} + {names[1]}: {item.label}"
+            page.items.append(item)
+
+    def _load_manifests_in(self, group: str, get_val) -> None:
+        mdir = lib._named(self.root, group)
         if not mdir or not os.path.isdir(mdir) or lib._is_link(mdir):
             return
         for folder in sorted(os.listdir(mdir), key=str.lower):
@@ -1060,11 +1215,17 @@ class SettingsStore:
             mf = lib._named(sdir, lib.MANIFEST_FILE)
             if not mf or not os.path.isfile(mf) or lib._is_link(mf):
                 continue
-            cat = self._parse_manifest(folder, mf, get_val)
-            if cat and cat.items:
-                self.categories.append(cat)
+            cat = self._parse_manifest(group, folder, mf, get_val)
+            if not cat or not cat.items:
+                continue
+            # below the last page of its heading, which keeps its spelling; a new heading stands before the pages that have none
+            same = [i for i, c in enumerate(self.categories) if c.group.lower() == cat.group.lower()]
+            loose = [i for i, c in enumerate(self.categories) if c.group == LOOSE_HEADING]
+            if same:
+                cat.group = self.categories[same[-1]].group
+            self.categories.insert(same[-1] + 1 if same else loose[0] if loose else len(self.categories), cat)
 
-    def _parse_manifest(self, folder: str, mf_path: str, get_val) -> Optional[SettingCategory]:
+    def _parse_manifest(self, group: str, folder: str, mf_path: str, get_val) -> Optional[SettingCategory]:
         try:
             if os.lstat(mf_path).st_size > 65536:
                 return None
@@ -1072,7 +1233,8 @@ class SettingsStore:
                 text, _ = lib._decode_ini_bytes(f.read())
         except OSError:
             return None
-        mod_name, display, tab, ini_name, ini_root = folder, "", "", "", False
+        mod_name, display, tab, ini_name, ini_root, heading = folder, "", "", "", False, ""
+        poll_ms = -1
         rows: List[Dict[str, str]] = []
         cur: Optional[Dict[str, str]] = None
         block = 0
@@ -1106,24 +1268,33 @@ class SettingsStore:
                     ini_name = v
                 elif kl == "iniin":
                     ini_root = v.lower() == "root"
+                elif kl == "settingsheading":
+                    heading = v if len(v) <= 40 and v.lower() != LOOSE_HEADING.lower() else ""
+                elif kl == "inipollms" and v.isdigit():
+                    poll_ms = int(v)
             elif block == 2 and cur is not None:
                 cur[kl] = v
+        self._manifest_titles[mod_name.lower()] = display or tab or mod_name
+        rows = [r for r in rows if r.get("type", "").lower() != "page"]  # where its pages stand in the menu: no setting
         if not rows:
             return None
         if not ini_name:
             ini_name = mod_name + ".ini"
         if any(c in ini_name for c in '\\/:*?"<>|') or ".." in ini_name:
             return None
-        ini_path = self._resolve_manifest_ini(folder, ini_name, ini_root)
+        ini_path = self._resolve_manifest_ini(group, folder, ini_name, ini_root)
         ini_disp = self._rel(ini_path)
         title = display or tab or mod_name
-        cat = SettingCategory(f"Manifest:{mod_name}", title, "Installed Mods", ini_path, ini_disp, False)
-        for r in rows:
+        cat = SettingCategory(f"Manifest:{mod_name}", title, heading or LOOSE_HEADING, ini_path, ini_disp, False)
+        known = mod_catalog.shipped_find(mod_name)  # an older manifest of ours does not say it yet
+        poll = _poll_text(poll_ms if poll_ms >= 0 else known.ini_poll_ms if known else 0)
+        for r in (part for row in rows for part in color_list.rows(row)):
             rtype = r.get("type", "").lower()
             label = r.get("label", "")
             sec = r.get("section", "")
             key = r.get("key", "")
-            default = r.get("default", "0")
+            texty = rtype in ("text", "copy")
+            default = r.get("default", "" if texty else "0")
             help_s = r.get("help", "")
             if not (rtype and label and sec and key):
                 continue
@@ -1131,8 +1302,10 @@ class SettingsStore:
                 id=f"Manifest:{mod_name}:{sec}.{key}", source=mod_name, ini_path=ini_path, ini_display=ini_disp,
                 section=sec, key=key, label=label, help=help_s, default=default,
                 value=get_val(ini_path, sec, key, default), kind="toggle",
-                live=True, apply_note="Applies live (~1 s)", needs_engine_signal=False,
+                live=bool(poll), apply_note=f"Applies live ({poll})" if poll else "Applies on next launch",
+                needs_engine_signal=False,
             )
+            item.sets_all = r.get("sets", "").lower() == "all"
             if rtype == "toggle":
                 item.kind = "toggle"
             elif rtype == "slider":
@@ -1146,9 +1319,14 @@ class SettingsStore:
             elif rtype == "key":
                 item.kind = "choice"
                 item.choices = list(MANIFEST_KEYS)
+            elif texty:
+                item.kind = "text"  # copy rows too: a box is where text can be selected and copied
             else:
                 continue
-            cat.items.append(item)
+            if r.get("forcombo"):
+                self._combo_rows.append((item, mod_name, r["forcombo"]))
+            else:
+                cat.items.append(item)
         return cat
 
     def _write_yaml_atomic(self, target_path: str, fallback_path: str, edits: List[Tuple[str, str]]) -> None:
@@ -1221,14 +1399,21 @@ class SettingsStore:
         elif item.kind == "toggle":
             turn_on = val.lower() in ("1", "true", "on", "yes", item.toggle_true.lower())
             val = item.toggle_true if turn_on else item.toggle_false
+        elif item.kind == "text":
+            val = val.replace("\r", "").replace("\n", "").strip()
+        if item.third_party:
+            ini_defaults.record_if_missing(self.root, item.ini_display, item.section, item.key, item.default)
         if item.is_yaml:
             self._write_yaml_atomic(item.ini_path, item.yaml_fallback_path, [(item.yaml_path_key, val)])
         else:
-            write_ini_atomic(self.root, item.ini_path, [(item.section, item.key, val)])
+            more = color_list.together(item, val)
+            write_ini_atomic(self.root, item.ini_path, [(item.section, item.key, val)] + [(o.section, o.key, v) for o, v in more])
+            for other, v in more:
+                other.value = v
         item.value = val
         running = is_game_running()
         wrote_trigger = False
-        if running and item.live and item.needs_engine_signal:
+        if running and item.needs_engine_signal:
             wrote_trigger = write_reload_trigger(self.root, item.ini_path, item.section, item.key)
         if running and item.live:
             msg = f"{item.label} = {item.display_value()} — saved and applied live."
@@ -1237,6 +1422,13 @@ class SettingsStore:
         else:
             msg = f"{item.label} = {item.display_value()} — saved to {item.ini_display}."
         return SaveOutcome(running, running and item.live, wrote_trigger, msg)
+
+    def reset_item(self, item: SettingItem) -> SaveOutcome:
+        if item.kind == "manual":
+            raise lib.ShrineError("Cannot reset this setting.")
+        res = self.set_value(item, item.default)
+        res.message = f"{item.label} reset to default ({item.display_value()})."
+        return res
 
     def reset_category(self, category: SettingCategory) -> SaveOutcome:
         is_yaml = any(it.is_yaml for it in category.items)
@@ -1247,23 +1439,28 @@ class SettingsStore:
             fb = next((it.yaml_fallback_path for it in category.items if it.yaml_fallback_path), category.ini_path)
             self._write_yaml_atomic(category.ini_path, fb, yedits)
         else:
-            edits = [(it.section, it.key, it.default) for it in category.items if it.kind != "manual"]
+            edits: Dict[str, List[Tuple[str, str, str]]] = {}  # a page can hold rows of several modules' inis
+            for it in category.items:
+                if it.kind != "manual":
+                    edits.setdefault(it.ini_path, []).append((it.section, it.key, it.default))
             if not edits:
                 return SaveOutcome(is_game_running(), False, False, f"{category.name} has no editable settings.")
-            write_ini_atomic(self.root, category.ini_path, edits)
+            for path, its in edits.items():
+                write_ini_atomic(self.root, path, its)
         any_live = False
-        needs_sig = False
+        signal_inis: List[str] = []
         for it in category.items:
             if it.kind != "manual":
                 it.value = it.default
                 if it.live:
                     any_live = True
-                if it.needs_engine_signal:
-                    needs_sig = True
+                if it.needs_engine_signal and it.ini_path not in signal_inis:
+                    signal_inis.append(it.ini_path)
         running = is_game_running()
         wrote_trigger = False
-        if running and any_live and needs_sig:
-            wrote_trigger = write_reload_trigger(self.root, category.ini_path, category.name, "*")
+        if running:
+            for path in signal_inis:
+                wrote_trigger = write_reload_trigger(self.root, path, category.name, "*") or wrote_trigger
         msg = (
             f"{category.name} reset to defaults (live settings applied; restart-only settings apply on next launch)."
             if (running and any_live)

@@ -1,16 +1,15 @@
-## v2.0.28 — Attack names overlay, Depths floor bosses, fixes
-
-### New
-- **Attack names** (Player > Player Training Tools, OFF by default): a list on the right of the screen of the weapon moves and martial arts you do, as they happen (martial arts gold, Transformed Arts purple, basic attacks white). Dodges and universal moves are left out. Shift + O toggles it; "Attack names size" sets the text size. Shows on OBS. Basic move names from Bonhomme's Nioh 3 Skill Mod, used with permission.
-- **Depths: all floor bosses** (Player Training Tools, OFF by default, both DLCs): Depths floors 21-100 pick their Floor Boss from the 50 bosses the game uses as Carnage Commanders, each equally likely, instead of the game's 14.
-- **Boss Match difficulty** (Player Training Tools): start Boss Matches on any Journey your save has unlocked. Default = your current Journey; not saved.
-- **Extra weapon slots** (Control Direct): Flash Attack also works when swapping to weapon 3.
-- Boss tab: the DLC2 final mission now reads "Rodrigo & Cerberus (DLC2 final boss)".
+## v2.0.28 — Settings you change stay changed
 
 ### Fixes
-- Crouch cancel of an aerial on landing works again (the mod no longer blocks the Summoning Seal throw for a moment after you land).
-- Summoned bosses: removing the last one (Remove / Despawn all) now ends the boss fight, so you are no longer stuck behind fog walls in "Train in this arena" or the open world; summons keep working after 32 in one place.
-- Infinite health is a plain ON / OFF (Shift + 9 flips it; it could not be turned off before). ON also stops the death fall / long downed reaction on a lethal hit.
+- The in-game menu no longer puts old values back over changes made in Mod Forge while the game runs (Engine Fix, Boss Rematch, Training Practice). Only what you changed in game is saved.
+- Mod Forge "Reset" puts E1, ESM1 and GPU barrier batching back to their shipped values instead of turning them off.
+- Mod Forge shows Training's settings again, re-reads settings when you come back to it, and says truthfully which settings apply live.
+- Particle Reducer "off" now really restores particles.
+- Controller features = off is respected by Training, Boss Rematch and the meters (it was read from the wrong file).
+- With Enemy AI missing, the reset and aggro rows say so instead of reporting success. The summoned-boss HP bar shows without Boss Insert.
+- Boss Rematch: one on/off (the Mods page). Its list and Fight-now options apply at once (no restart). Turning its Player page back to defaults no longer switches off the DPS meter. "Needs a newer Training" now says when Training is just off.
+- Jumpscare works on its own (built-in boss list, own menu check). The Mods page is its only switch, and turning on the whole "Engine Fix Side Mods" pack never turns it on.
+- Mod Forge's report window explains why the report site couldn't be reached and retries once.
 - Includes everything from earlier versions.
 
 ### How to Install / Update

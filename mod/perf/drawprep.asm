@@ -7,12 +7,12 @@
 ;             live patch of that load would never take effect). Switch on: the exit test uses dp_dq_quantum instead of
 ;             xmm6 (default 0.0002f). Same ordering semantics as the original (`ja`: loop only if quantum > elapsed and
 ;             both ordered). Writes the flags only (the original comiss writes them too); every register is preserved.
-;   caveP1e7  site 1E72C6 `mov r14,[r12]; mov r8,[r11+1C8h]` (11 B -> E9 rel32 + nop6) in the texture loop of 1E7050:
-;             prefetch the streaming object of the next texture (5 lines 128EF0 / 1290B8 stall on) and the object of the
-;             texture after that. r12 = &tex[k], r15d = k, rdx = group (count at +18h), r11 = this. Scratch rcx, r10 and
-;             the flags (dead at 1E72D1: patcher\meshlet_caves.fsx proveDead, re-checked with hook_liveness.py). Only
-;             loads + prefetches; the one real load ([tex[k+1]+68h]) is what 1E72D6 loads one iteration later under the
-;             same bound and null check. Port of re\scripts_meshlet\meshlet_caves.fsx cP1E7, byte for byte in behaviour.
+;   caveP1e7  site 1C330A (3.00) `mov rax,[r14+rsi]; test rax,rax` (7 B -> E9 rel32 + nop2; resume 1C3311 `je`) in the
+;             texture loop 1C3300..1C335F: prefetch the streaming object of the next texture (5 lines 8ABB4 / 8AD7C stall
+;             on) and the object of the texture after that. r14 = group (count at +18h, textures from +28h), rsi = 28h + 8k,
+;             edi = k (0 <= k < count, checked at 1C3300..1C3308). Scratch rcx only (loaded before it is read on every way
+;             on from 1C3311); rax and the flags are those of the displaced pair. Only loads + prefetches; the one real load
+;             ([tex[k+1]+68h]) is what 1C3313 loads one iteration later under the same bound and null check.
 ;   caveW1b   site 61BAC (22 B -> E9 rel32 + int3 x17; resume 61BC2) in the glyph padding clear 61B1C (notes\w1b-rpa.md):
 ;             switch on = the game's original loop with its write-combined read-modify-write `and dword [rbx+rax*4],0`
 ;             turned into the plain store `mov dword [rbx+rax*4],0`, i.e. no WC read (W1's aim) and no `rep stosd`
@@ -37,7 +37,7 @@ dp_dq_quantum   REAL4 0.0002
 dp_dq_early     DD 0            ; retries that came earlier than the stock 1 ms quantum (enabled path only)
 dp_dq_loop      DQ 0            ; Nioh3+1A74BD0 (spin loop head)
 dp_dq_exit      DQ 0            ; Nioh3+1A74C4A (`jmp 1A744F1`: retry the frame function)
-dp_p1e7_resume  DQ 0            ; Nioh3+1E72D1 (test r14,r14)
+dp_p1e7_resume  DQ 0            ; 1C3311 (je 1C3355)
 dp_w1b_resume   DQ 0            ; Nioh3+61BC2 (movsxd r8,[rsi+80h])
 dp_rpa_resume   DQ 0            ; Nioh3+247955 (push rdi)
 dp_w1b_enable   DD 0

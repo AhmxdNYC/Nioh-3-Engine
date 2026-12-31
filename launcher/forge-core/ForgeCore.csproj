@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The logic of Mod Forge, without any window code: Windows and Linux. The old Windows app compiles the same .cs files with
+       csc.exe (launcher/shrine/build.ps1), so they stay within C# 5. Json.cs is only for this build. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>ForgeCore</AssemblyName>
+    <RootNamespace>Shrine</RootNamespace>
+    <LangVersion>5</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- a debug file name would put this PC's build folder into the release file -->
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
+  </PropertyGroup>
+  <!-- What we ship (names, folders, first texts) comes from the mods' manifests, at every build: release/gen_modules.py. -->
+  <Target Name="ShippedMods" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <ShippedModsFile>$(MSBuildProjectDirectory)/$(IntermediateOutputPath)ShippedMods.g.cs</ShippedModsFile>
+      <Python Condition="'$(OS)' == 'Windows_NT'">py</Python>
+      <Python Condition="'$(OS)' != 'Windows_NT'">python3</Python>
+    </PropertyGroup>
+    <Exec Command="$(Python) -I &quot;$(MSBuildProjectDirectory)/../../release/gen_modules.py&quot; --forge-cs &quot;$(ShippedModsFile)&quot;" />
+    <ItemGroup><Compile Include="$(ShippedModsFile)" /></ItemGroup>
+  </Target>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <EmbeddedResource Include="../shrine/proof/icon-preview.png" LogicalName="Shrine.icon.png" />
+    <EmbeddedResource Include="../../mod/settings/catalog.json" LogicalName="Shrine.catalog.json" />
+    <EmbeddedResource Include="../shrine/rules.json" LogicalName="Shrine.rules.json" />
+    <EmbeddedResource Include="../shrine/armor_models.tsv.gz" LogicalName="Shrine.armor_models.tsv.gz" />
+    <EmbeddedResource Include="../shrine/outfit_targets.tsv" LogicalName="Shrine.outfit_targets.tsv" />
+    <InternalsVisibleTo Include="ForgeApp" />
+    <InternalsVisibleTo Include="ForgeCoreTests" />
+  </ItemGroup>
+</Project>

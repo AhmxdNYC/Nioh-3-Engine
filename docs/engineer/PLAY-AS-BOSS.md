@@ -18,18 +18,19 @@ Related reading already in this repo: [README.md](../../README.md), [CONTRIBUTIN
 
 ---
 
-## 1. The four mods and which one owns what
+## 1. The modules that matter here and what each one owns
 
 | Mod | Source | Relevance to this task |
 |---|---|---|
 | `Nioh3Training` (C, `training.c`) | `mod/Nioh3Training/src/` | Spawns, tracks, despawns and controls bosses next to the player. The closest thing to a boss-control toolbox. |
-| `Nioh3BossRematch` (C++) | `mod/Nioh3BossRematch/src/` | Boss replay menu; hosts the mod menu pages for Training; implements the soul-core "form" feature (player hidden, yokai puppeted); `rm` pipe commands for probes. |
-| `Nioh3EngineFix` | `mod/Nioh3EngineFix/src/` | Performance fixes plus the virtual pad (`vpad.cpp`), the overlay menu host, and the AI-chain crash guard. |
+| `Nioh3BossRematch` (C++) | `mod/bossrush/src/` | Boss replay menu; hosts the mod menu pages for Training; implements the soul-core "form" feature (player hidden, yokai puppeted); `rm` pipe commands for probes. |
+| `Nioh3EngineFix` | `mod/Nioh3EngineFix/src/` | Performance fixes and the AI-chain crash guard. |
+| `Nioh3Menu` | `mod/tools/menu/`, `mod/overlay/` | The mod menu, which hosts the other mods' pages, and the overlay. |
 | `Nioh3CamKiProbe` | `mod/Nioh3CamKiProbe/src/probe.cpp` | Camera hook (distance, lens, offsets, soul-form vertical follow). |
 
-Training exports a C API (`Nioh3Training_FightNow`, `_FightNowChr`, `_CanSummon`, `_SetMoveAllowed`, `_SetMoveRepeat`, `_DespawnSlot`, `_SlotChr`, ...) that Boss Rematch calls. Boss Rematch reads Training's generated move data through `Nioh3Training_AutoMoves`. New work should follow that split: native game code lives in a mod with its hooks and sites in `rvas.json`, UI lives in Boss Rematch's menu pages (`mod/Nioh3BossRematch/src/*_menu.h`, `mod/settings/catalog.json`).
+Training exports a C API (`Nioh3Training_CanSummon`, `_SetMoveAllowed`, `_SetMoveRepeat`, `_DespawnSlot`, `_SlotChr`, ...) that Boss Rematch calls. Boss Rematch reads Training's generated move data through `Nioh3Training_AutoMoves`. New work should follow that split: native game code lives in a mod with its hooks and sites in `rvas.json`, UI lives in Boss Rematch's menu pages (`mod/bossrush/src/*_menu.h`, `mod/settings/catalog.json`).
 
-All three mods are ASI plugins. Hooks are inline 12-byte `movabs rax; jmp rax` patches with a trampoline published before the live patch (see the comment at the top of `training.c`), or IAT slot patches. Every site is byte-checked against a pattern first and refuses to install on mismatch.
+They are DLLs that `Nioh3Engine.asi` loads. Hooks are inline 12-byte `movabs rax; jmp rax` patches with a trampoline published before the live patch (see the comment at the top of `training.c`), or IAT slot patches. Every site is byte-checked against a pattern first and refuses to install on mismatch.
 
 ---
 
@@ -38,7 +39,7 @@ All three mods are ASI plugins. Hooks are inline 12-byte `movabs rax; jmp rax` p
 ### 2.1 Facts about the object model (static unless noted)
 
 - **Actor table.** Every live actor is linked through `actor+0xE0` into 16 hash buckets at `[[0x4745348]+0xB98+8]`; each bucket is `{head, count}`. `Actors()` in `training.c` walks it. This is the ground truth for "is this pointer still alive" (**live**).
-- **Player lookup.** `[[0x4745348] + 0xCD*0x18]` is player 0 (`PlayerChar()` in `training.c`; also `kRvaPlayerTab` in `mod/Nioh3EngineFix/src/vpad.cpp`). The stride suggests more player slots follow (co-op). **guess**: slots 1..3 are the other players.
+- **Player lookup.** `[[0x4745348] + 0xCD*0x18]` is player 0 (`PlayerChar()` in `training.c`; also `kRvaPlayerTab` in `mod/tools/testkit/vpad.cpp`). The stride suggests more player slots follow (co-op). **guess**: slots 1..3 are the other players.
 - **Character manager.** `[0x45B9E40]`. `ActorFindById` (`0x135B78`) searches a sorted `{id, ..., pointer}` array and returns a **wrapper**, not necessarily a live Character. `wrapper[0]` is the live Character or null. Placement-created enemies have wrappers; dynamically created ones do not (**live**: `FindWrapper` fails on a `CreateDynamic` handle).
 - **Handle.** An actor's handle is the dword at `actor+4`. `CreateDynamic` returns `(slot<<28)|ownerPlacementId`; the actor with that handle appears in the table 15 to 22 ms later (**live**).
 - **Resource entries.** A character's resources are an entry in the object manager (`[0x45B9E60]`) keyed by `0x3_00000000 | charId`. `entry+0x2C8 != 0` means loaded (**live**: this is what Training polls). Linked characters (arms, phase models, summons) come along through a dependency closure; companions are keyed `0x4_00000000 | id`. Ready-check of only the main id can race a late companion (**static**, `notes/noload-boss-spawn-*.md`).
@@ -55,7 +56,7 @@ All three mods are ASI plugins. Hooks are inline 12-byte `movabs rax; jmp rax` p
 
 `CreateDynamic` details that matter (`notes/training-live-spawn-*.md`, `notes/boss-swap-re-*.md`, `notes/training-boss-spawn-native-contract.md`):
 
-- It needs an **owner placement id** that is registered in the character manager and has a live actor. The new actor **inherits the owner's side/team** (`req+0x60`), which is why an owner of "player" gives a boss on the player's side (see 4.3).
+- It needs an **owner placement id** that is registered in the character manager and has a live actor. The new actor **inherits the owner's side/team** (`req+0x60`), which is why an owner of "player" gives a boss on the player's side (see 4.3). So does a companion (side 0), and a neutral owner (side 2) gives a neutral boss: `PickOwnerWith` takes such an owner only when nothing else is there, and `CreateBossTeam` lends it the enemy team for the call.
 - Spawning twice with the same owner while the first actor exists produced no second actor in the original tests (**live**, early notes; later code logs a 3 s warning in `WatchTick`). Despawn first; a corpse counts.
 - Reservation hazard (**static**): the generated id can collide when owner slots are exhausted, a failed enqueue does not release the reserved slot, and a timed-out request is not a rejected one. The note concludes an unrestricted `CreateDynamic` wrapper is unsound without a transactional adapter. Training works around this with a small tracked set (`MAXSP` 32 actors, `N3T_SLOTS` boss slots A, B, C, ...) and `owned_registry.h` (*offline-tested lifecycle core, not wired to native calls*).
 - The spawn lands in front of the camera when the forward vector is computed as `(sin yaw, cos yaw)` on (x, z) with yaw from `0x356018(0x20A914(0))`. The first attempts spawned behind the camera until this was calibrated (**live**).
@@ -66,7 +67,7 @@ There is no engine flag. In the mods, summonable means "the mods hold a characte
 
 - `Nioh3Training_CanSummon(mission)` is true when `SummonTok(mission)` finds an arena row or a summon-only row.
 - Rows come from `mod/Nioh3Training/Nioh3Training_arenas.tsv` (kind `arena`, `start`, `summon`) and from `arena_scan.h`, a C port of `tools/auto_arena.py` that derives rows from the player's own game data at startup (`[ArenaSwap] AutoArena = 1`). New characters join the summon roster as `Boss <chr>` until named.
-- Boss names, ids and arena geometry: `mod/Nioh3BossRematch/Nioh3BossRematch_bosses.tsv` and the arena tsv. These are small factual tables the mods need at run time (see PUBLIC_EXCLUSIONS).
+- Boss names, ids and arena geometry: `mod/bossrush/Nioh3BossRematch_bosses.tsv` and the arena tsv. These are small factual tables the mods need at run time (see PUBLIC_EXCLUSIONS).
 - Caveats seen live: some bosses spawn without their arena script (no intro, gauge, music, fog gate); a boss from another world works because only character resources are loaded, but the arena props and navmesh come from the current map, so spawn on open flat ground (`notes/noload-boss-spawn-*.md`).
 
 ### 2.4 Despawn, kill, fade
@@ -74,6 +75,7 @@ There is no engine flag. In the mods, summonable means "the mods hold a characte
 | Operation | Call | Status |
 |---|---|---|
 | Delete an actor | `0x2BF7E8(actor)`, the tail of `Character::Delete` | **live**. Cleanly removed all 6 bosses tested. Script `Character::Delete(id)` cannot find dynamic actors; use the pointer. |
+| Delete an actor from a mod | `0x681E9C(actor)`: the game's despawn queue (`[0x4745348]+0xBD0`) | Always use this one (`ActorDelete`, `common/boss_spawn.h`). `0x2BF7E8` frees the actor inside the call while the frame's last character job (phase 9, started right before our tick, joined at the next frame) still reads it: crash 2026-12-22. The queue is emptied first in the next frame, after that join. |
 | Fade out | `0x2BC5DC(renderObj+0x240, 0.0f, frames)` via `actor+0x20` | **live** (`FadeOutActor`). Does not free the actor. |
 | Force kill | `0x786C84(comp = actor+0x3B0, 0, 0, -1, drop, 1, 0, 0, 1)` | **live**. With `drop=1` gives loot and Amrita. Guarded by `actor+0xAB84 == -1`. |
 | Death sensor | `0x4892A8(actor)` returns 1 when HP state is dead or the actor is in finisher states | **live** |
@@ -161,12 +163,12 @@ Position `+0x110`, facing rows `+0x120..`, HP/Ki as above, side object `+0xB0`, 
 
 | Mechanism | Where | Status |
 |---|---|---|
-| **Virtual pad** over a named pipe | `mod/Nioh3EngineFix/src/vpad.cpp`, `[Debug] VirtualPad = 1` (exclusive) or `2` (merge). Pipe `\\.\pipe\nioh3vpad`, one text line per command: `press`, `hold`, `release`, `stick L\|R x y [ms]`, `trigger`, `key`, `menu get\|set`, `state`, `ping`. It hooks the game's `XInputGetState` IAT slot, so the game cannot tell it from a real pad. | **live**. Walked the player 367 units unfocused. |
+| **Virtual pad** over a named pipe | `mod/tools/testkit/vpad.cpp` (TestKit, a developer tool that is never shipped), `[Debug] VirtualPad = 1` (exclusive) or `2` (merge). Pipe `\\.\pipe\nioh3vpad`, one text line per command: `press`, `hold`, `release`, `stick L\|R x y [ms]`, `trigger`, `key`, `menu get\|set`, `state`, `ping`. It hooks the game's `XInputGetState` IAT slot, so the game cannot tell it from a real pad. | **live**. Walked the player 367 units unfocused. |
 | `pad <btn hex> <lt> <rt> <lx> <ly> <rx> <ry>` sets a whole state in one step; used by the input recorder/replayer `tools/testmatrix/padrec.py` | `vpad_core.h` | |
 | **Keep running unfocused** | `[Debug] KeepRunningUnfocused = 1`; retargets the three `IsAppActive` pad/pause callers (`0x436758`, `0x436A20`, `0x89B2FD`) to a thunk | **live** |
 | **Button masking while a form plays** | `FormBlockPad` (default `0xFF4F`), `FormBlockRT`, `FormBlockLS` in `bosslog.cpp`: an IAT hook on `XInputGetState` clears buttons and triggers so the player cannot act while hidden. The IAT slot is taken on the first form start so it sits outside EngineFix's pad hooks. Keyboard is not masked. | **live** (shipped) |
-| **Queued d-pad pulse** | `mod/Nioh3BossRematch/src/press_queue.h` replays a soul-core press as a 120 ms d-pad pulse through the XInput hook | |
-| **Pad/trigger observation** | EngineFix `padlat.cpp`, `inputhist.h`, `padviz.h` | live |
+| **Queued d-pad pulse** | `mod/bossrush/src/press_queue.h` replays a soul-core press as a 120 ms d-pad pulse through the XInput hook | |
+| **Pad/trigger observation** | Diagnostics `padlat.cpp`, EngineFix `inputhist.h`, `padviz.h` | live |
 
 Take-away: **injecting a full controller state at the XInput layer is solved and live-tested.** Mapping those buttons onto something other than the player's own character is not.
 
@@ -223,13 +225,13 @@ Two different things are in play. Keep them apart.
 4. Mask all pad input (`FormBlockPad`), end the form when the attack ends (`SealEndOnHit`, `SealEndOnIdle`, `FormHideUntilEnd` watches the Living Artifact flag and the actor table), unhide.
 5. Camera: `mod/Nioh3CamKiProbe` follows the yokai's Y (vertical follow) using `mod/shared/soul_camera_vertical.h`, 20 ms exponential follow and a smoothstep entry/exit.
 
-Also in this feature: `FormCrouchCancel`, per-core `FormCoresOff` (which cores transform, keyed by character id), `[Spirit] FormHideDelayMs`, the `Player > Soul core tuning` page (`soul_core_tuning_menu.h`), and `FastThrow` (motion-rate hook, confirmed only for seal animation ids). `spirit_upgrade.h` migrates old inis.
+Also in this feature: per-core `FormCoresOff` (which cores transform, keyed by character id), `[Spirit] FormHideDelayMs`, the `Player > Soul core tuning` page (`soul_core_tuning_menu.h`), and `FastThrow` (motion-rate hook, confirmed only for seal animation ids). `spirit_upgrade.h` migrates old inis.
 
 Status: this is a puppet and presentation layer. The yokai plays its own seal motion under its own AI; the player does not steer it. Do not assume it already gives control of a non-player body.
 
 ### 6.2 Core item to yokai character (live, read-only)
 
-The mapping is read from the game's own tables, with no hardcoded core ids (`mod/Nioh3BossRematch/src/form_core_equipment.h`; `notes/soulcore-core-to-seal-*.md`):
+The mapping is read from the game's own tables, with no hardcoded core ids (`mod/bossrush/src/form_core_equipment.h`; `notes/soulcore-core-to-seal-*.md`):
 
 1. Core item row in the item master (`GameData+0x68`, stride `0x1A0`, ~3362 rows): `+0x152` u16 item id, `+0x64` category `900000000` for soul cores (119 rows), `+0x180` u16 core-parameter key.
 2. Core-parameter row (`GameData+0x118`, stride `0x54`, 84 rows): `+0x0C` key, `+0x18` Yang item (the Summoning Seal), `+0x1C` Yin item (talisman).

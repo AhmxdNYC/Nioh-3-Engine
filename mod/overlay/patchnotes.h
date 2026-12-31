@@ -101,4 +101,80 @@ inline std::vector<Line> Lines(const Release& rel, const std::vector<std::string
     return out;
 }
 
+// Runtime-loaded patch notes table (parsed from shipped patchnotes.dat so releases never need a menu recompile).
+struct OwnedReport {
+    std::string ref;
+    int logging = 0;
+    std::string title;
+    std::string change;
+};
+struct OwnedRelease {
+    std::string tag, date, summary;
+    std::vector<std::string> bullets;
+    std::vector<OwnedReport> reports;
+    std::vector<const char*> bulletPtrs;
+    std::vector<Report> reportViews;
+};
+struct Store {
+    std::vector<OwnedRelease> items;
+    std::vector<Release> views;
+    void RebuildViews() {
+        views.clear();
+        views.reserve(items.size());
+        for (auto& it : items) {
+            it.bulletPtrs.clear();
+            for (const auto& b : it.bullets) it.bulletPtrs.push_back(b.c_str());
+            it.reportViews.clear();
+            for (const auto& r : it.reports) it.reportViews.push_back({r.ref.c_str(), r.logging, r.title.c_str(), r.change.c_str()});
+            views.push_back({it.tag.c_str(), it.date.c_str(), it.summary.c_str(),
+                             it.bulletPtrs.empty() ? nullptr : it.bulletPtrs.data(), (int)it.bulletPtrs.size(),
+                             it.reportViews.empty() ? nullptr : it.reportViews.data(), (int)it.reportViews.size()});
+        }
+    }
+};
+
+inline bool ParseDat(const std::string& text, Store& out, int maxReleases = 15) {
+    out.items.clear();
+    out.views.clear();
+    size_t pos = 0;
+    while (pos < text.size()) {
+        size_t eol = text.find('\n', pos);
+        if (eol == std::string::npos) eol = text.size();
+        size_t end = eol;
+        if (end > pos && text[end - 1] == '\r') --end;
+        const std::string ln = text.substr(pos, end - pos);
+        pos = eol < text.size() ? eol + 1 : text.size();
+        if (ln.empty() || ln[0] == '#') continue;
+        std::vector<std::string> cols;
+        size_t c0 = 0;
+        while (true) {
+            size_t t = ln.find('\t', c0);
+            if (t == std::string::npos) { cols.push_back(ln.substr(c0)); break; }
+            cols.push_back(ln.substr(c0, t - c0));
+            c0 = t + 1;
+        }
+        if (cols.empty()) continue;
+        if (cols[0] == "R" && cols.size() >= 4) {
+            if ((int)out.items.size() >= maxReleases) break;
+            OwnedRelease r;
+            r.tag = cols[1];
+            r.date = cols[2];
+            r.summary = cols[3];
+            out.items.push_back(std::move(r));
+        } else if (cols[0] == "B" && cols.size() >= 2 && !out.items.empty()) {
+            out.items.back().bullets.push_back(cols[1]);
+        } else if (cols[0] == "P" && cols.size() >= 5 && !out.items.empty()) {
+            OwnedReport rep;
+            rep.ref = cols[1];
+            rep.logging = (cols[2] == "1") ? 1 : 0;
+            rep.title = cols[3];
+            rep.change = cols[4];
+            out.items.back().reports.push_back(std::move(rep));
+        }
+    }
+    if (out.items.empty()) return false;
+    out.RebuildViews();
+    return true;
+}
+
 }  // namespace patchnotes

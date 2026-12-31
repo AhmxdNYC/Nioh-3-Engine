@@ -259,6 +259,7 @@ int main() {
     TestScan();
     TestMigrationPlan();
     const Dump dumps[] = {
+        {"D:/nioh3-re/exe-dlc3-30101/Nioh3.dump.exe", "3.01.01", 0x11B7B10, 0x3DD72D0, 0x37A410C},
         {"D:/nioh3-re/exe-dlc2-30002/Nioh3.dump.exe", "3.00.02", 0x11B5D70, 0x3DD22D0, 0x379FF70},
         {"D:/nioh3-re/exe-dlc2-day1/Nioh3.dump.exe", "3.00.01", 0x11B5690, 0x3DD1278, 0x379E9D8},
     };

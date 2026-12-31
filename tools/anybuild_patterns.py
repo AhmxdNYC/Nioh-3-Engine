@@ -1,7 +1,7 @@
 r"""anybuild_patterns.py - #anybuild pattern proof for a mod that resolves game addresses through its own rvas.json (Grva) and,
 optionally, a BossRematch-style site table (sites_gen.h, Site("name")).
 
-    py -I tools/anybuild_patterns.py --name BossRematch --rvas mod/Nioh3BossRematch/rvas.json --sites mod/boss_rematch/common/sites_gen.h
+    py -I tools/anybuild_patterns.py --name BossRematch --rvas mod/bossrush/rvas.json --sites mod/bossrush/one/common/sites_gen.h
     py -I tools/anybuild_patterns.py --name CamKiProbe --rvas mod/Nioh3CamKiProbe/rvas.json
 
 For every rvas.json entry and every compiled site row (all #if blocks, the release build defines them all):
@@ -10,14 +10,16 @@ For every rvas.json entry and every compiled site row (all #if blocks, the relea
   2. every ?? is a displacement (memory operand disp8/disp32, rip-relative or not) or a relative branch target of the code it
      matches - checked by disassembly (capstone) on both dumps, the match must start on an instruction boundary;
   3. native sites (kNative): the script native table of the dump maps the name to a function whose head bytes are the row's;
-  4. the v2.02 dump, when present, is report-only (every entry must resolve there at its own RVA - a stale row is reported).
---absent "site NAME" (repeatable): a v2.02-only entry whose code is gone on DLC2 - it must match NOWHERE on both dumps (the mod
-then turns that one feature off with a log line); a match there fails, so the entry is re-examined once the code is back.
+  4. imports (kind iat): the import table has the name exactly once, so its slot is found by name as the mod does it;
+  5. the v2.02 dump, when present, is report-only (every entry must resolve there at its own RVA - a stale row is reported).
+There is no way to list an entry as missing: code that looks gone was compiled differently (give the row that build's pattern as well,
+sites.json "older") or the feature must go. The one exemption there was hid a function that every version has.
 Helpers (map_dump / exec_sections / scan / wildcard_fields) follow mod/Nioh3EngineFix/tests/test_anybuild_sites.py.
 Skips (exit 0) when the dumps are absent; the disassembly part skips without capstone. Ends with "<name> anybuild patterns: ALL OK".
 """
 import json
 import mmap
+import os
 import pathlib
 import re
 import struct
@@ -28,6 +30,9 @@ DUMPS = {
     "3.00.02": pathlib.Path(r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe"),
     "3.00.01": pathlib.Path(r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe"),
 }
+NEWEST = pathlib.Path(os.environ.get("NIOH3_DUMP_30101") or r"D:\nioh3-re\exe-dlc3-30101\Nioh3.dump.exe")
+if NEWEST.exists():
+    DUMPS["3.01.01"] = NEWEST
 V202 = pathlib.Path(r"D:\nioh3-re\exe-baseline-pre-dlc2-e22c4a63\Nioh3.dump.exe")
 
 bad = 0
@@ -122,6 +127,53 @@ def wildcard_fields(img, start, toks, cs):
     return best[0] if best else 0
 
 
+def address_of(img, secs, row, pat=None):
+    """(address, match start) by the row's own pattern, or by `pat` (an entry of its "older"); (None, number of matches) if it is not there exactly once"""
+    p = dict(row, **(pat or {}))
+    h = scan(img, secs, p["pattern"])
+    if len(h) != 1:
+        return None, len(h)
+    at = h[0] + p.get("offset", 0)
+    if row["kind"] == "global":
+        at += p["insn_len"] + struct.unpack_from("<i", img, at + p["disp_off"])[0] + p.get("addend", 0)
+    return at, h[0]
+
+
+def find_row(img, secs, row):
+    """the address as the mod finds it: the own pattern, and only if that is nowhere the ones of older versions"""
+    at, n = address_of(img, secs, row)
+    if at is None and n == 0:
+        for o in row.get("older", []):
+            at = at or address_of(img, secs, row, o)[0]
+    return at
+
+
+def check_older(rows, cs=None):
+    """Every "older" pattern: on its own version the row's own pattern is nowhere and this one is at the row's v2.02 address
+    (the entry's own "rva" where the row is named after a newer version's address), once, with every ?? in a
+    field; on the newer versions it is nowhere, or where the own pattern is. So a newer version can never get another address from it."""
+    rows = [e for e in rows if e.get("older")]
+    for ver, path in [("2.02", V202)] + list(DUMPS.items()):
+        if not rows or not path.exists():
+            continue
+        img = map_dump(path)
+        secs = exec_sections(img)
+        for e in rows:
+            own, n = address_of(img, secs, e)
+            for o in e["older"]:
+                at, m = address_of(img, secs, e, o)
+                what = "%s: %s, pattern of %s" % (ver, e["rva"], o["build"])
+                if o["build"] == ver:
+                    check(own is None and n == 0, "%s: not needed, the own pattern matches" % what)
+                    if check(at == int(o.get("rva", e["rva"]), 16), "%s: found at %s" % (what, "%X" % at if at else "%d places" % m)) and cs:
+                        w = wildcard_fields(img, m, o["pattern"].split(), cs)
+                        check(w is None, "%s: byte +%s is a wildcard outside a field" % (what, w))
+                else:
+                    check(own is not None and (at == own or at is None and m == 0), "%s: also matches here (%s)" % (what, "%X" % at if at else "%d places" % m))
+        print("  %s: %d older patterns checked" % (ver, sum(len(e["older"]) for e in rows)))
+        img.close()
+
+
 def native_table(img):
     """script native table {char* name, fn*}: name -> fn rva (the walk sites.cpp LoadNatives does at run time)"""
     pe = struct.unpack_from("<I", img, 0x3C)[0]
@@ -162,7 +214,7 @@ def rvas_entries(path):
     out = []
     for e in doc["rvas"]:
         r = int(e["rva"], 16)
-        d = {"id": "rvas %X" % r, "rva": r, "kind": e["kind"], "pattern": e.get("pattern", ""), "offset": e.get("offset", 0)}
+        d = {"id": "rvas %X" % r, "rva": r, "kind": e["kind"], "pattern": e.get("pattern", ""), "offset": e.get("offset", 0), "iat": e.get("iat", "")}
         if e["kind"] == "global":
             d.update(disp_off=e["disp_off"], insn_len=e["insn_len"], addend=e.get("addend", 0), anchor=int(e["anchor"], 16))
         out.append(d)
@@ -188,6 +240,26 @@ def site_entries(path):
     return out
 
 
+def import_slots(img, want):
+    """the slots of one import, want = "dll!name" or "dll!#ordinal" """
+    e = struct.unpack_from("<I", img, 0x3C)[0]
+    d = struct.unpack_from("<I", img, e + 24 + 120)[0]
+    text = lambda at: img[at:img.find(b"\0", at)].decode("latin1")
+    out = []
+    while True:
+        lookup, _, _, name, slots = struct.unpack_from("<IIIII", img, d)
+        if not name:
+            return out
+        for k in range(1 << 16):
+            v = struct.unpack_from("<Q", img, (lookup or slots) + 8 * k)[0]
+            if not v:
+                break
+            fn = "#%d" % (v & 0xFFFF) if v >> 63 else text((v & 0x7FFFFFFF) + 2)
+            if ("%s!%s" % (text(name), fn)).lower() == want.lower():
+                out.append(slots + 8 * k)
+        d += 20
+
+
 def resolve(img, secs, nat, e):
     """(address, match start, why)"""
     if e["kind"] == "native":
@@ -199,6 +271,9 @@ def resolve(img, secs, nat, e):
             if not t.startswith("?") and img[f + i] != int(t, 16):
                 return None, None, "native %s head bytes differ at +%d" % (e["native"], i)
         return f, None, "ok"
+    if e["kind"] == "iat":
+        s = import_slots(img, e["iat"])
+        return (s[0], None, "ok") if len(s) == 1 else (None, None, "%d imports named %s" % (len(s), e["iat"]))
     if e["kind"] not in ("code", "global") or not e["pattern"]:
         return None, None, "no pattern (kind %s)" % e["kind"]
     h = scan(img, secs, e["pattern"])
@@ -217,15 +292,13 @@ def resolve(img, secs, nat, e):
 def main():
     a = sys.argv[1:]
     opt = {k: a[a.index(k) + 1] for k in ("--name", "--rvas", "--sites") if k in a}
-    absent = {a[i + 1] for i, x in enumerate(a) if x == "--absent"}
+    if "--absent" in a:
+        sys.exit("FAILED: --absent is gone: every entry must be found on every game version")
     name = opt.get("--name", "mod")
     ents = rvas_entries(ROOT / opt["--rvas"]) if "--rvas" in opt else []
     if "--sites" in opt:
         ents += site_entries(ROOT / opt["--sites"])
     print("%s: %d pattern entries (%d native)" % (name, len(ents), sum(e["kind"] == "native" for e in ents)))
-    for x in sorted(absent):
-        check(any(e["id"] == x for e in ents), "--absent %s: no such entry" % x)
-        print("  expected absent on DLC2 (feature off there, logged): %s" % x)
     if not all(p.exists() for p in DUMPS.values()):
         print("%s anybuild patterns: dumps not found - skipped" % name)
         return
@@ -244,11 +317,6 @@ def main():
             found = 0
             for e in ents:
                 at, start, why = resolve(img, secs, nat, e)
-                if e["id"] in absent:
-                    check(e["kind"] != "native" and not scan(img, secs, e["pattern"]),
-                          "%s: %s is listed --absent but its pattern matches (re-examine it)" % (ver, e["id"]))
-                    found += 1
-                    continue
                 if not check(at is not None, "%s: %s (v2.02 %X) not found: %s" % (ver, e["id"], e["rva"], why)):
                     continue
                 found += 1
@@ -271,7 +339,8 @@ def main():
             img.close()
 
 
-main()
-print("%s anybuild patterns: %s" % (sys.argv[sys.argv.index("--name") + 1] if "--name" in sys.argv else "mod",
-                                    "ALL OK" if not bad else "%d FAILURE(S)" % bad))
-sys.exit(1 if bad else 0)
+if __name__ == "__main__":  # tests import the helpers (scan, wildcard_fields, ...)
+    main()
+    print("%s anybuild patterns: %s" % (sys.argv[sys.argv.index("--name") + 1] if "--name" in sys.argv else "mod",
+                                        "ALL OK" if not bad else "%d FAILURE(S)" % bad))
+    sys.exit(1 if bad else 0)

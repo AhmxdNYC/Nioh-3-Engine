@@ -1,5 +1,5 @@
 // Included by training.c after the training-session and boss ownership helpers.
-#include "../../boss_moves.h"
+#include "../../common/boss_moves.h"
 #include "../../shared/pattern_skip.h"  /* #163749: PSkip_Off on a pattern miss (also when a test includes this header alone) */
 #include "../../common/game_read.h"
 #include "../../common/ini_read.h"
@@ -125,46 +125,12 @@ static void MvFlowTick(int i, DWORD now) {
     LONG n = InterlockedIncrement(&g_rep_count[i]);
     if (n <= 500) Log("REPEAT chr %u flow: 0x%X -> 0x%X %lu ms in (the boss's own chain point, Fight normally)%s, action now 0x%X", chr, rep, id, ran, ok ? "" : " FAULTED", ActIdOf(st));
 }
-// user 2026-12-25 (Rodrigo 0x59D8 repeat, live 12:11:03.8 move back in idle 0x2 -> 12:11:11.06 forced 'after 1000 ms idle', boss idle 7.3 s):
-// a single-move repeat only started its gap at the AI's NEXT pick after the move, and the native idle runs ~6 s before that pick, so the
-// pause was ~6 s + the gap. The pump now ends the round on the first frame the boss is back at rest after the repeated move was read
-// playing (same rule MvFlowTick uses for the last member of a Last 2 / 3 cycle), so the gap is measured from the move's real end.
-// Not for sequences (MvSeqTrack ends those), Stand still (the drill plays the repeat) or a gap of 0 / inside a cycle (chain rules).
-static DWORD g_rep_pseen[MV_REP_MAX];  // g_rep_last value of the round in which the pump read the repeated move playing
-static void MvEndTick(int i, DWORD now) {
-    const uint32_t chr = (uint32_t)g_rep_chr[i], rep = (uint32_t)g_rep_id[i]; const uint64_t st = g_rep_fst[i];
-    if (!chr || !rep || !st || g_rep_seq[i] || !g_rep_last[i] || g_rep_end[i] || MvGapEff(i, chr) <= 0 || MvRepStanding(chr)) return;
-    if (MvBossChr(st) != chr) return;
-    const uint32_t cur = ActIdOf(st);
-    if (cur == rep) { g_rep_pseen[i] = g_rep_last[i]; return; }
-    if (g_rep_pseen[i] != g_rep_last[i] || !(cur == 2 || MvRest(chr, cur))) return;
-    g_rep_end[i] = now ? now : 1; g_rep_st[i] = st; g_rep_pseen[i] = 0; MvRoundReset(i);
-    if (RpOk()) Log("REPPROBE chr %u move end: 0x%X back at rest (0x%X), gap %d ms starts now", chr, rep, cur, MvGapEff(i, chr));
-}
 static __attribute__((noinline)) void MvRepTick(void) {
     __try { MvLastTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // human #68578 recorder (read only)
     DWORD now = GetTickCount();
     for (int i = 0; i < MV_REP_MAX; ++i) {
         if (!MvRepLive(i)) continue;  // Boss Match: only a repeat armed during the match (#59523)
-        // user 2026-12-25 v2: combo mode follows the AI's own picks only (move_combo.h): no pump force / flow / gap end here
-        if (g_cmb[i].on && !MvRepStanding((uint32_t)g_rep_chr[i])) {
-            // user 2026-12-25 17:0x (option 2): a combo armed under Stand still runs in Stand still round mode (MvCmbSsTick): his AI is on
-            // only while a round plays (the head starts, every piece and its loops are his own), Stand still holds him in the gap, and
-            // the repeat stopping gives Stand still back. Was (16:01): one lift for the whole repeat with every other attack held in rest,
-            // so he waited forever for a fresh head pick (16:23-16:31), or the head-only hand-over cut the middle piece (16:39:38).
-            if (!g_cmb[i].ss && !g_cmb[i].lift && MvCmbAiHeld((uint32_t)g_rep_chr[i])) {
-                g_cmb[i].ss = 1; g_cmb[i].phase = 0; g_cmb[i].tWant = now ? now : 1; g_cmb[i].np = 0;
-                Log("COMBO chr %u %s: Stand still round mode: his AI is on only while each round plays (head %s, every piece his own), Stand still holds him in the gap; Stand still stays when the repeat stops",
-                    (uint32_t)g_rep_chr[i], g_cmb[i].name, g_cmb[i].force ? "forced from rest with his AI on" : "his own plan");
-                if (g_mv_say) g_mv_say("Combo: Fight normally while repeating, Stand still comes back when you stop");
-            }
-            if (g_cmb[i].ss || !MvCmbAiHeld((uint32_t)g_rep_chr[i])) {
-                __try { if (g_cmb[i].ss) MvCmbSsTick(i, now); MvComboTick(i, now); } __except (EXCEPTION_EXECUTE_HANDLER) { g_cmb[i].st = 0; }
-                continue;
-            }
-        }
         __try { MvFlowTick(i, now); } __except (EXCEPTION_EXECUTE_HANDLER) { g_rep_fst[i] = 0; }  // human 2026-12-10 Fight normally Flow
-        __try { MvEndTick(i, now); } __except (EXCEPTION_EXECUTE_HANDLER) { g_rep_fst[i] = 0; }  // user 2026-12-25: gap from the move's real end
         uint32_t chr = (uint32_t)g_rep_chr[i], rep = (uint32_t)g_rep_id[i]; uint64_t st = g_rep_st[i];
         if (chr && rep && st && g_rep_seq[i]) {  // user #14423: sequence mode follows the real action every frame
             if (MvBossChr(st) != chr) { g_rep_st[i] = 0; g_rep_phase[i] = 0; continue; }
@@ -197,7 +163,7 @@ static __attribute__((noinline)) void MvRepTick(void) {
 }
 static void MvLoadPrefs(const char* ini) {
     g_cfg_rep_flow = IniBool("Training", "RepeatFlow", 1, ini);  // human #122193
-    g_cfg_rep_gap = IniClampI(IniInt("Training", "RepeatGapMs", 2000, ini), 0, MV_REP_GAP_MAX);
+    g_cfg_rep_gap = IniClampI(IniInt("Training", "RepeatGapMs", 1000, ini), 0, MV_REP_GAP_MAX);
     for (int i = 0; i < N3_MOVE_COUNT; ++i) {
         char section[40], key[24];
         if (i == 0 || kN3Moves[i].chr != kN3Moves[i - 1].chr) {  // user #14309: per-boss gap, once per character

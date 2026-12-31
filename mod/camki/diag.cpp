@@ -5,6 +5,8 @@
 #include <string.h>
 
 #include "game.h"
+#include "../common/input_link.h"
+#include "../shared/camki_ini.h"
 #include "../shared/gamerva.h"
 #include "hook.h"
 #include "logic.h"
@@ -448,8 +450,8 @@ static uintptr_t g_scanAt;
 static size_t g_scanned, g_mapScanned;
 static int g_scanStarted, g_scanDone, g_scanMark, g_scanPhase;
 /* GitHub #98: the camera search walks all private memory (128 MB per 12 ms tick, ~0.4-1 core for minutes after
-   each launch on a CPU-bound PC). Its result (g_cam) only feeds the F7 diagnostic shot; the camera hooks never
-   read it. So the search starts on the first F7, not when the player appears. */
+   each launch on a CPU-bound PC). Its result (g_cam) only feeds the diagnostic shot; the camera hooks never
+   read it. So the search starts on the first shot, not when the player appears. */
 static int g_scanWanted;
 
 static void LogSearchDone(void) {
@@ -740,7 +742,7 @@ static void Report(const float pos[3][4], int have[3]) {
     }
     Log("nearby objects=%d float-changes=%d (top %d below)", g_bn, changed, g_topN);
     TopFlush();
-    Log("Next F7 starts again. Hold the camera stick LEFT, stand still, then press F7.");
+    Log("The next shot starts again. Hold the camera stick LEFT, stand still, then press the shot key.");
 }
 
 static void NoteCtor(uint64_t base);
@@ -822,12 +824,12 @@ static void Shot(uint64_t base) {
     static int haveS[3];
     const char* hint = g_phase == 0 ? "LEFT" : g_phase == 1 ? "RIGHT" : "STILL";
     have = Player(base, &actor, pos);
-    Log("F7 shot %c (%s) player=%d actor=%llx pos=%.3f %.3f %.3f",
+    Log("DIAG shot %c (%s) player=%d actor=%llx pos=%.3f %.3f %.3f",
         g_snapName[g_phase], hint, have, (unsigned long long)actor, pos[0], pos[1], pos[2]);
     memcpy(saved[g_phase], pos, sizeof pos);
     haveS[g_phase] = have;
     if (!have) {
-        Log("No player yet. Load into a mission and stand still, then try F7 again.");
+        Log("No player yet. Load into a mission and stand still, then try again.");
         return;
     }
     if (pos[0] == 0.f && pos[1] == 0.f && pos[2] == 0.f)
@@ -835,7 +837,7 @@ static void Shot(uint64_t base) {
     NoteCtor(base);
     if (!g_scanWanted) {
         g_scanWanted = 1;
-        if (!CamOk(base)) Log("CAM search started by F7; press F7 again once it logs done");
+        if (!CamOk(base)) Log("CAM search started; press the shot key again once it logs done");
     } else if (!CamOk(base) && !g_scanDone)
         Log("CAM search still running, scanned-MB=%u", (unsigned)(g_scanned >> 20));
     LogSib(base);
@@ -854,13 +856,13 @@ static void Shot(uint64_t base) {
         Log("shot A stored slots=%d (pos=%d height=%d pair=%d matrix=%d near=%d) nearby-objects=%d scanned-private-MB=%u mapped-MB=%u",
             g_n, g_kindN[1], g_kindN[2], g_kindN[3], g_kindN[4], g_kindN[5], g_bn,
             (unsigned)(priv >> 20), (unsigned)(mapped >> 20));
-        Log("Now hold the stick RIGHT and press F7.");
+        Log("Now hold the stick RIGHT and press the shot key.");
         g_phase = 1;
         return;
     }
     Reread(g_phase, pos);
     if (g_phase == 1) {
-        Log("shot B reread. Now let the stick go STILL and press F7.");
+        Log("shot B reread. Now let the stick go STILL and press the shot key.");
         g_phase = 2;
         return;
     }
@@ -893,7 +895,7 @@ static void DumpKi(void) {
     memset(mC, 0, sizeof mC);
     memset(ktC, 0, sizeof ktC);
     memset(bitC, 0, sizeof bitC);
-    Log("F8 Ki ring samples=%d (about the last %d s). Press R1 pulse about 10 times, then F8.",
+    Log("DIAG Ki ring samples=%d (about the last %d s). Press R1 pulse about 10 times, then the Ki log key.",
         n, n > 0 ? (int)((g_ring[(g_ri + kRing - 1) % kRing].ms - g_ring[RingOldest()].ms) / 1000) : 0);
     if (n < 2) {
         Log("Not enough samples yet. Wait a few seconds in a mission.");
@@ -1345,13 +1347,25 @@ void DiagSearchStep(uint64_t base) {
 }
 
 void DiagKeys(uint64_t base) {
-    static int was7, was8;
-    const int f7 = (GetAsyncKeyState(VK_F7) & 0x8000) != 0;
-    const int f8 = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
-    if (f7 && !was7) Shot(base);
-    if (f8 && !was8) DumpKi();
-    was7 = f7;
-    was8 = f8;
+    // Both keys are off until the player sets one ([Hotkey] in manifest.ini, read by the Input tool: only while the game is in front).
+    static int bound;
+    static int32_t shotKey, kiKey;
+    static uint32_t shots, dumps;
+    const N3InputApi* in = N3InputGet();
+    const char* why = N3InputWhy();
+    if (why) Log("DIAG: %s", why);
+    if (in && !bound) {
+        bound = 1;
+        shotKey = in->bind("CamKi", CAMKI_INI_SECTION, CAMKI_KEY_DIAG_SHOT);
+        kiKey = in->bind("CamKi", CAMKI_INI_SECTION, CAMKI_KEY_DIAG_KI);
+    }
+    if (in) {
+        const uint32_t s = in->pressed(shotKey), k = in->pressed(kiKey);
+        if (s != shots) Shot(base);
+        if (k != dumps) DumpKi();
+        shots = s;
+        dumps = k;
+    }
     Sample(base);
 }
 

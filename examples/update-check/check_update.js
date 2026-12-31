@@ -6,14 +6,14 @@
 // Exit code: 0 = no update, 10 = update available, 2 = could not check (offline or blocked).
 //
 // Sources, in order (the first that answers wins):
-//   1. GitHub releases API  https://api.github.com/repos/AhmxdNYC/Nioh-3-Engine/releases/latest
+//   1. GitHub releases API  https://api.github.com/repos/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/latest
 //   2. Mirror               https://nioh3-mod-feedback.vercel.app/version.json (same version, built from GitHub)
 // Check once at startup, or at most once every 10 minutes: GitHub allows 60 unauthenticated
 // requests per hour per IP address.
 
-const GITHUB = "https://api.github.com/repos/AhmxdNYC/Nioh-3-Engine/releases/latest";
+const GITHUB = "https://api.github.com/repos/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/latest";
 const MIRROR = "https://nioh3-mod-feedback.vercel.app/version.json";
-const RELEASES = "https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest";
+const RELEASES = "https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/latest";
 const HEADERS = { "User-Agent": "nioh3-update-check-example/1", Accept: "application/vnd.github+json" };
 const TIMEOUT_MS = 8000; // keep it short and fail quietly (slow networks, China)
 

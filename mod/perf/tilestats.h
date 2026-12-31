@@ -49,6 +49,7 @@ bool WantsHooks();
 // Patches slots 8, 9, 14, 15 of the runtime's ID3D12CommandQueue vtable (and slot 10 when eclViaOsd is false). Call
 // once, with the vtable of a dummy queue created on the game's device (osd.cpp InstallHooks has it), AFTER the OSD
 // patched slot 10. Returns false (TS stays off, nothing patched) on any failure.
+void Stop();  // no more submissions come to OnEcl: held calls go out now, later ones are not held
 bool InstallOnQueueVtable(void** qvt, bool eclViaOsd);
 
 // From the OSD's ExecuteCommandLists hook, BEFORE it calls the original: counts the call and issues a held

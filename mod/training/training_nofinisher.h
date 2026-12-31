@@ -14,8 +14,9 @@ static uint8_t* E_cmp4(uint8_t* p, int reg, uint8_t** je) {
 static void E_bind(uint8_t** je, int n, uint8_t* target) { for (int i = 0; i < n; ++i) *je[i] = (uint8_t)(target - (je[i] + 1)); }
 static int NfPatchCall(uint8_t* site, uintptr_t expect, uint8_t* stub, const char* what) {  // retarget an E8 rel32 call
     if (site[0] != 0xE8 || (uintptr_t)(site + 5) + *(int32_t*)(site + 1) != expect) { Log("NOFIN hook %s at %llX: bytes differ, not hooked", what, (unsigned long long)((uintptr_t)site - B)); { char f[64]; snprintf(f, sizeof f, "NOFIN hook %s", what); PSkip_Off("Training", f, strncmp(what, "HP damage", 9) ? "KiBreakNoFinisher" : NULL); }  /* #163749 */ return 0; }
-    int32_t rel = (int32_t)((intptr_t)stub - (intptr_t)(site + 5)); DWORD old; VirtualProtect(site, 5, PAGE_EXECUTE_READWRITE, &old);
-    InterlockedExchange((volatile LONG*)(site + 1), rel); VirtualProtect(site, 5, old, &old); FlushInstructionCache(GetCurrentProcess(), site, 5);
+    int32_t rel = (int32_t)((intptr_t)stub - (intptr_t)(site + 5)); N3Page pg;
+    if (!N3PageOpen(&pg, site, 5, PAGE_EXECUTE_READWRITE)) { Log("NOFIN hook %s: page not writable, not hooked", what); return 0; }
+    InterlockedExchange((volatile LONG*)(site + 1), rel); N3PageClose(&pg); FlushInstructionCache(GetCurrentProcess(), site, 5);
     return 1;
 }
 static __attribute__((noinline)) uint8_t NfLethalCond(uint64_t ai, uint32_t id) {  // 329C9F: 327DEC 'needs death blow' (cond 0x27) on a lethal hit
@@ -154,20 +155,16 @@ static volatile LONG g_nf_n_nl;
 // the shown HP reaches 0, and in the window every hit is topped up so the real HP never drops below the reserve (normal, non-lethal hits: native hit
 // reaction / Ki break). The kill at the end of the window is the native force kill as before.
 static int g_nf_reserve = 1; static volatile int64_t g_nf_off[NF_N];
-#include "player/dmg_boost.h"  // user 2026-12-25: Shift + J player damage x100 (session only)
-#include "../practice/practice_stats.h"  // user #22389: damage multipliers scale the hit HP damage here (PstDmgScale); game glue practice_stats_game.h
+#include "../practice/practice_stats.h"  // user #22389: damage multipliers scale the hit HP damage here (TrHpScale, a Combat tool user); game glue practice_stats_game.h
 static PstCfg g_pst = {{0, 100, 100, 0, 100, 0, 100, 0, 100, 0, 0, 0, 0, 0, 0, 0, 100}};  // PsDefaults; loaded from [Practice] at start
 static volatile LONG g_pst_dmg_logs, g_pst_live;  // g_pst_live: PsTick (a Practice session or a Training boss is alive)
-static int RushDmgPct(int pct, int atkPlayer, int vicPlayer, int atkSoul, uint64_t atk, uint64_t hp);  // rush_speed_game.h (Boss Rush health / damage)
-static int RushDmgOn(void);  // rush_speed_game.h
-static int g_rush_hit_who;  // set by RushDmgPct: 1 = a player hit on the rush boss was scaled, 2 = a boss hit on the player, 0 = not a rush hit
-static void RushTallyNote(int who, int raw, int out);  // rush_speed_game.h: per-boss damage totals
 // user #22389 damage multipliers, by ATTACKER side. The hit apply 327DEC(hit = r13 for the whole function, set at 327E87) calls HP damage
 // 787268(hp, edx = cvttss2si xmm15 = the final HP damage, r8b = hit+0x28D keepAlive, r9 = 0) at 329890 (proven on bosses: NOFIN 'HP damage boss slot').
 // Static RE (re/Nioh3.dump.exe): hp = [[hit+0x1C8]+0x3A0]+0x38 (328399..328422, kept at rbp-0x10 -> r12 -> rcx) = the VICTIM; 327DEC also compares
 // [hit+0x1C8] with GetPlayer [[4745348]+0x1338] (3283D8..3283FB). The ATTACKER is 325F40(hit): [hit+0x198] resolved to its owner character
 // (type 0 = the character itself; a projectile / gadget (type 4) -> its owner +0x260 / +0x1E0; 588700 for the rest; pure reads). 327DEC calls it
-// right after the HP damage (3298EF) and 35 more times. The stub at 329890 passes r13 (the hit) in r9 (the site's own r9 is a constant 0).
+// right after the HP damage (3298EF) and 35 more times. The hook and the attacker getter are the Combat tool's (tools/combat/combat_hits.h):
+// Training's part is three users of its HP hit pipeline (TrHpScale / TrHpAdjust below), the Boss Rush % is the tool's own.
 // Attacker == the player -> DamageDealtPct ('Damage I deal'), attacker == a Training boss -> DamageTakenPct ('Damage boss deals'), else x1.
 // Ki ('spirit') damage has its own hook (KiDamage 844604 at 329E9D, PstKiDamage in practice_stats_game.h, user #22588); since #23924 it also applies
 // Damage I deal (player -> others, x Ki damage I deal) and Damage boss deals (Training boss -> the player) to the hit's Ki damage.
@@ -175,68 +172,62 @@ static void RushTallyNote(int who, int raw, int out);  // rush_speed_game.h: per
 // 787268 are not in the hit apply 327DEC, carry no hit object (so no attacker to tell 'mine' from 'the boss's'), and hooking them would need call-site
 // RVAs and byte signatures that are not RE'd yet; hooking 787268 itself would also catch heals and our own call. They stay unscaled.
 static int PstIsBossActor(uint64_t a);  // practice_stats_game.h
-static volatile LONG g_pst_atk_ok;  // 1 = the 325F40 bytes match (HpDmgHookInstall); otherwise no attacker = no scaling
-// TASK #136492: Boss Rematch knows which chrs are soul-core yokai (its seal spawn note); 0 when BR is missing or too old.
-static int PstSoulActor(uint64_t atk) {
-    static int (*f)(uint64_t); static int tried;
-    if (!f && tried < 20) { ++tried; HMODULE rm = N3ModA("Nioh3BossRematch"); f = rm ? (int (*)(uint64_t))GetProcAddress(rm, "Nioh3BossRematch_SoulCoreActorIs") : 0; }
-    return f && atk ? f(atk) : 0;
+static volatile LONG g_pst_atk_ok;  // 1 = the Combat tool has the attacker getter 325F40 (HpDmgHookInstall); otherwise no attacker = no scaling
+// Combat SCALE user: the Practice % by attacker side, on top of what other users set for this hit (Combat applies it, and the Boss Rush rule on top)
+static void TrHpScale(void* ctx, N3CbHpHit* h) {
+    (void)ctx;
+    const int pOk = TrModOn() && (g_pst_live || !g_cd_online);
+    const int dealt = pOk ? g_pst.v[PS_DMG_DEALT] : 100;
+    const int boss = g_pst_live ? g_pst.v[PS_DMG_TAKEN] : 100;
+    if ((dealt == 100 && boss == 100) || h->raw <= 0 || !h->hp || !h->hit || !h->attacker) return;
+    const int atkPlayer = (h->flags & N3CB_HIT_ATK_PLAYER) != 0, vicPlayer = (h->flags & N3CB_HIT_VIC_PLAYER) != 0;
+    h->pct = PstPctOnTop(h->pct, PstDmgPct(atkPlayer, !atkPlayer && PstIsBossActor(h->attacker), vicPlayer, dealt, boss));
 }
-static __attribute__((noinline)) int PstDmgScale(uint64_t hp, int dmg, uint64_t hit) {
-    const int dealt = g_pst.v[PS_DMG_DEALT], boss = g_pst.v[PS_DMG_TAKEN], soul = g_pst.v[PS_SOUL_DMG], soulTf = g_pst.v[PS_SOUL_DMG_TF];  // TASK #148044: summons / transformations
-    const int practice = g_pst_live && (dealt != 100 || boss != 100);  // 'Damage I deal' / 'Boss damage' stay Practice-only
-    const int rush = RushDmgOn();  // Boss Rush health / damage
-    const int dmgx = (int)g_dmgx;  // user 2026-12-25 Shift + J
-    if ((!practice && !rush && soul == 100 && soulTf == 100 && dmgx <= 1) || dmg <= 0 || !hp || !hit || !g_pst_atk_ok) return dmg;
-    uint64_t me = PlayerChar(), st = 0; if (me) Rd64(me + 0x3A0, &st);
-    const uint64_t atk = ((uint64_t (*)(uint64_t))GrFn(0x325F40))(hit);
-    const int atkPlayer = me && atk == me, vicPlayer = st && st + 0x38 == hp;
-    const int atkBoss = practice && !atkPlayer && PstIsBossActor(atk);
-    int pct = practice ? PstDmgPct(atkPlayer, atkBoss, vicPlayer, dealt, boss) : 100, atkSoul = 0;
-    if ((soul != 100 || soulTf != 100) && me && atk && !atkPlayer && !vicPlayer) {  // TASK #136492: a soul-core yokai's hit (live: not the player's own hit)
-        const int tm = ActorTeam(me);
-        atkSoul = tm != -999 && ActorTeam(atk) == tm ? PstSoulActor(atk) : 0;  // 2 = Soul Transformation form, 1 = summon (TASK #148044)
-        if (atkSoul) pct = PstSoulDmgPct(1, vicPlayer, atkSoul == 2 ? soulTf : soul);
-        else if (tm != -999 && ActorTeam(atk) == tm && InterlockedIncrement(&g_pst_dmg_logs) <= 30) Log("SOULDMG: ally hit %d by %p is not a soul-core yokai (Boss Rematch list): unscaled", dmg, (void*)atk);
-    }
-    g_rush_hit_who = 0;
-    if (rush) pct = RushDmgPct(pct, atkPlayer, vicPlayer, atkSoul, atk, hp);
-    int r = PstScaleDmg(dmg, pct);
-    if (dmgx > 1) {  // user 2026-12-25: Your damage xN (player's own hits only)
-        const int r2 = DmgxScale(r, dmgx, atkPlayer, vicPlayer);
-        static volatile LONG nx; if (r2 != r && InterlockedIncrement(&nx) <= 20) Log("DAMAGE x%d: player hit %d -> %d", dmgx, r, r2);
-        r = r2;
-    }
-    if (g_rush_hit_who) RushTallyNote(g_rush_hit_who - 1, dmg, r);  // per-boss totals (rush_speed_game.h)
-    if (r != dmg && InterlockedIncrement(&g_pst_dmg_logs) <= 30) Log("PRACTICE damage x%d.%02d: %s hit %d -> %d (attacker %p)", pct / 100, pct % 100, atkSoul == 2 ? "soul core transformation deals" : atkSoul ? "soul core summon deals" : atkPlayer ? "player deals" : "boss deals", dmg, r, (void*)atk);
-    return r;
-}
-static void FmIfHpLog(uint64_t hp, int raw, int scaled, int applied, uint64_t hit);  // #35391 frame_meter_game.h (IFrameProbe)
-static void DpsHpEvent(uint64_t hp, int raw, uint64_t hit);  // human 2026-12-08 dps_meter_game.h: player hits for the DPS meter (read only)
-static void SmHpEvent(uint64_t hp, int raw, uint64_t hit);  // #126502 style_meter_game.h: count player hits landed / taken (read only)
+static int BvRunJudge(uint64_t hp, int dmg);  // boss_vitals_game.h: the boss of a run with infinite health
 static int BvHpDmgFloor(uint64_t hp, int dmg);  // #127382 boss_vitals_game.h: delayed infinite boss health never lets the boss die
-static __attribute__((noinline)) uint64_t NfHpDamage(uint64_t hp, int dmg, uint8_t keep, uint64_t hit) {
-    const uint8_t p4 = 0;  // 329890 does xor r9d, r9d before the call; the stub puts the hit in r9 instead
-    const int rawDmg = dmg;
+// Combat ADJUST user (was NfHpDamage around the call 329890): entry-cover note, roster note, can't die / infinite health, the delayed
+// infinite boss health floor and the no-finisher HP-0 window, on the damage after the scale.
+// Combat JUDGE user: the game decides "this hit kills" from the raw damage, before TrHpAdjust cuts it, and then plays its death fall (the player
+// lay on the ground for seconds with full HP). With Infinite health or Can't die ON that decision sees a hit the player survives (player_hp.h PhSurviveHit).
+static void TrHpJudge(void* ctx, N3CbHpHit* h) {
+    (void)ctx;
+    if (!(h->flags & N3CB_HIT_VIC_PLAYER)) { h->dmg = BvRunJudge(h->hp, h->dmg); return; }
+    if (h->dmg <= 0 || !PhCanBlock(h->player)) return;
+    if (!PhMode()) {  // 'Boss instant reset': does it kill with the damage % on it?
+        if (!g_brs_live) return;
+        N3CbHpHit l = *h; l.raw = h->dmg; l.pct = 100; TrHpScale(0, &l);
+        h->dmg = BrsHit(h->player, h->hp, h->dmg, (int)((int64_t)h->dmg * l.pct / 100), "lethal decision");
+        return;
+    }
+    uint64_t cur = 0;
+    if (!Rd64(h->hp + 0x20, &cur)) return;
+    const int d0 = h->dmg, d = PhSurviveApply(h->hp, d0);  // -1 = already dead: the game's
+    if (d < 0 || d == d0) return;
+    h->dmg = d;
+    static volatile LONG n; const LONG k = InterlockedIncrement(&n);
+    if (k <= 20 || k % 100 == 0) Log("INFHP lethal decision #%ld: raw hit %d on HP %llu shown to the game as %d (no death fall, no low-health reaction)", k, d0, (unsigned long long)cur, d);
+}
+static void TrHpAdjust(void* ctx, N3CbHpHit* h) {
+    (void)ctx;
+    const uint64_t hp = h->hp, hit = h->hit; const uint8_t keep = (uint8_t)h->keep;
+    const int rawDmg = h->raw;
+    int dmg = h->dmg;
     if (rawDmg > 0 && hp && g_entryCover.active) { // lesson enemies can hit before any FIGHT line
         uint64_t me = PlayerChar(), pst = 0;
         if (me && Rd64(me + 0x3A0, &pst) && pst && pst + 0x38 == hp) g_entryPlayerHit = 1;
     }
-    __try { dmg = PstDmgScale(hp, dmg, hit); } __except (EXCEPTION_EXECUTE_HANDLER) { }
     if (rawDmg > 0 && hp && hit && g_pst_atk_ok) { // a real hit on the player, even when infinite health is off
         uint64_t me = PlayerChar(), pst = 0;
         if (me && Rd64(me + 0x3A0, &pst) && pst && pst + 0x38 == hp) {
-            __try { uint64_t atk = ((uint64_t (*)(uint64_t))GrFn(0x325F40))(hit); if (atk && atk != me) RosterNotePlayerHit(atk); }
-            __except (EXCEPTION_EXECUTE_HANDLER) { }
+            const uint64_t atk = h->attacker; if (atk && atk != me) RosterNotePlayerHit(atk);
         }
     }
-    const int scaledDmg = dmg;  // user #22389 (first: the NOFIN floor below sees the scaled hit)
-    const int cdMode = PhMode();  // human 2026-12-18: Can't die is off in online play outside a session
+    const int cdMode = PhMode();  // Can't die is off in online play outside a session
     if (cdMode && dmg > 0 && hp) {  // user #22918: cut player HP damage whenever the toggle is ON, including after Return clears the session
         uint64_t me = PlayerChar(), pst = 0;
         if (me && Rd64(me + 0x3A0, &pst) && pst && pst + 0x38 == hp) {
             static volatile LONG ncut; static DWORD lastHitLog; const int d0 = dmg;
-            if (cdMode == PH_CANTDIE) dmg = PhCantDieApply(hp, dmg, "hit apply 329890");  // human 2026-12-20: normal damage, never into the game's low-HP band (player_hp.h)
+            if (cdMode == PH_CANTDIE) { const int d = PhSurviveApply(hp, dmg); dmg = d < 0 ? 0 : d; }  // normal damage, but never lethal
             else dmg = PhDamageCut(cdMode, 1, 1, dmg);
             const LONG hitNo = InterlockedIncrement(&ncut);
             const DWORD hitAt = GetTickCount();
@@ -265,88 +256,7 @@ static __attribute__((noinline)) uint64_t NfHpDamage(uint64_t hp, int dmg, uint8
             } } __except (EXCEPTION_EXECUTE_HANDLER) { }
         break;
     }
-    FmIfHpLog(hp, rawDmg, scaledDmg, dmg, hit);
-    if (g_dmgx <= 1) SmHpEvent(hp, rawDmg, hit);  // user 2026-12-25: no style scoring while Your damage xN is on
-    __try { DpsHpEvent(hp, rawDmg, hit); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // human 2026-12-08 DPS meter (only while on)
-    return ((uint64_t (*)(uint64_t, int, uint8_t, uint8_t))GrFn(0x787268))(hp, dmg, keep, p4);
-}
-// human 2026-12-20 (3rd report: 'got hit, didn't die, downed for too long'). Root cause, from the log and the 3.0.2 code: the hit apply (92F828)
-// decides LETHAL before the HP damage call we hook at 329890 (3.0.2 931486): 930C1F..930C3D = victim = 4CFC80([hit+0x1C8]), st = [victim+0x3A0];
-// if [st+0x48] != 1 (not dead) and [st+0x58] (current HP) <= (int)xmm15 (the RAW hit damage) -> lethal (dil = 1, cleared only when [st+0x188] bit 2).
-// The lethal hit then gets the game's death reaction: base action 0x2760 -> its direction variants 0x2762..0x2767 (10082..10087, mapper 10E95A1;
-// the log showed 10083 / 10084 / 10085, ~2.67 s fall) and then 1475 (0x5C3, lying on the ground: 3.8 s until the death reload when you really die,
-// 5.4 s and then get-up 2016 when Can't die kept the HP). Every 10084 in the logs (8 of 8) followed a lethal raw hit: 6 real deaths (FIGHT end loss)
-// + the Can't die saves; an ordinary hit (save #1, 3265 on 4113 HP) gave the normal stagger 10018. Can't die capped the damage only at 931486,
-// after this check, so the HP stayed but the death fall still played. Fix: hook the call 4CFC80 at 930C20 (the victim getter right before the
-// check) and, for the player under Can't die, plan the hit there (PhCantDieHit: HP to max first, damage capped to leave 35 %) and lower xmm15 itself,
-// so the game's own lethal check, low-HP read and the HP damage all see a non-lethal hit: ordinary hit reaction, no death fall.
-static volatile LONG g_cd_pre_n;
-static __attribute__((noinline)) float NfCantDiePre(uint64_t vic, uint64_t hit, float dmgf) {
-    (void)hit;
-    if (!(dmgf > 0.0f) || !vic) return dmgf;
-    const int fbr = !PhMode() && g_fbr_live && DmFbrLethal(g_cfg_death_reset);  // 2026-12-25: only with DeathInBossFight 1;  // user 2026-12-23 field boss instant reset: only a lethal hit is planned (fieldboss_hit.h)
-    if (!PhMode() && !fbr) return dmgf;  // human 2026-12-20 Infinite health ON (any mode) - a raw-lethal hit must not get the death fall either
-    __try {
-        uint64_t me = PlayerChar(), pst = 0, vst = 0;
-        if (!me || !Rd64(me + 0x3A0, &pst) || !pst || !Rd64(vic + 0x3A0, &vst) || vst != pst) return dmgf;
-        const uint64_t hp = pst + 0x38;
-        if (*(volatile int32_t*)(hp + 0x10) == 1) return dmgf;  // already dead: leave the game alone
-        const int64_t cur = *(volatile int64_t*)(hp + 0x20), mx = *(volatile int64_t*)(hp + 0x18);
-        const int d0 = dmgf >= 2147483520.0f ? 2147483520 : (int)dmgf;
-        uint64_t pre = 0; int lethal = 0;
-        const int d = fbr ? FbrPlan(cur > 0 ? (uint64_t)cur : 0, mx > 0 ? (uint64_t)mx : 0, d0, &pre, &lethal)
-                          : PhCantDieHit(cur > 0 ? (uint64_t)cur : 0, mx > 0 ? (uint64_t)mx : 0, d0, &pre);
-        if (!pre && d == d0) return dmgf;  // ordinary hit: untouched
-        if (fbr) {  // field boss instant reset: no death fall; FbrTick resets the fight
-            if (pre) *(volatile int64_t*)(hp + 0x20) = (int64_t)pre;
-            InterlockedExchange(&g_fbr_beaten, 1);
-            const LONG n = InterlockedIncrement(&g_fbr_saves);
-            if (n <= 40 || n % 50 == 0) Log("FIELDBOSS RESET hit #%ld (game lethal check 930C31): raw hit %d on HP %lld / %lld -> HP %lld first, lowered to %d before the game decides the reaction (no death fall); fight reset queued",
-                n, d0, (long long)cur, (long long)mx, (long long)(pre ? (int64_t)pre : cur), d);
-            return (float)d;
-        }
-        if (pre) *(volatile int64_t*)(hp + 0x20) = (int64_t)pre;
-        g_cd_hit_t = (uint32_t)GetTickCount(); g_cd_hit_saved = 1; g_cd_last_out = d;
-        const LONG n = InterlockedIncrement(&g_cd_pre_n);
-        if (n <= 40 || n % 50 == 0) Log("CANTDIE PRE #%ld (game lethal check 930C31): raw hit %d on HP %lld / %lld would %s -> HP set to %lld, hit lowered to %d BEFORE the game decides the reaction (no death fall 0x2760 / 10084, no low-HP reaction)",
-            n, d0, (long long)cur, (long long)mx, (int64_t)d0 >= cur ? "kill (death reaction)" : "end in the low-HP band", (long long)(pre ? (int64_t)pre : cur), d);
-        return (float)d;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { }
-    return dmgf;
-}
-// 3.0.2 930C0F..930C3F (searched backwards from the 329890 HP damage site, unique match required):
-//   mov rcx,[r13+1C8h] | test rcx,rcx | je +0A | test byte [rcx],0Fh | jne +05 | call 4CFC80 | mov rdx,[rax+3A0h] | cmp [rdx+48h],esi | je +0E |
-//   cvttss2si eax,xmm15 | movsxd rcx,eax | cmp [rdx+58h],rcx | ja
-static volatile LONG g_cd_pre_hooked;  // 0 = not tried, 1 = on, 2 = off (bytes differ)
-static void CdPreHookInstall(uint8_t* hpSite) {
-    if (g_cd_pre_hooked) return;
-    g_cd_pre_hooked = 2;
-    static const uint8_t pat[] = {0x49,0x8B,0x8D,0xC8,0x01,0x00,0x00, 0x48,0x85,0xC9, 0x74,0x0A, 0xF6,0x01,0x0F, 0x75,0x05, 0xE8,0,0,0,0,
-        0x48,0x8B,0x90,0xA0,0x03,0x00,0x00, 0x39,0x72,0x48, 0x74,0x0E, 0xF3,0x41,0x0F,0x2C,0xC7, 0x48,0x63,0xC8, 0x48,0x39,0x4A,0x58, 0x77};
-    uint8_t* hit = 0; int n = 0;
-    __try {
-        for (uint8_t* p = hpSite - 0x1800; p < hpSite; ++p) {
-            int ok = 1; for (size_t i = 0; i < sizeof pat; ++i) { if (i >= 18 && i < 22) continue; if (p[i] != pat[i]) { ok = 0; break; } }
-            if (ok) { hit = p; ++n; }
-        }
-    } __except (EXCEPTION_EXECUTE_HANDLER) { n = 0; }
-    if (n != 1) { Log("CANTDIE PRE hook (lethal check before 329890): pattern found %d times, off (Can't die keeps the old damage-call save only)", n); return; }
-    uint8_t* site = hit + 17;  // the E8 call 4CFC80
-    const uintptr_t orig = (uintptr_t)(site + 5) + *(int32_t*)(site + 1);
-    uint8_t* s = NearPage(site); if (!s) { Log("CANTDIE PRE hook: no stub page, off"); return; }
-    uint8_t* p = s;
-    *p++ = 0x48; *p++ = 0x83; *p++ = 0xEC; *p++ = 0x38;                 // sub rsp,38h
-    p = E_mov_rax(p, orig); *p++ = 0xFF; *p++ = 0xD0;                    // call 4CFC80 (rcx = [hit+1C8h], as the game set it)
-    *p++ = 0x48; *p++ = 0x89; *p++ = 0x44; *p++ = 0x24; *p++ = 0x20;     // mov [rsp+20h],rax
-    *p++ = 0x48; *p++ = 0x89; *p++ = 0xC1;                               // mov rcx,rax   (victim)
-    *p++ = 0x4C; *p++ = 0x89; *p++ = 0xEA;                               // mov rdx,r13   (hit)
-    *p++ = 0x41; *p++ = 0x0F; *p++ = 0x28; *p++ = 0xD7;                  // movaps xmm2,xmm15 (raw damage)
-    p = E_mov_rax(p, (uint64_t)NfCantDiePre); *p++ = 0xFF; *p++ = 0xD0;  // call NfCantDiePre
-    *p++ = 0x44; *p++ = 0x0F; *p++ = 0x28; *p++ = 0xF8;                  // movaps xmm15,xmm0
-    *p++ = 0x48; *p++ = 0x8B; *p++ = 0x44; *p++ = 0x24; *p++ = 0x20;     // mov rax,[rsp+20h]
-    *p++ = 0x48; *p++ = 0x83; *p++ = 0xC4; *p++ = 0x38; *p++ = 0xC3;     // add rsp,38h | ret
-    FlushInstructionCache(GetCurrentProcess(), s, p - s);
-    if (NfPatchCall(site, orig, s, "Can't die lethal check")) { g_cd_pre_hooked = 1; Log("CANTDIE PRE hook on at %llX (victim getter before the game's lethal check): Can't die lowers a lethal hit before the reaction is chosen", (unsigned long long)((uintptr_t)site - B)); }
+    h->dmg = dmg;
 }
 static __attribute__((noinline)) void NfHpRow(uint64_t w, uint64_t row, uint64_t snap, float ratio, float x5) {  // 1D220B5: boss HP row widget 235F92C(w, row, HP snapshot copy, ...)
     if (g_cfg_nofin && row && snap) __try { uint32_t id = *(uint32_t*)(row - 0x0C);
@@ -378,26 +288,26 @@ static __attribute__((noinline)) void NfAiOffDetour(uint64_t a) {
     o_aioff(a);
 }
 typedef uint8_t (*NfStFn)(uint64_t, uint32_t, uint64_t); static NfStFn g_tr_orig; static uint8_t NfStDetour(uint64_t c, uint32_t id, uint64_t r8);
-// HP damage 787268 in the hit apply 329890 (r8b = hit+0x28D keepAlive) -> NfHpDamage. Installed once, by KiBreakNoFinisher or by the #22389 damage
-// multipliers (whichever needs it first); NfHpDamage does both jobs. Game thread only. Returns 1 = hooked.
-static volatile LONG g_hpdmg_hooked;  // 0 = not tried, 1 = on, 2 = failed (bytes differ)
+// HP damage 329890 is the Combat tool's hook (tools/combat/combat_hits.h); Training's users are TrHpScale / TrHpAdjust (the meters are Combat users themselves).
+// Asked once, by KiBreakNoFinisher, the #22389 damage multipliers, infinite health, the meters (whichever needs it first). 1 = on.
+static volatile LONG g_hpdmg_hooked;  // 0 = not asked yet / the tool not ready, 1 = on, 2 = not available (no Combat tool, or not on this game version)
 static int HpDmgHookInstall(const char* who) {
     if (g_hpdmg_hooked) return g_hpdmg_hooked == 1;
-    g_hpdmg_hooked = 2;
-    uint8_t* site = (uint8_t*)(B + Grva(0x329890)); uint8_t* s = NearPage(site);
-    // 325F40 (attacker of a hit, #22389): mov rcx,[rcx+198h] | jmp 325F4C (E9 00000000)
-    g_pst_atk_ok = !memcmp((void*)(B + Grva(0x325F40)), "\x48\x8B\x89\x98\x01\x00\x00\xE9\x00\x00\x00\x00", 12);
-    if (!g_pst_atk_ok) { Log("hook HP damage 329890: attacker getter 325F40 bytes differ, damage multipliers off"); PSkip_Off("Training", "hook HP damage 329890 attacker getter 325F40", "DamageDealtPct"); }  /* #163749 */
-    // site - 22: mov r8b,[r13+28Dh] | xor r9d,r9d | cvttss2si edx,xmm15 | mov rcx,r12 (v2.02) or mov rcx,rsi (DLC2) | movaps xmm11,xmm0 | call 787268
-    if (s && Grva(0x329890) && !memcmp(site - 22, "\x45\x8A\x85\x8D\x02\x00\x00\x45\x33\xC9\xF3\x41\x0F\x2C\xD7", 15) &&
-        (!memcmp(site - 7, "\x49\x8B\xCC", 3) || !memcmp(site - 7, "\x48\x8B\xCE", 3)) &&
-        !memcmp(site - 4, "\x44\x0F\x28\xD8", 4)) {
-        uint8_t* p = s; *p++ = 0x4D; *p++ = 0x8B; *p++ = 0xCD;  // mov r9, r13 (the hit) = NfHpDamage's 4th argument
-        p = E_mov_rax(p, (uint64_t)NfHpDamage); *p++ = 0xFF; *p++ = 0xE0; FlushInstructionCache(GetCurrentProcess(), s, 16);
-        if (NfPatchCall(site, B + Grva(0x787268), s, "HP damage 329890")) { g_hpdmg_hooked = 1; CdPreHookInstall(site);
-            Log("hook HP damage 329890: on for %s (KiBreakHp0NonLethal %d: hits at the HP floor stay normal hits; damage I deal %d %%, boss deals %d %%)", who, g_nf_nonlethal, g_pst.v[PS_DMG_DEALT], g_pst.v[PS_DMG_TAKEN]); } }
-    else { Log("hook HP damage 329890: bytes differ, off (%s; HP-floor hits stay lethal, damage multipliers off)", who); if (s) PSkip_Off("Training", "hook HP damage 329890", NULL); }  /* #163749 */
-    return g_hpdmg_hooked == 1;
+    const uint32_t caps = TcbWant(N3CB_CAP_HP | N3CB_CAP_ATTACKER, who);
+    if (!Tcb()) { g_hpdmg_hooked = 2; Log("hook HP damage 329890: the Combat tool is not loaded (%s; HP-floor hits stay lethal, damage multipliers off)", who); return 0; }
+    if (!(caps & N3CB_CAP_ATTACKER)) return 0;  // the tool waits for the game code: asked again on the next call
+    g_pst_atk_ok = 1;
+    if (!(caps & N3CB_CAP_HP)) { g_hpdmg_hooked = 2; Log("hook HP damage 329890: not on this game version (Combat tool; %s; HP-floor hits stay lethal, damage multipliers off)", who); return 0; }
+    g_hpdmg_hooked = 1;
+    Log("hook HP damage 329890: on for %s through the Combat tool (KiBreakHp0NonLethal %d: hits at the HP floor stay normal hits; damage I deal %d %%, boss deals %d %%)", who, g_nf_nonlethal, g_pst.v[PS_DMG_DEALT], g_pst.v[PS_DMG_TAKEN]);
+    return 1;
+}
+// Infinite health's own hook, asked once the HP damage hook is in. Without it (another game version, no Combat tool) the HP still holds; only the
+// fall after a hit that would have killed stays.
+static void PhJudgeWant(void) {
+    static int asked; if (asked || g_hpdmg_hooked != 1) return;
+    asked = 1;
+    if (!(TcbWant(N3CB_CAP_JUDGE, "Infinite health") & N3CB_CAP_JUDGE)) Log("INFHP: the game's lethal decision is not reachable on this game version: no HP is lost, but a hit that would kill still plays the death fall");
 }
 static void NfInstallHooks(void) {
     if (g_nf_hooked) return; g_nf_hooked = 1;
@@ -412,9 +322,9 @@ static void NfInstallHooks(void) {
             memcpy(p, pro, 5); p += 5; *p++ = 0xFF; *p++ = 0x25; *(uint32_t*)p = 0; p += 4; *(uint64_t*)p = (uint64_t)(site + 5); p += 8;  // mov [rsp+8],rbx; jmp A5F7FD
             E_bind(je, NF_N, p); p = E_inc(p, &g_nf_cnt_sel); *p++ = 0x31; *p++ = 0xC0; *p++ = 0xC3;  // block: count; xor eax,eax; ret
             FlushInstructionCache(GetCurrentProcess(), s, p - s);
-            DWORD old; VirtualProtect(site, 8, PAGE_EXECUTE_READWRITE, &old);
+            N3Page pg; const int open = N3PageOpen(&pg, site, 8, PAGE_EXECUTE_READWRITE);
             LONG64 o8 = *(volatile LONG64*)site, n8 = o8; uint8_t* nb = (uint8_t*)&n8; nb[0] = 0xE9; *(int32_t*)(nb + 1) = (int32_t)((intptr_t)s - (intptr_t)(site + 5));
-            InterlockedCompareExchange64((volatile LONG64*)site, n8, o8); VirtualProtect(site, 8, old, &old); FlushInstructionCache(GetCurrentProcess(), site, 8); ok |= 1; }
+            if (open) { InterlockedCompareExchange64((volatile LONG64*)site, n8, o8); N3PageClose(&pg); FlushInstructionCache(GetCurrentProcess(), site, 8); ok |= 1; } }
     }
     // TASK #194914: the grab-box reject target 117C6ED is the je of the null-ctrl test right before the 117A9EE call (117A9D4: test rcx,rcx;
     // je 117C6ED; mov rcx,[rcx+8]; test rcx,rcx; jz +16h; mov rax,[rcx]; mov edx,23h), read from those byte-verified instructions instead of a
@@ -436,9 +346,9 @@ static void NfInstallHooks(void) {
             E_bind(je, NF_N, p); p = E_inc(p, &g_nf_cnt_grab); *p++ = 0x48; *p++ = 0x83; *p++ = 0xC4; *p++ = 0x08;  // add rsp,8
             p = E_mov_rax(p, nfReject); *p++ = 0xFF; *p++ = 0xE0;  // 117C6ED
             FlushInstructionCache(GetCurrentProcess(), s, p - s);
-            DWORD old; VirtualProtect(site, 8, PAGE_EXECUTE_READWRITE, &old);
+            N3Page pg; const int open = N3PageOpen(&pg, site, 8, PAGE_EXECUTE_READWRITE);
             LONG64 o8 = *(volatile LONG64*)site, n8 = o8; uint8_t* nb = (uint8_t*)&n8; nb[0] = 0xE8; *(int32_t*)(nb + 1) = (int32_t)((intptr_t)s - (intptr_t)(site + 5)); nb[5] = 0x90;
-            InterlockedCompareExchange64((volatile LONG64*)site, n8, o8); VirtualProtect(site, 8, old, &old); FlushInstructionCache(GetCurrentProcess(), site, 8); ok |= 2; }
+            if (open) { InterlockedCompareExchange64((volatile LONG64*)site, n8, o8); N3PageClose(&pg); FlushInstructionCache(GetCurrentProcess(), site, 8); ok |= 2; } }
     }
     // bit-28 box 117ABF7 (skips Ki-broken victims) is NOT hooked any more: reporting 'not broken' there would make those boxes hit a broken boss = a
     // gameplay change outside the finisher. Only the bit-31 box (hits only Ki-broken victims = finisher-type boxes) is filtered.
@@ -506,11 +416,12 @@ static void NfInstallHooks(void) {
             E_bind(je, 4, p); *p++ = 0x58; p = E_inc(p, &g_nf_cnt_grab0);  // block: pop rax; count; jmp 117C6ED (reject)
             *p++ = 0xFF; *p++ = 0x25; *(uint32_t*)p = 0; p += 4; *(uint64_t*)p = nfReject; p += 8;  // 117C6ED
             (void)orig; FlushInstructionCache(GetCurrentProcess(), s, p - s);
-            DWORD old; VirtualProtect(site, 11, PAGE_EXECUTE_READWRITE, &old);
+            N3Page pg; const int open = N3PageOpen(&pg, site, 11, PAGE_EXECUTE_READWRITE);
             uint8_t nb[11]; memset(nb, 0x90, sizeof nb); nb[0] = 0xE9; *(int32_t*)(nb + 1) = (int32_t)((intptr_t)s - (intptr_t)(site + 5));
-            memcpy(site + 5, nb + 5, 6); InterlockedExchange((volatile LONG*)(site + 1), *(LONG*)(nb + 1)); site[0] = 0xE9;
-            VirtualProtect(site, 11, old, &old); FlushInstructionCache(GetCurrentProcess(), site, 11);
-            Log("NOFIN hook plain grab box 117A9AC: on (grab boxes without the Ki-broken flag miss a gold boss, #9135)"); }
+            if (open) { memcpy(site + 5, nb + 5, 6); InterlockedExchange((volatile LONG*)(site + 1), *(LONG*)(nb + 1)); site[0] = 0xE9; N3PageClose(&pg); }
+            FlushInstructionCache(GetCurrentProcess(), site, 11);
+            if (!open) Log("NOFIN hook plain grab box 117A9AC: page not writable, not hooked");
+            else Log("NOFIN hook plain grab box 117A9AC: on (grab boxes without the Ki-broken flag miss a gold boss, #9135)"); }
     }
     {   static const uint8_t mp[15] = {0x48,0x89,0x5C,0x24,0x08, 0x48,0x89,0x6C,0x24,0x10, 0x48,0x89,0x74,0x24,0x18};
         if (g_mot_orig) { } else if (!HOOK_IF(g_mot_orig, 0x3F21A4, mp, 15, 15, (void*)NfMotDetour)) { Log("NOFIN motion hook 3F21A4: prologue differs, OFF (HP floor keeps the native pose)"); PSkip_Off("Training", "NOFIN motion hook 3F21A4", "KiBreakNoFinisher"); }  /* #163749 */
@@ -619,7 +530,7 @@ static __attribute__((noinline)) void NfTick(void) {
             lastCg = c; }
     }
     if (!g_cfg_nofin) { if (g_nf_gold || g_nf_act[0] || g_nf_act[1] || g_nf_act[2] || g_nf_act[3]) { for (int s = 0; s < NF_N; ++s) NfClear(s); g_nf_gold = 0; } g_nf_goldw = 0.0f; return; }
-    if (!g_gold_hooked) { HookGoldKi(); HookGoldQuad(); g_gold_hooked = 1; }  // turned on at run time (Boss Rematch menu / 'nofin 1')
+    if (!g_gold_hooked) GoldKiHooks("KiBreakNoFinisher");  // turned on at run time (Boss Rematch menu / 'nofin 1')
     if (!g_nf_hooked) NfInstallHooks();
     DWORD now = GetTickCount();
     uint64_t act[NF_N] = {0}; uint32_t ids[NF_N] = {0}; int n = 0;
@@ -841,5 +752,5 @@ static __attribute__((noinline)) void NfTick(void) {
 // 89B6EC sets stop flag G+0x58B and FrameDtSetup 5AD6C5 then zeroes the game time scale G+0x624 = what the game's own pause uses; the logic and
 // render keep running, time does not advance). F9 again releases our request. F8 = 'BUG HERE' marker. Both log the boss state (action id, last
 // motion, Ki, HP, state 0x23, break bits, AI) and save a screenshot jpg (GDI+; bmp if GDI+ fails) to [Debug] ShotDir (default [Record] OutRoot\marks).
-// Runs on its own thread (the game-thread pump may not tick while time is stopped). Our real-time timers (HP-0 window, bare-break cancel) keep running.
-static int g_dbg_on = 1, g_dbg_freeze_vk = 0x78, g_dbg_bug_vk = 0x77; static char g_dbg_dir[MAX_PATH]; static volatile LONG g_dbg_frozen, g_dbg_n;
+// The Input tool reads the keys. Runs on its own thread (screenshots; BUG HERE also while the game thread hangs). Our real-time timers (HP-0 window, bare-break cancel) keep running.
+static int g_dbg_on = 1; static char g_dbg_dir[MAX_PATH]; static volatile LONG g_dbg_frozen, g_dbg_n;

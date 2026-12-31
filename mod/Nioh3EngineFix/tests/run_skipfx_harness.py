@@ -1,5 +1,5 @@
 r"""run_skipfx_harness.py - SkipFx (skipfx.cpp, [Debug] SkipFx diagnostic) offline logic: PSO / marker matching, live reload,
-ack file, ClearMode on a fake list with a fake psoswap map. Not a game test.
+ack file, ClearMode on a fake list with a fake Pso-tool map. Not a game test.
 
     py -I tests/run_skipfx_harness.py
 

@@ -1,0 +1,182 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:s="using:Shrine" xmlns:app="using:Forge.App" xmlns:v="using:Forge.App.Views" x:Class="Forge.App.Views.HotkeysPage" x:DataType="s:HotkeysPage">
+  <UserControl.Resources>
+    <!-- A controller button is chosen from a list, a key is pressed -->
+    <v:Kinds x:Key="KeyValue">
+      <DataTemplate x:Key="True" x:DataType="s:HotkeyRow"><v:ChoiceBox Width="164" Choices="{Binding PadButtons}" Chosen="{Binding PadSelected, Mode=OneWay}" Picked="PadPicked" AutomationProperties.Name="{Binding Name}"/></DataTemplate>
+      <DataTemplate x:Key="False" x:DataType="s:HotkeyRow">
+        <StackPanel Orientation="Horizontal">
+          <Button Classes="key" Classes.on="{Binding KeyTone, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static s:Tone.Normal}}" Classes.warn="{Binding KeyTone, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static s:Tone.Warn}}"
+                  Classes.good="{Binding KeyTone, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static s:Tone.Good}}" Classes.listening="{Binding IsListening}" Content="{Binding KeyText}" IsEnabled="{Binding CanEdit}" Command="{Binding Listen}"
+                  ToolTip.Tip="{Binding KeyTip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding KeyText}"/>
+          <Button Theme="{StaticResource SmallButton}" Width="64" Foreground="{StaticResource text}" Content="{Binding ListenText}" IsVisible="{Binding CanEdit}" Command="{Binding Listen}" Margin="8,0,0,0" ToolTip.Tip="{Binding ListenTip}" AutomationProperties.Name="{Binding Name, StringFormat='Rebind {0}'}"/>
+        </StackPanel>
+      </DataTemplate>
+    </v:Kinds>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <Style Selector="TextBlock.count"><Setter Property="Foreground" Value="{StaticResource textCount}"/></Style>
+    <Style Selector="TextBlock.count.warn"><Setter Property="Foreground" Value="{StaticResource warnText}"/></Style>
+    <Style Selector="Border.banner.listening"><Setter Property="BorderBrush" Value="{StaticResource accent}"/></Style>
+    <Style Selector="Border.row.listening">
+      <Setter Property="Background" Value="{StaticResource edgeFaint}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource accent}"/>
+    </Style>
+    <Style Selector="v|Glow.good">
+      <Setter Property="Background" Value="{StaticResource clear}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource okEdgeHover}"/>
+    </Style>
+    <Style Selector="TextBlock.name.off"><Setter Property="Foreground" Value="{StaticResource textDim}"/></Style>
+    <!-- The key as it looks on a keyboard -->
+    <Style Selector="Button.key">
+      <Setter Property="MinWidth" Value="92"/>
+      <Setter Property="Padding" Value="10,4"/>
+      <Setter Property="CornerRadius" Value="{StaticResource radiusKey}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource edge}"/>
+      <Setter Property="FontSize" Value="{StaticResource fontControl}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{StaticResource textDim}"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.key.on"><Setter Property="Foreground" Value="{StaticResource text}"/></Style>
+    <Style Selector="Button.key.warn">
+      <Setter Property="Foreground" Value="{StaticResource warnText}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource accentLine}"/>
+    </Style>
+    <Style Selector="Button.key.good">
+      <Setter Property="Foreground" Value="{StaticResource okText}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource okEdge}"/>
+    </Style>
+    <Style Selector="Button.key.listening">
+      <Setter Property="Foreground" Value="{StaticResource accent}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource accent}"/>
+    </Style>
+    <Style Selector="Border.pill.listening">
+      <Setter Property="Background" Value="{StaticResource accent}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource accent}"/>
+    </Style>
+    <Style Selector="Border.pill.listening > TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource accentInk}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="Auto,Auto,*">
+    <Border BorderBrush="{StaticResource titleLine}" BorderThickness="0,0,0,1" Padding="6,14,0,12" Margin="0,0,0,12">
+      <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+        <StackPanel>
+          <TextBlock Text="Hotkeys" FontSize="{StaticResource fontPage}" FontWeight="Bold"/>
+          <TextBlock Name="Count" Classes="count" Classes.warn="{Binding SummaryTone, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static s:Tone.Warn}}" Text="{Binding SummaryText}" FontSize="{StaticResource fontBase}" Margin="1,1,0,0"/>
+        </StackPanel>
+        <Button Name="Disabled" Grid.Column="1" Content="{Binding ShowDisabledText}" Command="{Binding SetShowDisabled}" CommandParameter="{Binding !ShowDisabled}" VerticalAlignment="Center" ToolTip.Tip="Show or hide shortcuts from disabled mods" AutomationProperties.Name="Disabled mods"/>
+        <Button Name="ResetAll" Grid.Column="2" Content="Reset all" IsEnabled="{Binding CanResetAll}" Command="{Binding ResetAll}" VerticalAlignment="Center" Margin="8,0,0,0" ToolTip.Tip="Reset every modified hotkey back to default"/>
+        <Button Name="Resolve" Grid.Column="3" Content="Auto-resolve conflicts" IsEnabled="{Binding CanResolve}" Command="{Binding ResolveAll}" VerticalAlignment="Center" Margin="8,0,0,0" FontWeight="SemiBold"
+                Background="{StaticResource accentButtonBg}" BorderBrush="{StaticResource accentButtonEdge}" ToolTip.Tip="Reassign colliding shortcuts to free keys"/>
+      </Grid>
+    </Border>
+
+    <StackPanel Grid.Row="1">
+      <Border Name="CaptureNote" Classes="banner listening" DataContext="{Binding Capture}" x:DataType="s:HotkeyCapture" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.LiveSetting="Assertive">
+        <StackPanel>
+          <StackPanel>
+            <TextBlock Classes="name" Text="{Binding Title}"/>
+            <TextBlock Classes="note" Text="{Binding Text}" Margin="0,3,0,0"/>
+            <TextBlock Name="Allowed" Classes="note" Text="{Binding Allowed, StringFormat='Keys that work: {0}'}" IsVisible="{Binding Allowed, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,3,0,0"/>
+            <TextBlock Name="CaptureWrong" Classes="note wrong" Text="{Binding ErrorText}" IsVisible="{Binding ErrorText, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,3,0,0"/>
+          </StackPanel>
+          <!-- Below the text: a mod can have six keys that are offered as buttons -->
+          <WrapPanel Margin="0,9,0,0" LineSpacing="6">
+            <ItemsControl ItemsSource="{Binding Offers}" VerticalAlignment="Center">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel LineSpacing="6"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="s:KeyOffer"><Button Theme="{StaticResource SmallButton}" Content="{Binding Text}" Command="{Binding Use}" Margin="0,0,6,0" ToolTip.Tip="Use this key"/></DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button Theme="{StaticResource SmallButton}" Content="Turn off (Backspace)" IsVisible="{Binding CanTurnOff}" Command="{Binding TurnOff}" ToolTip.Tip="Turn this shortcut off"/>
+            <Button Name="CaptureCancel" Theme="{StaticResource SmallButton}" Content="Cancel (Esc)" Command="{Binding Cancel}" Margin="6,0,0,0"/>
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+      <Border Name="ConflictNote" Classes="banner" IsVisible="{Binding Conflicts.Count}">
+        <ScrollViewer MaxHeight="132">
+          <ItemsControl Name="ConflictList">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="10"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="s:HotkeyConflict">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <Border Width="28" Height="28" CornerRadius="{StaticResource radiusRound}" Background="{StaticResource warnBgIcon}" Margin="0,0,12,0" VerticalAlignment="Center">
+                    <TextBlock Text="!" Foreground="{StaticResource accentLight}" FontSize="{StaticResource fontFooter}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                  </Border>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="{StaticResource fontButton}" TextWrapping="Wrap"/>
+                    <TextBlock Classes="note" Text="{Binding Text}" Margin="0,2,0,0"/>
+                  </StackPanel>
+                  <ItemsControl Grid.Column="2" ItemsSource="{Binding Choices}" VerticalAlignment="Center">
+                    <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="s:HotkeyChoice">
+                        <Button Theme="{StaticResource SmallButton}" Foreground="{StaticResource text}" Content="{Binding Text}" IsEnabled="{Binding Enabled}" Command="{Binding Run, Converter={x:Static app:Look.Run}}" Margin="8,0,0,0" ToolTip.Tip="{Binding Tip}" ToolTip.ShowOnDisabled="True"/>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Border>
+      <TextBlock Name="EmptyNote" Text="{Binding EmptyText}" IsVisible="{Binding EmptyText, Converter={x:Static ObjectConverters.IsNotNull}}" Foreground="{StaticResource textCount}" TextWrapping="Wrap" Margin="4,8"/>
+    </StackPanel>
+
+    <v:LongList Name="List" Grid.Row="2">
+      <v:LongList.ItemTemplate>
+        <v:FreshRows>
+          <!-- A MOD -->
+          <DataTemplate x:DataType="s:HotkeyGroup">
+            <Border BorderBrush="{StaticResource edgeFaint}" BorderThickness="0,0,0,1" Padding="2,8,2,5" Margin="0,0,0,6">
+              <Grid ColumnDefinitions="*,Auto,Auto" MinHeight="25">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="{Binding Name}" Foreground="{StaticResource accent}" FontSize="{StaticResource fontButton}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                  <Border Classes="pill" IsVisible="{Binding IsOverlay}" Margin="8,0,0,0" ToolTip.Tip="{Binding OverlayTip}"><TextBlock Text="{Binding OverlayText}"/></Border>
+                  <Border Classes="pill" IsVisible="{Binding Dim}" Margin="8,0,0,0" ToolTip.Tip="{Binding OffTip}"><TextBlock Text="{Binding OffText}"/></Border>
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="{Binding FileText}" Foreground="{StaticResource textDim}" FontSize="{StaticResource fontSmall}" VerticalAlignment="Center"/>
+                <Button Grid.Column="2" Theme="{StaticResource SmallButton}" Padding="9,2" Content="Reset defaults" IsVisible="{Binding CanReset}" Command="{Binding Reset}" Margin="10,0,0,0"
+                        ToolTip.Tip="{Binding ResetTip}" AutomationProperties.Name="{Binding Name, StringFormat='Reset the hotkeys of {0}'}"/>
+              </Grid>
+            </Border>
+          </DataTemplate>
+          <!-- A KEY -->
+          <DataTemplate x:DataType="s:HotkeyRow">
+            <Panel>
+              <Border Classes="row" Classes.listening="{Binding IsListening}" ToolTip.Tip="{Binding Tip}">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                    <WrapPanel>
+                      <TextBlock Classes="name" Classes.off="{Binding Dim}" Text="{Binding Name}"/>
+                      <Panel Margin="8,0,0,0" IsVisible="{Binding TagText, Converter={x:Static ObjectConverters.IsNotNull}}">
+                        <Button Theme="{StaticResource WarnButton}" IsVisible="{Binding TagIsLink}" Command="{Binding FollowTag}" ToolTip.Tip="{Binding TagTip}" AutomationProperties.Name="{Binding Name, StringFormat='Conflict of {0}'}">
+                          <Border Background="{StaticResource warnBg}" BorderBrush="{StaticResource warnEdge}" BorderThickness="1" CornerRadius="{StaticResource radiusChip}" Padding="6,1">
+                            <TextBlock Text="{Binding TagText}" Foreground="{StaticResource warnText}" FontSize="{StaticResource fontTiny}" FontWeight="Medium"/>
+                          </Border>
+                        </Button>
+                        <Border Classes="pill" Classes.listening="{Binding IsListening}" Classes.live="{Binding TagTone, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static s:Tone.Good}}" IsVisible="{Binding !TagIsLink}" ToolTip.Tip="{Binding TagTip}"><TextBlock Text="{Binding TagText}"/></Border>
+                      </Panel>
+                    </WrapPanel>
+                    <TextBlock Classes="note" Text="{Binding Help}" IsVisible="{Binding Help, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="0,2,0,0"/>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <v:ByKind Of="{StaticResource KeyValue}" Kind="{Binding IsPad}" VerticalAlignment="Center"/>
+                    <!-- These two keep their place, so the keys stay in one column -->
+                    <Panel Width="46" Margin="6,0,0,0"><Button Theme="{StaticResource SmallButton}" HorizontalAlignment="Stretch" Padding="0,4" Content="Off" IsVisible="{Binding CanTurnOff}" Command="{Binding TurnOff}" ToolTip.Tip="{Binding TurnOffTip}" AutomationProperties.Name="{Binding Name, StringFormat='Turn off {0}'}"/></Panel>
+                    <Panel Width="54" Margin="6,0,0,0"><Button Theme="{StaticResource SmallButton}" HorizontalAlignment="Stretch" Padding="0,4" Content="Reset" IsVisible="{Binding CanReset}" Command="{Binding Reset}" ToolTip.Tip="{Binding ResetTip}" AutomationProperties.Name="{Binding Name, StringFormat='Reset {0}'}"/></Panel>
+                  </StackPanel>
+                </Grid>
+              </Border>
+              <v:Glow IsLit="{Binding IsLit}" Leads="False" Classes.good="{Binding ChangedText, Converter={x:Static ObjectConverters.IsNotNull}}" BorderThickness="1.5" CornerRadius="{StaticResource radiusCard}" Margin="0,0,0,6" IsHitTestVisible="False"/>
+            </Panel>
+          </DataTemplate>
+        </v:FreshRows>
+      </v:LongList.ItemTemplate>
+    </v:LongList>
+  </Grid>
+</UserControl>

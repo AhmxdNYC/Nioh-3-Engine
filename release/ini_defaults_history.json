@@ -121,6 +121,20 @@
     "key": "Catalog",
     "sec": "Rematch"
    },
+   "rematch\u001fdepthsallbosses": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      20028,
+      "0"
+     ]
+    ],
+    "key": "DepthsAllBosses",
+    "sec": "Rematch"
+   },
    "rematch\u001fdirectstart": {
     "hist": [
      [
@@ -1350,6 +1364,10 @@
      [
       10850,
       "60"
+     ],
+     [
+      10889,
+      "80"
      ]
     ],
     "key": "SealBodyOpacity",
@@ -1753,6 +1771,20 @@
     "key": "SoulCoreForms",
     "sec": "Spirit"
    },
+   "spirit\u001fsoulcorehotkeys": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10928,
+      "0"
+     ]
+    ],
+    "key": "SoulCoreHotkeys",
+    "sec": "Spirit"
+   },
    "spirit\u001fyawwatch": {
     "hist": [
      [
@@ -1862,7 +1894,90 @@
    10876,
    10877,
    10878,
-   10879
+   10879,
+   10880,
+   10881,
+   10882,
+   10883,
+   10884,
+   10885,
+   10886,
+   10887,
+   10888,
+   10889,
+   10890,
+   10891,
+   10892,
+   10893,
+   10894,
+   10895,
+   10896,
+   10897,
+   10898,
+   10899,
+   10900,
+   10901,
+   10902,
+   10903,
+   10904,
+   10905,
+   10906,
+   10907,
+   10908,
+   10909,
+   10910,
+   10911,
+   10912,
+   10913,
+   10914,
+   10915,
+   10916,
+   10917,
+   10918,
+   10919,
+   10920,
+   10921,
+   10922,
+   10923,
+   10924,
+   10925,
+   10926,
+   10927,
+   10928,
+   10929,
+   10930,
+   10931,
+   10932,
+   10933,
+   20000,
+   20001,
+   20002,
+   20003,
+   20004,
+   20005,
+   20006,
+   20007,
+   20008,
+   20009,
+   20010,
+   20011,
+   20012,
+   20013,
+   20014,
+   20015,
+   20016,
+   20017,
+   20018,
+   20019,
+   20020,
+   20021,
+   20022,
+   20023,
+   20024,
+   20025,
+   20026,
+   20027,
+   20028
   ]
  },
  "Nioh3Training": {
@@ -2219,6 +2334,118 @@
     "key": "PreloadMax",
     "sec": "ArenaSwap"
    },
+   "artsproficiency\u001finfo": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10888,
+      "0"
+     ]
+    ],
+    "key": "Info",
+    "sec": "ArtsProficiency"
+   },
+   "artsproficiency\u001finfox": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10888,
+      "830"
+     ]
+    ],
+    "key": "InfoX",
+    "sec": "ArtsProficiency"
+   },
+   "artsproficiency\u001finfoy": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10888,
+      "400"
+     ]
+    ],
+    "key": "InfoY",
+    "sec": "ArtsProficiency"
+   },
+   "artsproficiency\u001fsteppct": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10888,
+      "1.5"
+     ]
+    ],
+    "key": "StepPct",
+    "sec": "ArtsProficiency"
+   },
+   "artsproficiency\u001fstepsec": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10888,
+      "10"
+     ]
+    ],
+    "key": "StepSec",
+    "sec": "ArtsProficiency"
+   },
+   "beyondinfinity\u001fon": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10917,
+      "0"
+     ]
+    ],
+    "key": "On",
+    "sec": "BeyondInfinity"
+   },
+   "beyondinfinity\u001fx": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10917,
+      "560"
+     ]
+    ],
+    "key": "X",
+    "sec": "BeyondInfinity"
+   },
+   "beyondinfinity\u001fy": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10917,
+      "560"
+     ]
+    ],
+    "key": "Y",
+    "sec": "BeyondInfinity"
+   },
    "bossai\u001fattackcooldownpct": {
     "hist": [
      [
@@ -2287,6 +2514,34 @@
      ]
     ],
     "key": "GroupTurnsTogether",
+    "sec": "BossAI"
+   },
+   "bossai\u001frushkibarcolors": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      20018,
+      "1"
+     ]
+    ],
+    "key": "RushKiBarColors",
+    "sec": "BossAI"
+   },
+   "bossai\u001frushmovecancel": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      20018,
+      "1"
+     ]
+    ],
+    "key": "RushMoveCancel",
     "sec": "BossAI"
    },
    "bossinsert\u001fchr": {
@@ -2527,6 +2782,62 @@
     "key": "Log",
     "sec": "BossTree"
    },
+   "crouchcancel\u001fon": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10893,
+      "0"
+     ]
+    ],
+    "key": "On",
+    "sec": "CrouchCancel"
+   },
+   "crouchcancel\u001ftimeoutms": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10893,
+      "1500"
+     ]
+    ],
+    "key": "TimeoutMs",
+    "sec": "CrouchCancel"
+   },
+   "crouchcancel\u001fx": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10893,
+      "830"
+     ]
+    ],
+    "key": "X",
+    "sec": "CrouchCancel"
+   },
+   "crouchcancel\u001fy": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10893,
+      "560"
+     ]
+    ],
+    "key": "Y",
+    "sec": "CrouchCancel"
+   },
    "debug\u001fautomoves": {
     "hist": [
      [
@@ -2651,6 +2962,146 @@
     "key": "PostTrace",
     "sec": "Debug"
    },
+   "debug\u001frepeatprobe": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10894,
+      "0"
+     ]
+    ],
+    "key": "RepeatProbe",
+    "sec": "Debug"
+   },
+   "dpsmeter\u001fidlesec": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10892,
+      "15"
+     ]
+    ],
+    "key": "IdleSec",
+    "sec": "DpsMeter"
+   },
+   "dpsmeter\u001fon": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10892,
+      "0"
+     ]
+    ],
+    "key": "On",
+    "sec": "DpsMeter"
+   },
+   "dpsmeter\u001ftimersec": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10893,
+      "0"
+     ]
+    ],
+    "key": "TimerSec",
+    "sec": "DpsMeter"
+   },
+   "dpsmeter\u001fwindowsec": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10892,
+      "5"
+     ]
+    ],
+    "key": "WindowSec",
+    "sec": "DpsMeter"
+   },
+   "dpsmeter\u001fx": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10892,
+      "830"
+     ]
+    ],
+    "key": "X",
+    "sec": "DpsMeter"
+   },
+   "dpsmeter\u001fy": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10892,
+      "160"
+     ]
+    ],
+    "key": "Y",
+    "sec": "DpsMeter"
+   },
+   "extraweapons\u001fcontrol": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10887,
+      "0"
+     ]
+    ],
+    "key": "Control",
+    "sec": "ExtraWeapons"
+   },
+   "extraweapons\u001fenabled": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10885,
+      "0"
+     ]
+    ],
+    "key": "Enabled",
+    "sec": "ExtraWeapons"
+   },
+   "extraweapons\u001fsettlems": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10885,
+      "1000"
+     ]
+    ],
+    "key": "SettleMs",
+    "sec": "ExtraWeapons"
+   },
    "fade\u001fareawaitcrossms": {
     "hist": [
      [
@@ -2741,6 +3192,48 @@
     "key": "StableMs",
     "sec": "Fade"
    },
+   "kipulsetrainer\u001fon": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      20008,
+      "0"
+     ]
+    ],
+    "key": "On",
+    "sec": "KiPulseTrainer"
+   },
+   "kipulsetrainer\u001fx": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      20008,
+      "560"
+     ]
+    ],
+    "key": "X",
+    "sec": "KiPulseTrainer"
+   },
+   "kipulsetrainer\u001fy": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      20008,
+      "420"
+     ]
+    ],
+    "key": "Y",
+    "sec": "KiPulseTrainer"
+   },
    "practice\u001fbosshotkeys": {
     "hist": [
      [
@@ -2753,6 +3246,20 @@
      ]
     ],
     "key": "BossHotkeys",
+    "sec": "Practice"
+   },
+   "practice\u001fbosshotkeysshift": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10894,
+      "1"
+     ]
+    ],
+    "key": "BossHotkeysShift",
     "sec": "Practice"
    },
    "practice\u001fbosskeydarkkeep": {
@@ -2792,6 +3299,10 @@
      [
       10873,
       "52"
+     ],
+     [
+      10885,
+      "53"
      ]
     ],
     "key": "BossKeyInfHp",
@@ -2806,6 +3317,10 @@
      [
       10873,
       "53"
+     ],
+     [
+      10885,
+      "54"
      ]
     ],
     "key": "BossKeyInfKi",
@@ -2820,9 +3335,27 @@
      [
       10873,
       "51"
+     ],
+     [
+      10885,
+      "52"
      ]
     ],
     "key": "BossKeyKiBreak",
+    "sec": "Practice"
+   },
+   "practice\u001fbosskeykill": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10884,
+      "48"
+     ]
+    ],
+    "key": "BossKeyKill",
     "sec": "Practice"
    },
    "practice\u001fbosskeyrepeat": {
@@ -2862,6 +3395,10 @@
      [
       10873,
       "54"
+     ],
+     [
+      10885,
+      "51"
      ]
     ],
     "key": "BossKeyThirdHp",
@@ -3187,6 +3724,20 @@
     "key": "PlayerInfiniteSoulCore",
     "sec": "Practice"
    },
+   "practice\u001fplayerkeycantdie": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10883,
+      "57"
+     ]
+    ],
+    "key": "PlayerKeyCantDie",
+    "sec": "Practice"
+   },
    "practice\u001fplayerspeedpct": {
     "hist": [
      [
@@ -3455,6 +4006,48 @@
     "key": "ReturnGateZone",
     "sec": "Return"
    },
+   "stoneofpenance\u001fenlightened": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      20008,
+      "-1"
+     ]
+    ],
+    "key": "Enlightened",
+    "sec": "StoneOfPenance"
+   },
+   "stoneofpenance\u001fnioh": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      20008,
+      "-1"
+     ]
+    ],
+    "key": "Nioh",
+    "sec": "StoneOfPenance"
+   },
+   "stoneofpenance\u001fshogun": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      20008,
+      "-1"
+     ]
+    ],
+    "key": "Shogun",
+    "sec": "StoneOfPenance"
+   },
    "stylemeter\u001falwayson": {
     "hist": [
      [
@@ -3581,6 +4174,20 @@
     "key": "BlockCounterPts",
     "sec": "StyleMeter"
    },
+   "stylemeter\u001fblockcounterskills": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      20026,
+      "0x5EC0,0x2A,0x551,0xE3A,0xA6B0,0x1075,0xC090,0x13DC,0x99AF,0xD67F,0x37CD,0x35C5,0xEC73"
+     ]
+    ],
+    "key": "BlockCounterSkills",
+    "sec": "StyleMeter"
+   },
    "stylemeter\u001fblockpct": {
     "hist": [
      [
@@ -3663,6 +4270,34 @@
      ]
     ],
     "key": "BurstCounterAct",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fcancelgracems": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10882,
+      "500"
+     ]
+    ],
+    "key": "CancelGraceMs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fcancelgraceskills": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10882,
+      "0xCCF6, 0xA6E1"
+     ]
+    ],
+    "key": "CancelGraceSkills",
     "sec": "StyleMeter"
    },
    "stylemeter\u001fclassicrankcolors": {
@@ -4030,6 +4665,10 @@
      [
       10861,
       "0,0,6,8,10,13,18"
+     ],
+     [
+      10882,
+      "0,0,6,8,10,13,18,21,24"
      ]
     ],
     "key": "DefenseMixPct",
@@ -4153,6 +4792,48 @@
     "key": "DisplaceStreakStepPts",
     "sec": "StyleMeter"
    },
+   "stylemeter\u001fdodgeiframenearcm": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10882,
+      "150"
+     ]
+    ],
+    "key": "DodgeIFrameNearCm",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdodgeleadms": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10882,
+      "300"
+     ]
+    ],
+    "key": "DodgeLeadMs",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdodgenearcm": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10882,
+      "350"
+     ]
+    ],
+    "key": "DodgeNearCm",
+    "sec": "StyleMeter"
+   },
    "stylemeter\u001fdodgepts": {
     "hist": [
      [
@@ -4165,6 +4846,20 @@
      ]
     ],
     "key": "DodgePts",
+    "sec": "StyleMeter"
+   },
+   "stylemeter\u001fdodgestepcm": {
+    "hist": [
+     [
+      10800,
+      null
+     ],
+     [
+      10882,
+      "100"
+     ]
+    ],
+    "key": "DodgeStepCm",
     "sec": "StyleMeter"
    },
    "stylemeter\u001fdrainpauseskills": {
@@ -6136,6 +6831,10 @@
      [
       10800,
       "1"
+     ],
+     [
+      10928,
+      "0"
      ]
     ],
     "key": "PlayerCantDie",
@@ -6368,7 +7067,90 @@
    10876,
    10877,
    10878,
-   10879
+   10879,
+   10880,
+   10881,
+   10882,
+   10883,
+   10884,
+   10885,
+   10886,
+   10887,
+   10888,
+   10889,
+   10890,
+   10891,
+   10892,
+   10893,
+   10894,
+   10895,
+   10896,
+   10897,
+   10898,
+   10899,
+   10900,
+   10901,
+   10902,
+   10903,
+   10904,
+   10905,
+   10906,
+   10907,
+   10908,
+   10909,
+   10910,
+   10911,
+   10912,
+   10913,
+   10914,
+   10915,
+   10916,
+   10917,
+   10918,
+   10919,
+   10920,
+   10921,
+   10922,
+   10923,
+   10924,
+   10925,
+   10926,
+   10927,
+   10928,
+   10929,
+   10930,
+   10931,
+   10932,
+   10933,
+   20000,
+   20001,
+   20002,
+   20003,
+   20004,
+   20005,
+   20006,
+   20007,
+   20008,
+   20009,
+   20010,
+   20011,
+   20012,
+   20013,
+   20014,
+   20015,
+   20016,
+   20017,
+   20018,
+   20019,
+   20020,
+   20021,
+   20022,
+   20023,
+   20024,
+   20025,
+   20026,
+   20027,
+   20028
   ]
  }
 }

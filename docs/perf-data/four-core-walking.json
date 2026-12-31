@@ -1,0 +1,137 @@
+{
+ "title": "Walking through the world on 4 cores",
+ "conditions": "PC held to 4 cores / 4 threads, 1080p at 50 %, 60 fps cap, 5 minutes walking. Two launches per row = two dots. With all 12 threads there was nothing to fix.",
+ "source": "private note walk-hitch-fix-102935.md (commit 8e2a5e4d8)",
+ "cols": 3,
+ "panels": [
+  {
+   "title": "Freezes of 250 ms or more",
+   "unit": "count",
+   "mark": "dot",
+   "lim": [
+    0,
+    190
+   ],
+   "rows": [
+    {
+     "label": "Both off",
+     "values": [
+      72,
+      56
+     ],
+     "role": "base"
+    },
+    {
+     "label": "FileLoadPrio alone",
+     "values": [
+      15,
+      17
+     ],
+     "role": "change"
+    },
+    {
+     "label": "KidstsCap alone",
+     "values": [
+      173,
+      58
+     ],
+     "role": "change"
+    },
+    {
+     "label": "Both (default)",
+     "values": [
+      4,
+      5
+     ],
+     "role": "change"
+    }
+   ]
+  },
+  {
+   "title": "Average fps while walking",
+   "unit": "fps",
+   "mark": "dot",
+   "lim": [
+    0,
+    60
+   ],
+   "rows": [
+    {
+     "label": "Both off",
+     "values": [
+      43.7,
+      29.4
+     ],
+     "role": "base"
+    },
+    {
+     "label": "FileLoadPrio alone",
+     "values": [
+      29.1,
+      41.0
+     ],
+     "role": "change"
+    },
+    {
+     "label": "KidstsCap alone",
+     "values": [
+      16.4,
+      31.0
+     ],
+     "role": "change"
+    },
+    {
+     "label": "Both (default)",
+     "values": [
+      43.7,
+      42.9
+     ],
+     "role": "change"
+    }
+   ]
+  },
+  {
+   "title": "Boss Match load",
+   "unit": "seconds",
+   "mark": "dot",
+   "lim": [
+    0,
+    38
+   ],
+   "rows": [
+    {
+     "label": "Both off",
+     "values": [
+      31.5,
+      33.6
+     ],
+     "role": "base"
+    },
+    {
+     "label": "FileLoadPrio alone",
+     "values": [
+      22.1,
+      13.4
+     ],
+     "role": "change"
+    },
+    {
+     "label": "KidstsCap alone",
+     "values": [
+      26.0,
+      28.3
+     ],
+     "role": "change"
+    },
+    {
+     "label": "Both (default)",
+     "values": [
+      12.5,
+      12.1
+     ],
+     "role": "change"
+    }
+   ]
+  }
+ ]
+}

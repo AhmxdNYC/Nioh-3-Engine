@@ -3,6 +3,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include "../common/n3logtag.h"
 
 HMODULE g_mod;
 
@@ -67,11 +68,15 @@ static DWORD WINAPI LogWriter(LPVOID) {
 
 void Log(const char* fmt, ...) {
     va_list ap;
-    char buf[2048];
+    char m[2048], buf[2048];
     if (!g_log) return;
     va_start(ap, fmt);
-    int n = vsnprintf(buf, sizeof buf - 1, fmt, ap);
+    vsnprintf(m, sizeof m, fmt, ap);
     va_end(ap);
+    const char* msg = m;
+    char tag[64];  // 2.0.28 log tags: "[camkiprobe][level][area] msg" (../common/n3logtag.h; this log has no time stamp)
+    n3lt_prefix(tag, (int)sizeof tag, "camkiprobe", 10, N3L_KEYWORD, &msg, nullptr);
+    int n = snprintf(buf, sizeof buf - 1, "%s%s", tag, msg);
     if (n < 0) return;
     if (n > (int)sizeof buf - 2) n = (int)sizeof buf - 2;
     buf[n++] = '\n';

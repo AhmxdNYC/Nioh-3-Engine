@@ -31,7 +31,7 @@ int main(void){
   tick=1000;NativePhaseEvent(2);Nioh3Training_FightMark(1,2,"");assert(!finishes&&g_np.pendingAt==9000);
   // pc2 evidence: next phase begins 1.3 seconds after the first kill.
   tick=2300;NativePhaseEvent(1);Nioh3Training_FightMarkEx(1,1,"boss",ids[k]);
-  assert(starts==1&&g_np.active&&!g_np.pendingAt&&Nioh3Training_RosterPending());
+  assert(starts==1&&g_np.active&&!g_np.pendingAt&&TrRosterPending());
   NativePhaseTick(10000);assert(!finishes);
   tick=11000;NativePhaseEvent(2);NativePhaseTick(18999);assert(!finishes);
   live=1;NativePhaseTick(19000);assert(!finishes); // named boss still alive at timeout
@@ -58,17 +58,16 @@ int main(void){
 }
 '''
 # Production dispatch and reset assertions supplement the executable transitions.
-assert 'NativePhaseMatches()' in fn('N3T_API void Nioh3Training_NativePhase(')
 assert 'mission == g_np.row->mission' in fn('static int NativePhaseMatches(void) {')
-assert 'token == Nioh3Training_FightToken()' in fn('N3T_API void Nioh3Training_FightConfirmWin(')
-assert 'memset(&g_np, 0, sizeof g_np)' in fn('static void TrainRetry(')
+assert 'token == Nioh3Training_FightToken()' in fn('static void Nioh3Training_FightConfirmWin(')
+assert 'memset(&g_np, 0, sizeof g_np)' in fn('static void TrainAgainClose(')
 assert 'g_np.ended = 1' in fn('static int FightFinish(')
-assert fn('static void TrainRetry(').index('FightFinish(PlayerDeadNow()') < fn('static void TrainRetry(').index('memset(&g_np')
+assert fn('static void TrainAgainClose(').index('FightFinish(PlayerDeadNow()') < fn('static void TrainAgainClose(').index('memset(&g_np')
 assert 'if (g_np.armed && !g_np.ended) { FightFinish(FL_WIN); return; }' not in fn('static void TrainTick(')
 assert 'if (g_tr.active) g_tr.tWin = now' in fn('static void NativeRosterTick(')
 assert 'NativePhaseTick(now)' in fn('static void EnterTick(')
 with tempfile.TemporaryDirectory() as folder:
  p=Path(folder);src=p/'phase.c';exe=p/'phase.exe'
- src.write_text(pre+b['header']+b['state']+'\n'+np+'\n'+''.join(fn(x) for x in ['static int FallbackMulti(', 'static void NativePhaseEvent(', 'static int FightFinish(', 'N3T_API int Nioh3Training_RosterPending(', 'static int RosterLogOpen(', 'N3T_API void Nioh3Training_FightMark(', 'N3T_API void Nioh3Training_FightMarkEx(', 'static void NativePhaseTick('])+main)
+ src.write_text(pre+b['header']+b['state']+'\n'+np+'\n'+''.join(fn(x) for x in ['static int FallbackMulti(', 'static void NativePhaseEvent(', 'static int FightFinish(', 'static int TrRosterPending(', 'static int RosterLogOpen(', 'static void Nioh3Training_FightMark(', 'static void Nioh3Training_FightMarkEx(', 'static void NativePhaseTick('])+main)
  subprocess.run([sys.executable,'-m','ziglang','cc','-O2','-UNDEBUG',str(src),'-o',str(exe)],check=True)
  subprocess.run([str(exe)],check=True)

@@ -62,18 +62,21 @@ const Site kSites[] = {
 constexpr int kNumSites = (int)(sizeof(kSites) / sizeof(kSites[0]));
 // Slot 0's deferred joins: entered only while RS+13ACh != 0, which only the producer's async branch sets (3D0D3A). Masking
 // the producer alone is therefore safe at any moment. Checked before the slot-0 site is installed (patches.json deps AS).
+// join: the bytes end in a `jne rel32` to the join. Its distance differs per game build, so not the distance but the place it
+// reaches is checked: the block that calls AsyncSlotGetCtx for slot 0 (JoinsSlot0).
 struct Gate {
     uint32_t rva;
+    bool join;
     uint8_t len;
     uint8_t b[25];
 };
 const Gate kSlot0Gates[] = {
-    {0x5443B7, 22, {0x41, 0x3B, 0x85, 0x98, 0x13, 0x00, 0x00, 0x75, 0x0D, 0x41, 0x38, 0x9D, 0xAC, 0x13, 0x00, 0x00, 0x0F, 0x85, 0x00, 0x03, 0x00, 0x00}},
-    {0x3D37DA, 25, {0x3B, 0x87, 0x98, 0x13, 0x00, 0x00, 0x0F, 0x85, 0xC5, 0x00, 0x00, 0x00, 0x41, 0x38, 0xBF, 0xAC, 0x13, 0x00, 0x00, 0x0F, 0x84,
+    {0x5443B7, true, 18, {0x41, 0x3B, 0x85, 0x98, 0x13, 0x00, 0x00, 0x75, 0x0D, 0x41, 0x38, 0x9D, 0xAC, 0x13, 0x00, 0x00, 0x0F, 0x85}},
+    {0x3D37DA, false, 25, {0x3B, 0x87, 0x98, 0x13, 0x00, 0x00, 0x0F, 0x85, 0xC5, 0x00, 0x00, 0x00, 0x41, 0x38, 0xBF, 0xAC, 0x13, 0x00, 0x00, 0x0F, 0x84,
                     0xB8, 0x00, 0x00, 0x00}},
-    {0x1489B7, 22, {0x44, 0x3B, 0xA7, 0x98, 0x13, 0x00, 0x00, 0x75, 0x0D, 0x80, 0xBF, 0xAC, 0x13, 0x00, 0x00, 0x00, 0x0F, 0x85, 0x9E, 0x2C, 0x7E, 0x01}},
-    {0x547721, 22, {0x45, 0x3B, 0x8E, 0x98, 0x13, 0x00, 0x00, 0x75, 0x0D, 0x41, 0x38, 0x9E, 0xAC, 0x13, 0x00, 0x00, 0x0F, 0x85, 0x9B, 0x69, 0x71, 0x01}},
-    {0x3D0D3A, 7, {0xC6, 0x86, 0xAC, 0x13, 0x00, 0x00, 0x01}},
+    {0x1489B7, true, 18, {0x44, 0x3B, 0xA7, 0x98, 0x13, 0x00, 0x00, 0x75, 0x0D, 0x80, 0xBF, 0xAC, 0x13, 0x00, 0x00, 0x00, 0x0F, 0x85}},
+    {0x547721, true, 18, {0x45, 0x3B, 0x8E, 0x98, 0x13, 0x00, 0x00, 0x75, 0x0D, 0x41, 0x38, 0x9E, 0xAC, 0x13, 0x00, 0x00, 0x0F, 0x85}},
+    {0x3D0D3A, false, 7, {0xC6, 0x86, 0xAC, 0x13, 0x00, 0x00, 0x01}},
 };
 constexpr uint32_t kSwitchable = (1u << 0) | (1u << 3) | (1u << 4) | (1u << 6) | (1u << 11) | (1u << 12);
 constexpr uint32_t kSyncAllowed = (1u << 3) | (1u << 4) | (1u << 6) | (1u << 0);  // 0 only matters where it is stock-on (NVIDIA)
@@ -110,6 +113,31 @@ bool CallTargets(uintptr_t base, uint32_t site, uintptr_t to) {
     int32_t r;
     memcpy(&r, p + 1, 4);
     return (uintptr_t)(p + 5) + (intptr_t)r == to;
+}
+
+// The rel32 at `disp` must reach a slot-0 join: call <getter>; xor edx,edx (slot 0); mov rcx,r64 | lea rcx,[r64+disp32];
+// call AsyncSlotGetCtx.
+bool JoinsSlot0(uintptr_t base, const uint8_t* disp) {
+    const auto* nt = (const IMAGE_NT_HEADERS64*)(base + ((const IMAGE_DOS_HEADER*)base)->e_lfanew);
+    int32_t r;
+    memcpy(&r, disp, 4);
+    const intptr_t rva = (intptr_t)(disp + 4) + r - (intptr_t)base;
+    if (rva <= 0 || rva + 19 > (intptr_t)nt->OptionalHeader.SizeOfImage) return false;
+    const uint8_t* p = (const uint8_t*)base + rva;
+    if (p[0] != 0xE8 || p[5] != 0x33 || p[6] != 0xD2 || p[7] != 0x48) return false;
+    const uint8_t* call = nullptr;
+    if (p[8] == 0x8B && (p[9] & 0xF8) == 0xC8) call = p + 10;                          // mov rcx,r64
+    else if (p[8] == 0x8D && (p[9] & 0xF8) == 0x88 && p[9] != 0x8C) call = p + 14;  // lea rcx,[r64+disp32], no SIB
+    if (!call || call[0] != 0xE8) return false;
+    memcpy(&r, call + 1, 4);
+    const uint32_t ctx = Grva(kGetCtx);
+    return ctx && (uintptr_t)(call + 5) + (intptr_t)r == base + ctx;
+}
+
+bool Slot0GatesOk(uintptr_t base) {
+    for (const Gate& g : kSlot0Gates)
+        if (!Same(base, g.rva, g.b, g.len) || (g.join && !JoinsSlot0(base, (const uint8_t*)base + Grva(g.rva) + g.len))) return false;
+    return true;
 }
 
 bool CallBytes(Write& w, uint8_t* site, const uint8_t* tr) {
@@ -176,7 +204,7 @@ bool BootWanted(const wchar_t* iniPath, BootCfg& b, void (*log)(const char*, ...
         else b.want |= 1u << v;
     }
     b.vendor = PrimaryVendor();
-    if ((b.want & 1u) && b.vendor == 0x8086) {
+    if ((b.want & 1u) && b.vendor == 0x8086) {  // vendor-fact: the game itself never runs this pass on Intel; the opt-in slot stays off there
         b.want &= ~1u;
         if (log) log("AS: slot 0 refused on an Intel GPU (KT never ships the async effects path there; hardware-compatibility.md)");
     }
@@ -192,20 +220,20 @@ __forceinline void BtSlot0(uintptr_t base, BootCfg& b, const uint8_t* gate, uint
     if (b.want & 1u) {  // slot 0: enable byte ships 1; the vendor rule clears it on non-NVIDIA unless the gate jumps
         bool ok = gate[0] == 0xEB;
         if (!ok) {
-            DWORD old, t;
-            if (VirtualProtect((void*)(base + Grva(kGate)), 2, PAGE_EXECUTE_READWRITE, &old)) {
+            codepatch::PageUnlock page((void*)(base + Grva(kGate)), 2);
+            if (page) {
                 memcpy((void*)(base + Grva(kGate)), kGateNew, 2);
-                VirtualProtect((void*)(base + Grva(kGate)), 2, old, &t);
+                page.Close();
                 FlushInstructionCache(GetCurrentProcess(), (void*)(base + Grva(kGate)), 2);
                 ok = true;
             }
         }
         if (ok && tab[0] == 0) {  // someone cleared it: set it like the other slots
-            DWORD old, t;
-            if (VirtualProtect(tab, 1, PAGE_READWRITE, &old)) { tab[0] = 1; VirtualProtect(tab, 1, old, &t); }
+            codepatch::PageUnlock page(tab, 1, PAGE_READWRITE);
+            if (page) { tab[0] = 1; page.Close(); }
         }
         b.gateWritten = ok && tab[0] == 1;
-        if (b.gateWritten && b.vendor != 0x10DE) added |= 1u;  // NVIDIA: slot 0 is stock-on
+        if (b.gateWritten && b.vendor != 0x10DE) added |= 1u;  // vendor-fact: the unmodified game already has slot 0 on for NVIDIA, so it is not counted as added
     }
 }
 
@@ -214,10 +242,10 @@ __forceinline void BtSlotsN(const BootCfg& b, uint8_t* tab, uint32_t& added) {
     for (int i = 1; i < kSlots; ++i) {
         if (!(b.want & (1u << i))) continue;
         if (tab[12 * i] == 1) continue;  // shipped on (3 4 6): nothing to add
-        DWORD old, t;
-        if (VirtualProtect(tab + 12 * i, 1, PAGE_READWRITE, &old)) {
+        codepatch::PageUnlock page(tab + 12 * i, 1, PAGE_READWRITE);
+        if (page) {
             tab[12 * i] = 1;
-            VirtualProtect(tab + 12 * i, 1, old, &t);
+            page.Close();
         }
         if (tab[12 * i] == 1) added |= 1u << i;
     }
@@ -326,12 +354,11 @@ void SetCaveGlobals(uintptr_t b) {
 // One `call cave` write per wanted producer site (slot 0 only when its join gates match). false = a site is not
 // `call 52BE1C` or its call bytes do not fit; w[0..n) and *sites hold what was collected so far.
 bool CollectSiteWrites(uintptr_t b, uint32_t want, Write* w, int& n, uint32_t& sites) {
-    bool gatesOk = true;
-    for (const Gate& g : kSlot0Gates) gatesOk &= Same(b, g.rva, g.b, g.len);
+    const bool gatesOk = Slot0GatesOk(b);
     for (int k = 0; k < kNumSites; ++k) {
         if (!(want & (1u << kSites[k].slot))) continue;
         if (kSites[k].slot == 0 && !gatesOk) {
-            g_log("AS: slot-0 join gates (RS+13ACh) differ from v2.02 - no live switch for slot 0 (it stays as created)");
+            g_log("AS: slot-0 join gates (RS+13ACh) differ on this build - no live switch for slot 0 (it stays as created)");
             PSkip_Off("EngineFix", "AS slot 0 live switch", "AS");  // #163749
             continue;
         }

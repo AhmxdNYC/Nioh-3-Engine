@@ -1,7 +1,7 @@
 // Approved #40210 / a62fa590 geometry, 35px native icon. History d-pad only;
 // left-stick direction arrows remain in their original separate column.
 #pragma once
-#include "../perf/hint_shapes.h"
+#include "hint_shapes.h"
 #include <vector>
 namespace inputhist_dpad {
 struct P { float x,y; };

@@ -1,0 +1,92 @@
+{
+ "title": "Where the graphics card spends a boss fight",
+ "conditions": "RX 9070, game 3.00.02, frames of 9.2 to 10.1 ms. The largest groups only; they do not add up to the frame.",
+ "source": "docs/fps-gpu.md",
+ "cols": 1,
+ "panels": [
+  {
+   "title": "Time per frame",
+   "unit": "ms",
+   "mark": "bar",
+   "rows": [
+    {
+     "label": "Bounce light and reflections",
+     "values": [
+      0.78
+     ],
+     "role": "change"
+    },
+    {
+     "label": "XeSS upscaler",
+     "values": [
+      0.74
+     ],
+     "role": "change"
+    },
+    {
+     "label": "Characters, big material",
+     "values": [
+      0.48
+     ],
+     "role": "change"
+    },
+    {
+     "label": "Ground and walls",
+     "values": [
+      0.45
+     ],
+     "role": "change"
+    },
+    {
+     "label": "Marks and snow on the ground",
+     "values": [
+      0.4
+     ],
+     "role": "change"
+    },
+    {
+     "label": "Sun shadow on the screen",
+     "values": [
+      0.37
+     ],
+     "role": "change"
+    },
+    {
+     "label": "Copies and clears",
+     "values": [
+      0.34
+     ],
+     "role": "change"
+    },
+    {
+     "label": "Sun shadow maps",
+     "values": [
+      0.33
+     ],
+     "role": "change"
+    },
+    {
+     "label": "Particles",
+     "values": [
+      0.3
+     ],
+     "role": "change"
+    },
+    {
+     "label": "Screen reflections",
+     "values": [
+      0.26
+     ],
+     "role": "change"
+    },
+    {
+     "label": "Meshlet culling",
+     "values": [
+      0.22
+     ],
+     "role": "change"
+    }
+   ]
+  }
+ ]
+}

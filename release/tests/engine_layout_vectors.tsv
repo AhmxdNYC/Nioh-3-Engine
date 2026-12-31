@@ -1,0 +1,66 @@
+# Install layout vectors: checked by mod/common/tests/engine_paths_test.cpp, release/tests/test_engine_layout.py and Mod Forge's selftest.
+# detect <classic Core.dll> <tidy Core.dll> <tidy Nioh3Engine.ini> <layout>
+detect	0	0	0	classic
+detect	0	0	1	tidy
+detect	0	1	0	tidy
+detect	0	1	1	tidy
+detect	1	0	0	classic
+detect	1	0	1	classic
+detect	1	1	0	classic
+detect	1	1	1	classic
+# folder <[Paths] ModsFolder as written> <the folder, no trailing backslash; - = not usable>
+folder	-	-
+folder	Mods	-
+folder	D:	-
+folder	D:\	-
+folder	\Mods	-
+folder	D:Mods	-
+folder	D:\Nioh Mods	D:\Nioh Mods
+folder	D:/Nioh Mods/	D:\Nioh Mods
+folder	"D:\Nioh Mods\\"	D:\Nioh Mods
+folder	D:\\a\\b	D:\a\b
+folder	\\nas\share\Mods	\\nas\share\Mods
+folder	D:\a\..\b	-
+folder	D:\a\..	-
+folder	D:\a..b\c	D:\a..b\c
+folder	D:\%D0%9C%D0%BE%D0%B4%D1%8B\Nioh %C3%B6	D:\Моды\Nioh ö
+folder	Z:\home\%E3%83%87%E3%83%83%E3%82%AD\mods	Z:\home\デッキ\mods
+folder	D:\100%25 %F0%9F%98%80	D:\100% 😀
+folder	D:\100%x	D:\100%x
+folder	D:\a%C3	-
+folder	D:\a%C3%28	-
+folder	D:\a%00b	-
+folder	D:\aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	D:\aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+folder	D:\aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	-
+# encode <a folder> <ModsFolder as Setup writes it>
+encode	D:\Nioh Mods	D:\Nioh Mods
+encode	D:\Моды\Nioh ö	D:\%D0%9C%D0%BE%D0%B4%D1%8B\Nioh %C3%B6
+encode	D:\100% 😀	D:\100%25 %F0%9F%98%80
+# target <classic|tidy|moved> <package path> <where it goes; game = C:\G, moved = Mods folder D:\M>
+target	classic	dinput8.dll	C:\G\dinput8.dll
+target	tidy	dinput8.dll	C:\G\dinput8.dll
+target	moved	dinput8.dll	C:\G\dinput8.dll
+target	classic	Nioh3Engine.asi	C:\G\Nioh3Engine.asi
+target	tidy	Nioh3Engine.asi	C:\G\Nioh3Engine.asi
+target	moved	Nioh3Engine.asi	C:\G\Nioh3Engine.asi
+target	classic	Nioh3Engine.ini	C:\G\Nioh3Engine.ini
+target	tidy	Nioh3Engine.ini	C:\G\Nioh3Engine\Nioh3Engine.ini
+target	moved	Nioh3Engine.ini	C:\G\Nioh3Engine\Nioh3Engine.ini
+target	classic	Common/Core.dll	C:\G\Common\Core.dll
+target	tidy	Common/Core.dll	C:\G\Nioh3Engine\Common\Core.dll
+target	moved	Common/Core.dll	C:\G\Nioh3Engine\Common\Core.dll
+target	classic	Mods/Training/Nioh3Training.dll	C:\G\Mods\Training\Nioh3Training.dll
+target	tidy	Mods/Training/Nioh3Training.dll	C:\G\Nioh3Engine\Mods\Training\Nioh3Training.dll
+target	moved	Mods/Training/Nioh3Training.dll	D:\M\Training\Nioh3Training.dll
+target	classic	Mods/Tools/Trips/manifest.ini	C:\G\Mods\Tools\Trips\manifest.ini
+target	tidy	Mods/Tools/Trips/manifest.ini	C:\G\Nioh3Engine\Mods\Tools\Trips\manifest.ini
+target	moved	Mods/Tools/Trips/manifest.ini	D:\M\Tools\Trips\manifest.ini
+target	classic	Performance/EngineFix/Nioh3EngineFix.dll	C:\G\Performance\EngineFix\Nioh3EngineFix.dll
+target	tidy	Performance/EngineFix/Nioh3EngineFix.dll	C:\G\Nioh3Engine\Performance\EngineFix\Nioh3EngineFix.dll
+target	moved	Performance/EngineFix/Nioh3EngineFix.dll	C:\G\Nioh3Engine\Performance\EngineFix\Nioh3EngineFix.dll
+target	classic	Nioh3ModForge.exe	C:\G\Nioh3ModForge.exe
+target	tidy	Nioh3ModForge.exe	C:\G\Nioh3Engine\Nioh3ModForge.exe
+target	moved	Nioh3ModForge.exe	C:\G\Nioh3Engine\Nioh3ModForge.exe
+target	classic	Restore Vanilla Game.cmd	C:\G\Restore Vanilla Game.cmd
+target	tidy	Restore Vanilla Game.cmd	C:\G\Nioh3Engine\Restore Vanilla Game.cmd
+target	moved	Restore Vanilla Game.cmd	C:\G\Nioh3Engine\Restore Vanilla Game.cmd

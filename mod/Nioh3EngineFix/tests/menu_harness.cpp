@@ -1,85 +1,58 @@
 #define _CRT_SECURE_NO_WARNINGS
 // Exercise the real menu.cpp model and input feed; no game, graphics, hooks or files.
-#include "../src/menu.cpp"
+#include "menu.cpp"
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include "../../shared/abi/saves_abi.h"
+namespace menu {
+#include "menu_our_pages.h"
+}
+#include "ef_rows_up.h"
+#include "menu_places.h"
+#include "fake_gamestate.h"
+#include "max_latency_fake.h"
 // test8: menu tests open the menu many times and expect the first tab each time; reopen-where-left is tested explicitly
 // in menu_tabbar_test (g_cfg.rememberPos = 1 there).
 static const int g_testRememberOff = (menu::g_cfg.rememberPos = 0, 0);
 #include <cstdlib>
+#include <map>
 #include <string>
 #include <vector>
 
 namespace osd {
 OverlaySettings& Overlay() { static OverlaySettings o; return o; }
-LatencyStatus Latency() { return {}; }
 const char* PositionName(int) { return "TopLeft"; }
 int OffsetX() { return 0; }
 int OffsetY() { return 0; }
 int DefaultOffsetY(int) { return 0; }
 float CounterScale(unsigned) { return 1; }
-int FgStateText(const FgStatus&, char* b, size_t n) { snprintf(b, n, "OFF"); return 0; }
-FgStatus FrameGen() { return {}; }
-const char* FgTypeName(int) { return "OFF"; }
-const char* FgReason(const FgStatus&) { return nullptr; }
-void NoteFgSwitch() {}
 struct Rect { float x,y,w,h; uint32_t color; };
 std::vector<Rect> drawnRects;
 std::vector<std::string> drawnTexts;
 void DrawRect(float x, float y, float w, float h, uint32_t color) { drawnRects.push_back({x,y,w,h,color}); }
 bool DrawCoverRect(float,float){return true;}
+int pictureShows = 0, pictureHides = 0, pictureSwaps = 0; bool pictureWorks = true;  // the new look's picture slot
+std::vector<uint8_t> picture; int pictureW = 0, pictureH = 0;
+bool MenuPictureSwap(std::vector<uint8_t>& px, int w, int h, int, int) { picture.swap(px); pictureW = w; pictureH = h; ++pictureSwaps; return true; }
+void MenuPictureShow(int, int, unsigned, unsigned, float) { ++pictureShows; }
+bool MenuPictureHide() { ++pictureHides; return true; }
+bool MenuPictureWorks() { return pictureWorks; }
 std::vector<float> drawnTextX, drawnTextScale, drawnTextY;
 std::vector<uint32_t> drawnTextColor;
 float DrawText(float x, float y, const char* text, uint32_t color, float s) { drawnTextY.push_back(y);drawnTextColor.push_back(color);drawnTexts.emplace_back(text);drawnTextX.push_back(x);drawnTextScale.push_back(s);return x; }
 }
-namespace savefiles {
-bool testAllowed=false,testPending=false;int requests=0,cancels=0;
-bool Pending(){return testPending;}
-bool LivePending(){return false;}
-void CancelPending(){if(testPending){++cancels;testPending=false;}}
-void Configure(uint8_t*,bool,const wchar_t*,void (*)(const char*,...)){}
-void Poll(){} bool Allowed(){return testAllowed;}
-bool ActionAllowed(const char*){return testAllowed;}
-std::string queuedName;
-void RefreshSlots(){}
-int SlotCount(){return 3;}
-const char* SlotName(int i){static const char* names[]={"New Game","Yoritomo Practice","slot1"};return i>=0&&i<3?names[i]:"";}
-bool QueueNamed(const char* name,bool){if(!testAllowed)return false;queuedName=name;++requests;return true;}
-bool QueueNewBackup(){return QueueNamed("Backup-test",true);}
-bool TakeMenuCloseRequest(){return false;}
-bool testLive=false;std::string liveName;bool LiveAvailable(){return testLive;}
-bool QueueLive(const char* name){if(!testAllowed||!testLive)return false;liveName=name;return true;}
-bool Queue(int,bool){return false;}
-bool Native(){return true;}
-void OpenFolder(){}
-bool IsActive(int){return false;}
-int Progress(char*,size_t){return -1;}
-const char* Note(){return testPending?"Switch queued: copy slot1.":"Copy-only test: choose a slot, then queue and quit normally.";}
-}
 namespace updatecheck {
 std::string testNotice;
 int pageOpens=0;
-int v3PageOpens=0;
 bool wine=false;
 std::string folderNotice;
 bool RunningUnderWine(){return wine;}
 bool CopyFolderNotice(char* dst,size_t n,bool focused){snprintf(dst,n,"%s",focused?folderNotice.c_str():"");return focused&&!folderNotice.empty();}
 void OpenPage() { ++pageOpens; }
-void OpenV3ReleasePage() { ++v3PageOpens; }
 bool CopyNotice(char* dst, size_t n) { snprintf(dst,n,"%s",testNotice.c_str());return !testNotice.empty(); }
 }
-namespace gpuopt {
-State GetState() { return State::Off; }
-bool Batching() { return false; }
-int BarriersIni() { return 0; }
-bool Rewrite(int) { return false; }
-void SetBatching(bool) {}
-void SetRewrite(int, bool) {}
-int g_vrsSupportStub = 0, g_vrsBootStub = 0, g_vrsLiveCalls = 0; bool g_vrsTrackStub = false; vrsmenu::Values g_vrsLiveStub;
-int VrsSupport() { return g_vrsSupportStub; }
-int Vrs4x4() { return 1; }  // #150941 slider label; the harness GPU has 4x4
-int VrsBootMode() { return g_vrsBootStub; }
-bool VrsBootTracking() { return g_vrsTrackStub; }
-void VrsSetLive(const vrsmenu::Values& v) { ++g_vrsLiveCalls; g_vrsLiveStub = v; }
-}
+#include "perf_stub.h"
 namespace fwarp {
 int g_modeStub = 0; bool g_fgStub = false, g_failStub = false;
 int Mode() { return g_modeStub; }
@@ -87,86 +60,40 @@ void SetMode(int m) { g_modeStub = m < 0 ? 0 : m > 2 ? 2 : m; }
 bool IsFgActive() { return g_fgStub; }
 bool Failed() { return g_failStub; }
 }
-namespace psoswap {  // #194017 [Look] color filter rows (regression #194439: the menu harnesses failed to link)
-bool g_lookArmedStub = false; int g_lookApplies = 0, g_lookLast[6] = {};
-bool LookArmed() { return g_lookArmedStub; }
-bool PtclArmed() { return false; }
-void LookApply(int f, int s, int c, int b, int w, int sh) { ++g_lookApplies; int v[6] = {f, s, c, b, w, sh}; for (int i = 0; i < 6; ++i) g_lookLast[i] = v[i]; }
-}
-namespace crashreport {  // #38437 / #43461: the Report row opens the folder and the website
-int g_snapshots = 0, g_urlOpens = 0, g_folderOpens = 0;
+namespace reports {  // the Reports tool: snapshot + site + folder (#38437 / #43461), the Report box (#64882), Share data (1.8.41)
+bool g_ready = true, g_share = false;
+int g_snapshots = 0, g_urlOpens = 0, g_folderOpens = 0, g_shareSets = 0, g_sends = 0;
 char g_folderPath[260] = {};
-bool Snapshot(char* p, unsigned cap) { ++g_snapshots; snprintf(p, cap, "stub-report.txt"); return true; }
-const char* ReportUrl() { return "https://example.invalid/report"; }
-bool ReportOpenWanted() { return false; }
-bool CopyReportUrl() { return true; }
-void OpenReportUrl() { ++g_urlOpens; }
-void OpenReportFolder(const char* path) { ++g_folderOpens; snprintf(g_folderPath, sizeof g_folderPath, "%s", path ? path : ""); }
-void SetStateF(const char*, const char*, ...) {}  // #183 "game menu gate" snapshot line
-}
-namespace crashupload {  // 1.8.41 data-sharing opt-in (menu 'Share data' row)
-bool g_share = false;
-int g_shareSets = 0;
-bool ShareData() { return g_share; }
-void SetShareData(bool on) { g_share = on; ++g_shareSets; }
-}
-namespace reportsend {  // #64882: the Report box hands its text here
-int g_sends = 0;
 std::string g_lastText, g_lastVia;
 State g_st = State::Idle;
-bool Send(const char* t, const char* via, char* msg, size_t cap) {
+bool Ready() { return g_ready; }
+bool Snapshot(char* p, unsigned cap) { ++g_snapshots; snprintf(p, cap, "stub-report.txt"); return true; }
+const char* Url() { return "https://example.invalid/report"; }
+bool CopyUrl() { return true; }
+void OpenUrl() { ++g_urlOpens; }
+void OpenFolder(const char* path) { ++g_folderOpens; snprintf(g_folderPath, sizeof g_folderPath, "%s", path ? path : ""); }
+void SetStateF(const char*, const char*, ...) {}  // #183 "game menu gate" snapshot line
+bool ShareData() { return g_ready && g_share; }
+void SetShareData(bool on) { if (!g_ready) return; g_share = on; ++g_shareSets; }
+bool g_asked = true, g_askOk = true;  // the question about data: asked before; the file can keep it
+int g_asks = 0, g_listOpens = 0;
+bool ShareAsked() { return !g_ready || g_asked || g_share; }
+bool AskShare() { if (ShareAsked() || !g_askOk) return false; g_asked = true; ++g_asks; return true; }
+void OpenReports() { ++g_listOpens; }
+bool Send(const char* t, const char* via, uint64_t, char* msg, size_t cap) {
+    if (!g_ready) { snprintf(msg, cap, "%s", kMissing); return false; }
     if (!t || !*t) { snprintf(msg, cap, "Type what went wrong first."); return false; }
     ++g_sends; g_lastText = t; g_lastVia = via ? via : ""; g_st = State::Sent; return true;
 }
 State Status(char* m, size_t c) { if (m && c) snprintf(m, c, "%s", g_st == State::Sent ? "Sent. Thank you!" : ""); return g_st; }
 void ClearStatus() { g_st = State::Idle; }
-const char* Endpoint() { return "https://example.invalid/api/report"; }
 void NoteInput(const char*, const char*) {}
-bool SteamEnabled() { return false; }
-bool SteamShow(const char*, unsigned) { return false; }
-int SteamPoll(char*, size_t) { return 0; }
-std::string ReadOwnLog() { return {}; }
+std::string SentLog() { return {}; }
 }
-namespace extraperf {
-bool Available(int) { return false; }
-bool g_testAny = false;  // regression #157059: preset row available only inside its test
-bool AnyAvailable() { return g_testAny; }
-int Levels(int) { return 4; }
-int Level(int) { return 0; }
-const char* Key(int) { return "stub"; }
-const char* LevelName(int, int) { return "OFF"; }
-void SetLevel(int, int) {}
-const char* g_testPresetName = "OFF";  // regression #157059: the preset row text under test
-const char* PresetName(int) { return g_testPresetName; }
-void ApplyPreset(int) {}
-int MatchPreset() { return 0; }
-int PendingRes() { return 0; }
-bool g_testRestart = false;
-bool ResRestartNeeded() { return g_testRestart; }
-int RdPct() { return 0; }
-float RdMul() { return 1.f; }
-void SetRdPct(int) {}
-void StepRd(int) {}
-bool RdAvailable() { return false; }
-int PamPct() { return 100; }           // ParticleAmount (fcaf741c): menu.cpp calls these, regression #174522
-void SetPamPct(int) {}
-void StepPam(int) {}
-bool PamAvailable() { return false; }
-int PvisPct() { return 100; }          // Particles sub-tab Visibility / Size (menu harnesses failed to link after the particle merge)
-void SetPvisPct(int) {}
-void StepPvis(int) {}
-int SnapPvis(int v) { return v; }
-bool PvisAvailable() { return false; }
-int PsizePct() { return 100; }
-void SetPsizePct(int) {}
-void StepPsize(int) {}
-int SnapPsize(int v) { return v; }
-int SharpLevel() { return 0; }
-void SetSharpLevel(int) {}
-const char* SharpName(int) { return "OFF"; }
-bool SharpAvailable() { return false; }
-int SkipRenewFilterLevel() { return 0; }
-void SetSkipRenewFilterLevel(int) {}
+namespace steamtext {
+bool Enabled() { return false; }
+bool Show(const char*, unsigned) { return false; }
+int Poll(char*, size_t) { return 0; }
 }
 namespace inputlog {  // input ring: not under test here
 void ObservePad(int, unsigned, int, int, int, int, int, int) {}
@@ -174,23 +101,13 @@ void ObserveKey(const char*, int, int) {}
 void ObserveKeyboard(const unsigned char*, int) {}
 void ObserveMouse(unsigned, int) {}
 void NoteMenu(const char*, const char*, const char*, const char*, const char*) {}
+int Count() { return 0; }
+int WriteTail(char*, int, int) { return 0; }
+bool LastRelease(long long*, long long*) { return false; }
+bool AnyDown() { return false; }
 }
 
 #define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); return 1; } } while (0)
-int g_fm = 0, g_kw = 0, g_psv[41] = {};  // g_psv: the other Training switches (frame-meter master rows)
-int HarnessPstGet(int what) { return what == 7 ? g_fm : what == 21 ? g_kw : what >= 0 && what < 41 ? g_psv[what] : -1; }
-int HarnessPstUnavailable(int) { return -1; }
-int g_skyPersist = 0;
-int HarnessPstSet(int what, int value, int persist) {
-    int* p = what == 7 ? &g_fm : what == 21 ? &g_kw : what >= 0 && what < 41 ? &g_psv[what] : nullptr;
-    if (!p) return -1;
-    if (what == 12 || what == 13) { *p = std::clamp(value, 0, what == 12 ? 48 : 5); g_skyPersist += persist != 0; }
-    else if (what == 34) *p=std::clamp(value,0,2);
-    else if (what >= 38 && what <= 40) *p = menu::PstClamp(what, value);  // human #156704 size / position
-    else if (what == 3) *p = menu::PstClamp(what, value < 0 ? *p : value);  // #177741 Boss Ki drain is Ki/sec, not a 0/1 toggle
-    else *p = value < 0 ? !*p : (value ? 1 : 0);
-    return *p;
-}
 namespace host_fixture {
 namespace mb = rematch_menu_bridge;
 mb::Snapshot view{};
@@ -208,112 +125,256 @@ int Post(uint64_t, uint64_t, uint32_t action) {
     posted = action; return mb::Accepted;
 }
 int Copy(uint64_t, mb::Snapshot* out, uint32_t) { *out = view; return mb::Accepted; }
+// One boss (Boss Rush's page "page.BossRush.Match") as the menu really reaches it: a Page Provider in a stand-in Core.dll (fake_core.dll, next to the
+// exe). The same action mapping as bossrush/one/menu/pages_provider_impl.h, so 'posted' shows the page it opens.
+int PvAttach(uint64_t, uint64_t* session) { *session = 7; return mb::Accepted; }
+int PvPost(uint64_t s, uint64_t g, uint32_t a) { return Post(s, g, a == N3PG_OPEN ? (uint32_t)mb::OpenRematch : a == N3PG_RESUME ? (uint32_t)mb::ResumeRematch : a); }
+int PvCopy(uint64_t s, N3PageSnapshot* out, uint32_t n) { return Copy(s, reinterpret_cast<mb::Snapshot*>(out), n); }
+const char* gotoSvc = nullptr;  // the tab the last close asked for (Return gate > Training)
+const char* PvGoto(uint64_t) { const char* s = gotoSvc; gotoSvc = nullptr; return s; }
+const N3PageProvider provider = {N3_SVC_HDR(N3PageProvider, N3PAGES_VERSION), "BossRush", "One boss",
+                                 N3PAGES_REQUIRED_CAPS | N3PG_CAP_COVER, 0, PvAttach, Detach, PvPost, PvCopy, Covered, PvGoto};
+HMODULE Core() {
+    static HMODULE core = [] {
+        wchar_t me[MAX_PATH]; GetModuleFileNameW(nullptr, me, MAX_PATH);
+        std::wstring dir(me); dir.resize(dir.rfind(L'\\') + 1);
+        CopyFileW((dir + L"fake_core.dll").c_str(), (dir + L"Core.dll").c_str(), FALSE);
+        return LoadLibraryW((dir + L"Core.dll").c_str());
+    }();
+    return core;
+}
+bool ownTab = false;
+void There(bool tab = false) {  // published and the menu's home host; tab: Boss Rush's first page too, the one with the tab
+    bool ok = Core() && NIOH3_CORE_HAS_V4(CoreApi());
+    ok = ok && CoreApi()->svc_publish("page.BossRush.Match", N3PAGES_VERSION, &provider, (uint32_t)sizeof provider, "BossRush") == 1;
+    if (tab) ownTab = true, ok = ok && CoreApi()->svc_publish("page.BossRush.Home", N3PAGES_VERSION, &provider, (uint32_t)sizeof provider, "BossRush") == 1;
+    menu::ActivateHome();
+    if (!ok || menu::g_activeHost != kHomeHost || menu::g_rematchSession != 7) { puts("FAIL: page.BossRush.Match did not attach"); exit(1); }
+}
+void Gone() {  // Boss Rush not there
+    for (const char* s : {"page.BossRush.Match", "page.BossRush.Home"}) if (Core() && (ownTab || strstr(s, "Match"))) reinterpret_cast<void (*)(const char*)>(GetProcAddress(Core(), "fake_core_unpublish"))(s);
+    ownTab = false;
+    menu::g_prov[kHomeHost] = {}; menu::UseHost(-1);
+}
 void Complete(bool open) { ++view.generation; view.flags = mb::HostedReady | (open ? mb::Open : 0u); view.workerTickMs=GetTickCount64(); }
 }
-int V3NoticeChecks() {
-    using namespace menu;
-    // v2.0.31 -> v3.0.0 transition modal popup + persistent corner notice checks
-    {
-        g_open = 0; g_promptOn = 0; g_disabled = 0; g_rbOn = 0; g_lsOn = 0; g_holdSince = 0; g_coverNoticeUntil = 0;
-        g_v3ModalOn = 0; g_v3ModalPressed = 0; g_v3ModalDone = false; g_v3FirstPresentAt = 0; g_v3ShownAt = 0; g_v3Sel = 0;
-        updatecheck::v3PageOpens = 0;
-        updatecheck::testNotice.clear();
-        // Persistent subtle corner notice when no other update notice is set
-        osd::drawnTexts.clear(); osd::drawnRects.clear();
-        DrawCornerNote(1920, 1080, "Mod menu: F10 / Start x3", 0xFFFFFFFF);
-        CHECK(osd::drawnTexts.size() == 2 && osd::drawnTexts[1] == "v3.0.0 Major Update - Reinstall Required (click)");
-        // Does not appear while g_promptOn is active
-        const ULONGLONG t0 = 50000;
-        V3NoticeTick(t0);
-        CHECK(!g_v3ModalOn);
-        g_promptOn = 1;
-        V3NoticeTick(t0 + kV3ShowDelayMs + 500);
-        CHECK(!g_v3ModalOn);
-        g_promptOn = 0;
-        // Appears automatically once delay elapsed and g_promptOn is clear
-        V3NoticeTick(t0 + kV3ShowDelayMs + 600);
-        CHECK(g_v3ModalOn == 1 && g_v3Sel == 0 && !g_v3ModalDone);
-        // Draws centered modal with title, badge, link, and both buttons
-        osd::drawnTexts.clear(); osd::drawnRects.clear();
-        const float sc = DrawV3Notice(1920, 1080, t0 + kV3ShowDelayMs + 600);
-        CHECK(sc > 0.f && g_v3BtnW[0] > 0.f && g_v3BtnW[1] > 0.f);
-        bool sawTitle = false, sawBadge = false, sawLink = false, sawOpen = false, sawDismiss = false;
-        for (const auto& s : osd::drawnTexts) {
-            sawTitle |= s == "Nioh 3 Engine Fix v3.0.0 - Major Update";
-            sawBadge |= s == "FRESH REINSTALL REQUIRED";
-            sawLink |= s == "github.com/AhmxdNYC/Nioh-3-Engine/releases/latest";
-            sawOpen |= s == "Open Download Page";
-            sawDismiss |= s == "Dismiss";
-        }
-        CHECK(sawTitle && sawBadge && sawLink && sawOpen && sawDismiss);
-        // Input guard ignores immediate N_OK right after appearing
-        InterlockedOr(&g_v3ModalPressed, (LONG)N_OK);
-        V3NoticeTick(t0 + kV3ShowDelayMs + 650);
-        CHECK(g_v3ModalOn == 1 && updatecheck::v3PageOpens == 0);
-        // Left/Right toggles selection; after guard, Enter/A opens download page & marks done
-        InterlockedOr(&g_v3ModalPressed, (LONG)N_RIGHT);
-        V3NoticeTick(t0 + kV3ShowDelayMs + 1000);
-        CHECK(g_v3Sel == 1 && g_v3ModalOn == 1);
-        InterlockedOr(&g_v3ModalPressed, (LONG)N_LEFT);
-        V3NoticeTick(t0 + kV3ShowDelayMs + 1050);
-        CHECK(g_v3Sel == 0 && g_v3ModalOn == 1);
-        InterlockedOr(&g_v3ModalPressed, (LONG)N_OK);
-        V3NoticeTick(t0 + kV3ShowDelayMs + 1100);
-        CHECK(!g_v3ModalOn && g_v3ModalDone && updatecheck::v3PageOpens == 1);
-        // Never re-opens once dismissed/handled
-        V3NoticeTick(t0 + kV3ShowDelayMs + 20000);
-        CHECK(!g_v3ModalOn);
-        // Mouse click on Dismiss button closes cleanly without opening browser
-        g_v3ModalDone = false; g_v3FirstPresentAt = t0;
-        V3NoticeTick(t0 + kV3ShowDelayMs + 100);
-        CHECK(g_v3ModalOn == 1);
-        DrawV3Notice(1920, 1080, t0 + kV3ShowDelayMs + 100);
-        const bool clicked = V3NoticeHandleMouse(g_v3BtnX[1] + 5.f, g_v3BtnY[1] + 5.f, true, true, t0 + kV3ShowDelayMs + 100 + kV3InputGuardMs + 10);
-        CHECK(clicked && !g_v3ModalOn && g_v3ModalDone && updatecheck::v3PageOpens == 1);
+// a hosted page made with the page kit, published as "page.Saves"
+#include "../../shared/page_kit.h"
+namespace svpage {
+N3Pk kit;
+bool busy=false;  // a save is being switched: notes on this page and on the menu's own ones (pages v5)
+int rowN=1;
+void Rows(N3Pk*,int,N3PkSink* o){
+    n3pk_title(o,"Saves");
+    for(int i=1;i<rowN;++i){char t[24];snprintf(t,sizeof t,"Backup %d",i);n3pk_row(o,1+i,0xFFFFFF,t,"");}
+    n3pk_row(o,1,0xFFFFFF,"Back up now","");
+    if(busy){n3pk_note(o,0xFFFFFF," \t");n3pk_note(o,0xB0D98A,"Switching save: 40%%\t");}
+}
+const char* Help(N3Pk*,int,int){return busy?"What it does.\nHow it applies.":"One line.";}
+int Notes(N3PageLine* o,uint32_t cap,uint32_t bytes,uint32_t* n){
+    *n=0;
+    if(!busy||!cap||bytes<sizeof *o)return N3PG_OK;
+    snprintf(o->row.text,sizeof o->row.text,"Switching save: 40%%");o->row.color=0xB0D98A;*n=1;
+    return N3PG_OK;
+}
+void Act(N3Pk*,int,int,uint32_t){}
+const N3PkDef kDef={Rows,Act,Help,0};
+int Attach(uint64_t h,uint64_t* s){return n3pk_attach(&kit,h,s);}
+int Detach(uint64_t s){return n3pk_detach(&kit,s);}
+int Post(uint64_t s,uint64_t g,uint32_t a){return n3pk_post(&kit,s,g,a);}
+int Copy(uint64_t s,N3PageSnapshot* o,uint32_t b){return n3pk_copy(&kit,s,o,b);}
+int Lines(uint64_t s,uint64_t g,uint32_t f,uint32_t c,N3PageLine* o,uint32_t b,uint32_t* t){return n3pk_lines(&kit,s,g,f,c,o,b,t);}
+const N3PageProvider provider={N3_SVC_HDR(N3PageProvider,N3PAGES_VERSION),"Saves","Saves",N3PAGES_REQUIRED_CAPS|N3PG_CAP_TALL|N3PG_CAP_LIST|N3PG_CAP_NOTES,0,Attach,Detach,Post,Copy,nullptr,nullptr,Lines,Notes};
+}
+// The Saves mod beside the menu: at the title screen its tab is there, otherwise not. false before the first true = no Saves mod at all.
+void SavesTab(bool on) {
+    static bool there = false;
+    if (!there && !on) return;
+    if (!there) {
+        n3pk_init(&svpage::kit, &svpage::kDef);
+        there = host_fixture::Core() && NIOH3_CORE_HAS_V4(CoreApi()) &&
+                CoreApi()->svc_publish("page.Saves", N3PAGES_VERSION, &svpage::provider, (uint32_t)sizeof svpage::provider, "Saves") == 1;
+        if (!there) { puts("FAIL: page.Saves was not published"); exit(1); }
     }
-    char previewBase[1024]{};
-    if(GetEnvironmentVariableA("N3_V3_PREVIEW",previewBase,sizeof previewBase)){
-      for(int padStyle=0;padStyle<2;++padStyle){
-        g_open=0;g_promptOn=0;menu_style::g_btnStyle=padStyle;g_v3ModalOn=1;g_v3Sel=0;g_v3MouseHover=-1;g_v3MouseVisible=false;
-        osd::drawnRects.clear();osd::drawnTexts.clear();osd::drawnTextX.clear();osd::drawnTextY.clear();osd::drawnTextScale.clear();osd::drawnTextColor.clear();
-        DrawImpl(1920,1080);char path[1100];snprintf(path,sizeof path,"%s-%d.tsv",previewBase,padStyle);
-        FILE* f=nullptr;fopen_s(&f,path,"w");CHECK(f);
-        for(auto& r:osd::drawnRects)fprintf(f,"R\t%f\t%f\t%f\t%f\t%u\n",r.x,r.y,r.w,r.h,r.color);
-        for(size_t i=0;i<osd::drawnTexts.size();++i)fprintf(f,"T\t%f\t%f\t%f\t%u\t%s\n",osd::drawnTextX[i],osd::drawnTextY[i],osd::drawnTextScale[i],osd::drawnTextColor[i],osd::drawnTexts[i].c_str());
-        fclose(f);
-      }
-      g_v3ModalOn=0;
+    CoreApi()->ctx_set(N3CTX_SAVES_PAGE, on ? 1 : 0);
+}
+// The two services as the Menu tool publishes them: the entries the menu and the overlay fill, called through the published tables.
+// The overlay behind them is this program's own table (in the DLL: overlay/osd.cpp; its own test: tools/present_golden).
+static std::vector<std::string> g_noticeGot;
+static int g_noticeIs = 0;
+static int NoticeShow(const char* const* lines, int n, float seconds) {
+    g_noticeGot.assign(lines, lines + n);
+    g_noticeGot.push_back(std::to_string((int)seconds));
+    return 1;
+}
+static int NoticeDone() { return g_noticeIs; }
+static const N3EfStatus* g_statusGot;
+static const menu::Overlay kNoticeOnly = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, NoticeShow, NoticeDone,
+                                          [](const N3EfStatus* st) { g_statusGot = st; return 1; }};
+static const N3OverlayApi* g_svcOverlay;
+static const N3MenuStateApi* g_svcMenu;
+static int KeepService(const char* name, uint32_t version, const void* t, uint32_t size, const char*) {
+    if (!strcmp(name, N3_OVERLAY_SVC) && version == N3_OVERLAY_VERSION && size == sizeof(N3OverlayApi)) g_svcOverlay = (const N3OverlayApi*)t;
+    if (!strcmp(name, N3_MENUSTATE_SVC) && version == N3_MENUSTATE_VERSION && size == sizeof(N3MenuStateApi)) g_svcMenu = (const N3MenuStateApi*)t;
+    return 1;
+}
+static int ServiceEntries() {  // 0 = right
+    using namespace menu;
+    static Nioh3CoreApi core{};
+    core.version = NIOH3_CORE_API_VERSION;
+    core.size = sizeof core;
+    core.svc_publish = KeepService;
+    core.svc_get = [](const char*, uint32_t, uint32_t*) -> const void* { return nullptr; };  // nobody has the names yet
+    CHECK(toolsvc::PublishNow(&core) && g_svcOverlay && g_svcMenu);
+    for (const auto* p = (void* const*)&g_svcOverlay->layer_set; p < (void* const*)(g_svcOverlay + 1); ++p) CHECK(*p != nullptr);
+    for (const auto* p = (void* const*)&g_svcMenu->game_menu_gate; p < (void* const*)(g_svcMenu + 1); ++p) CHECK(*p != nullptr);
+    // the right stick of the last pad read, with its time
+    const LONG rx = g_lastStickRx, ry = g_lastStickRy;
+    const LONG64 at = g_lastStickMs;
+    int x = 1, y = 1;
+    uint64_t ms = 0;
+    g_lastStickRx = -32768; g_lastStickRy = 32767; g_lastStickMs = 0x123456789ALL;
+    g_svcMenu->last_right_stick(&x, &y, &ms);
+    CHECK(x == -32768 && y == 32767 && ms == 0x123456789AULL);
+    g_svcMenu->last_right_stick(nullptr, nullptr, nullptr);
+    g_lastStickRx = rx; g_lastStickRy = ry; g_lastStickMs = at;
+    // without an overlay every drawing call says no
+    const char* const lines[] = {"one", "two"};
+    CHECK(g_svcOverlay->notice_show(lines, 2, 25.0f) == 0 && g_svcOverlay->notice_done() == 0 && g_svcOverlay->layer_live() == 0);
+    CHECK(g_svcOverlay->fade_alpha() == -1 && g_svcOverlay->ef_status(nullptr) == 0);
+    // the notice box, and what Engine Fix hands over
+    g_overlay = &kNoticeOnly;
+    const auto* status = reinterpret_cast<const N3EfStatus*>(&core);
+    CHECK(g_svcOverlay->ef_status(status) == 1 && g_statusGot == status);
+    CHECK(g_svcOverlay->notice_show(lines, 2, 25.0f) == 1 && g_noticeGot.size() == 3 && g_noticeGot[1] == "two" && g_noticeGot[2] == "25");
+    CHECK(g_svcOverlay->notice_done() == 0);
+    g_noticeIs = 1;
+    CHECK(g_svcOverlay->notice_done() == 1);
+    g_overlay = nullptr;
+    return 0;
+}
+
+// Every live value behind the [Menu] rows, by ini key.
+static std::map<std::string, std::string> LiveMenu() {
+    using namespace menu;
+    std::map<std::string, std::string> m = {
+        {"Scale", std::to_string(g_cfg.scale)}, {"FreezeGame", std::to_string(g_cfg.freezeGame)}, {"PauseHint", std::to_string(g_cfg.pauseHint)},
+        {"GameMenuRepeat", std::to_string(g_cfg.gmRepeat)}, {"GameMenuRepeatSpeed", std::to_string(g_cfg.gmRepeatSpeed)},
+        {"HideOverlaysInGameMenus", std::to_string(g_cfg.ovMenuHide)}, {"HideOverlaysInModMenu", std::to_string(g_cfg.ovModMenuHide)}, {"ButtonStyle", std::to_string((int)g_btnStyleIni)},
+        {"ControllerDisplay", std::to_string(padviz::g_on)}, {"ControllerDisplaySize", std::to_string(padviz::g_size100)},
+        {"ControllerDisplayX", std::to_string(padviz::g_posX)}, {"ControllerDisplayY", std::to_string(padviz::g_posY)},
+        {"ControllerDisplayOpacity", std::to_string(padviz::g_opacity100)}, {"ControllerDisplayPressColor", std::to_string(padviz::g_pressRGB)},
+        {"InputDisplay", std::to_string(inputhist::g_on)}, {"InputDisplaySide", std::to_string(inputhist::g_side)},
+        {"InputDisplayRows", std::to_string(inputhist::g_rows)}, {"PadDebug", std::to_string(paddebug::g_on)}, {"HideGameHud", std::to_string(hudhide::g_want)},
+        // no row sets these while the game runs
+        {"-layout", std::to_string(g_cfg.layout)}, {"-key", std::to_string(g_cfg.vk)}, {"-gesture", std::to_string(g_cfg.gesture)},
+        {"-taps", std::to_string(g_cfg.tapWindowMs) + "," + std::to_string(g_cfg.tapGapMs) + "," + std::to_string(g_cfg.swallowTaps)},
+        {"-hold", std::to_string(g_cfg.holdMask) + "," + std::to_string(g_cfg.holdMs)}, {"-esc", std::to_string(g_cfg.escDik)}, {"-pauseSrc", std::to_string(g_cfg.pauseSrc)},
+        {"-panel", std::to_string(g_cfg.panelCols) + "," + std::to_string(g_cfg.panelDock) + "," + std::to_string(g_cfg.panelPosX) + "," + std::to_string(g_cfg.panelPosY)},
+        {"-look", std::to_string(g_cfg.look) + "," + std::to_string(g_cfg.lookHeightPct) + "," + std::to_string(g_cfg.lookPosY)}};
+    for (int i = 0; i < kConfigN; ++i) {
+        const int e = hudhide::ElemIndex(kConfigSettings[i].key);
+        if (e >= 0) m[kConfigSettings[i].key] = std::to_string(hudhide::g_elemOn[e]);
+    }
+    return m;
+}
+// 'menu set <key> 0|1' for every [Menu] row: its own value changes and no other. In the game 'FreezeGame 1' set the text size to 1, and the menu
+// was 640 instead of 1408 pixels wide at 2560x1440 from then on.
+static int MenuSetRows() {
+    using namespace menu;
+    const float width = ComputePanelLayout(2560, 1440).w;
+    int set = 0;
+    for (int i = 0; i < kConfigN; ++i) {
+        const auto& d = kConfigSettings[i];
+        if (strcmp(d.section, "Menu")) continue;
+        const auto was = g_configValues.values[(size_t)i];
+        const int hint = g_cfg.pauseHint;
+        const bool live = d.apply == setting_ui::Apply::MenuLive && d.kind == setting_ui::Kind::Choice;
+        const int now = atoi(was.text.c_str()) ? 1 : 0;
+        for (const int value : {1 - now, now}) {
+            const auto before = LiveMenu();
+            RemoteReq q{};
+            snprintf(q.key, sizeof q.key, "%s", d.key); q.set = 1; q.value = value;
+            RunRemote(q);
+            const auto after = LiveMenu();
+            for (const auto& v : after) {
+                const bool changed = before.at(v.first) != v.second;
+                if (changed && v.first != d.key) printf("  'menu set %s %d' changed %s: %s -> %s\n", d.key, value, v.first.c_str(), before.at(v.first).c_str(), v.second.c_str());
+                CHECK(!changed || v.first == d.key);
+            }
+            if (live && value != now) { ++set; CHECK(q.rc == 0 && before.at(d.key) != after.at(d.key)); }
+            if (live && value == now) CHECK(q.rc == 0);
+        }
+        CHECK(ComputePanelLayout(2560, 1440).w == width);
+        g_configValues.values[(size_t)i] = was;
+        if (d.apply == setting_ui::Apply::MenuLive) ApplyConfigValue(i);
+        g_cfg.pauseHint = hint;
+    }
+    CHECK(set >= 20);
+    {   // a setting the menu has no code for: refused and said, nothing changes
+        const auto before = LiveMenu();
+        CHECK(!ApplyMenuLive("NoSuchSetting", "x", "1") && LiveMenu() == before);
+        const setting_ui::Def d = {"Menu", "NoSuchSetting", "x", "0", setting_ui::Kind::Choice, 0, 0, 0, "0|1", setting_ui::Apply::MenuLive, "", -1, 2, false, ""};
+        g_dirty = false;
+        CHECK(!RefuseConfig(d, "1") && strstr(g_configReply, "NoSuchSetting") && !g_dirty);
+        RemoteReq q{};
+        AnswerRefused(q);  // the pipe hears an error
+        CHECK(q.rc == -1 && !strncmp(q.reply, "'NoSuchSetting' refused: ", 25));
+        q = {};
+        AnswerRefused(q);  // once
+        CHECK(q.rc == 0 && !q.reply[0]);
     }
     return 0;
 }
-int main() {
-    if (GetEnvironmentVariableA("N3_V3_ONLY", nullptr, 0)) { if (int rc = V3NoticeChecks()) return rc; puts("PASSED: v3.0.0 notice"); return 0; }
-    { using namespace menu;
-      int rows[kMenuRowCap];g_pages.Reset();savefiles::testAllowed=false;
-      int n=PageRows(rows,true);bool visible=false;for(int i=0;i<n;++i)visible|=rows[i]==kSaveFilesRow;CHECK(visible);
-      Change(kSaveFilesRow,0);CHECK(g_pages.page==pRoot);
-      savefiles::testAllowed=true;n=PageRows(rows,true);bool found=false;for(int i=0;i<n;++i)found|=rows[i]==kSaveFilesRow;CHECK(found);
-      Change(kSaveFilesRow,0);CHECK(g_pages.page==pSaveFiles);
-      n=PageRows(rows,true);for(int i=0;i<3;++i){bool seen=false;for(int j=0;j<n;++j)seen|=rows[j]==kSaveNamedFirst+i;CHECK(seen);}
-      Change(kSaveNamedFirst+1,0);CHECK(g_pages.page==pSaveFiles);Change(kSaveNamedFirst+1,0);CHECK(g_pages.page==pSaveActions);  // A twice (65817b40)CHECK(g_saveName=="Yoritomo Practice");
-      Change(kSaveSwitchRow,0);CHECK(savefiles::requests==0);
-      savefiles::testAllowed=false;Change(kSaveSwitchRow,0);CHECK(savefiles::requests==0);
-      savefiles::testAllowed=true;Change(kSaveSwitchRow,0);Change(kSaveSwitchRow,0);CHECK(savefiles::requests==1);CHECK(savefiles::queuedName=="Yoritomo Practice");
-      n=PageRows(rows,true);for(int i=0;i<n;++i)CHECK(rows[i]!=kSaveCancelRow+1);
-      Change(kSaveCancelRow+1,0);CHECK(savefiles::requests==1);
-      CHECK(savefiles::queuedName=="Yoritomo Practice");
-      n=PageRows(rows,true);{bool live=false;for(int i=0;i<n;++i)live|=rows[i]==kSaveLiveRow;CHECK(!live);}
-      savefiles::testLive=true;n=PageRows(rows,true);{bool live=false;for(int i=0;i<n;++i)live|=rows[i]==kSaveLiveRow;CHECK(live);}
-      Change(kSaveLiveRow,0);CHECK(savefiles::liveName=="Yoritomo Practice");savefiles::testLive=false;savefiles::liveName.clear();
-      savefiles::testAllowed=false;savefiles::testPending=true;g_pages.Reset();
-      Change(kSaveFilesRow,0);CHECK(g_pages.page==pSaveFiles);
-      n=PageRows(rows,true);bool cancelFound=false;
-      for(int i=0;i<n;++i){cancelFound|=rows[i]==kSaveCancelRow;CHECK(rows[i]!=kSaveSwitchRow&&rows[i]!=kSaveBackupRow);}
-      CHECK(cancelFound);Change(kSaveSwitchRow,0);CHECK(savefiles::requests==1);
-      Change(kSaveCancelRow,0);CHECK(!savefiles::testPending&&savefiles::cancels==1);
-      savefiles::testAllowed=false;g_pages.Reset();g_saveConfirm=0;
-    }
 
+#define CHECKV(c) do { if (!(c)) { printf("FAIL %d: %s\n", __LINE__, #c); exit(1); } } while (0)
+// Every row of Engine Fix's section stands on one page of the tabs, and nothing under Experimental is on as shipped.
+template <class Has>
+static void OptimizePlaces(Has&& has) {
+    using namespace menu;
+    int rowsSeen = 0;
+    for (int page : {(int)pSettings, (int)pAdvanced, (int)pQolGeneral}) {
+        const optpage::List l = optpage::Of(page);
+        for (int i = 0; i < l.n; ++i) {
+            const int id = optpage::IdOf(l.p[i]);
+            CHECKV(id >= 0);
+            for (int other : {(int)pSettings, (int)pAdvanced, (int)pQolGeneral}) {
+                const optpage::List o = optpage::Of(other);
+                for (int j = 0; j < o.n; ++j) CHECKV((other == page && i == j) || optpage::IdOf(o.p[j]) != id);
+            }
+            if (id < kSettingRow || !places::OwnedBy(id, "EngineFix")) continue;
+            // the texts and the value that means off, against the catalog
+            const setting_ui::Def* d = places::DefOf(id);
+            CHECKV(d != nullptr);
+            const char* g = optpage::GroupOf(page, id);
+            if (optpage::IsExperimental(g)) CHECKV(!strcmp(d->initial, l.p[i].off));
+        }
+    }
+    int all[kMenuRowCap];
+    const int saved = g_pages.page;
+    g_pages.page = pAdvanced;
+    PageRows(all, false);
+    for (int id = 0; id < kCount; ++id) {
+        if (!secs::AtPlace(id) || !Visible(id)) continue;
+        int n = 0;
+        for (int p : {(int)pSettings, (int)pAdvanced, (int)pOvFps, (int)pQolGeneral, (int)pQolParticles}) n += has(p, id);
+        if (n != 1) printf("row %d (%s) stands on %d pages\n", id, secs::AtPlace(id)->v2.label, n);
+        CHECKV(n == 1);
+        ++rowsSeen;
+    }
+    CHECKV(rowsSeen > 50 && optpage::ExperimentN() == 0);
+    // one press switches every experiment off
+    g_pages.page = pAdvanced;
+    CHECKV(has(pAdvanced, kExpNote) && has(pAdvanced, kExpOff) && ReadOnly(kExpNote));
+    Change(kXM1, 0);
+    CHECKV(optpage::ExperimentN() == 1);
+    Change(kExpOff, 1);
+    CHECKV(optpage::ExperimentN() == 1);  // only A
+    Change(kExpOff, 0);
+    CHECKV(optpage::ExperimentN() == 0);
+    g_pages.page = saved;
+}
+int main() {
     using namespace menu;
     // Update hint is fitted to small viewports and leaves the ordinary reminder intact.
     updatecheck::testNotice = "Update 1.8.0 available: Mod Menu > Update + Page";
@@ -428,80 +489,128 @@ int main() {
     g_page = 0;
     g_sel = kPage;
     Open("harness");
-    CHECK(g_pages.page == pRoot && g_sel == kPageRow + pDisplay);
+    // v2.0.0 tab UI: Open enters the first tab of the strip (Mods, actions.h EnterFirstTab / EnterFirstVisibleTab), not the root page
+    CHECK(g_pages.page == pModsList && g_pages.depth == 1 && CurrentTab() == kModsTabRow);
+    // The root page is no longer shown in layout 0, but it still lists every top-level destination: the LB/RB strip and the
+    // legacy keyed tests borrow it (actions.h TabRows). Settings, Display Overlays, Camera, then the Tools & Menu tabs
+    // (items.h PageRows): Update + Page / Reverse Mods / Share data moved to the Report tab (items.h pReportTab).
+    g_pages.Reset();
     int rootN = PageRows(rows, true);
-    // #38437 top rows: Mod menu, Close, Report; 1.8.41 Share data (root only); then Display Overlays, Camera settings, Settings, Close
-    CHECK(rootN == 13 && rows[0] == kModMenuRow && rows[1] == kCloseTopRow && rows[2] == kReportRow && rows[3] == kShareDataRow && rows[4] == kPageRow + pDisplay &&
-          rows[5] == kPageRow + pCamera && rows[6] == kPageRow + pSettings && rows[7] == kSaveFilesRow && rows[8] == kUpdatePageRow && rows[9] == kModsTabRow && rows[10] == kPatchNotesRow && rows[11] == kReverseModsRow && rows[12] == kClose);  // TASK #197309 Mods
+    // (Camera Customization is CamKi's own page since 2.0.28, audit #6: no CamKi here, so no Camera row; menu_tabbar_test hosts it)
+    CHECK(rootN == 9 && rows[0] == kReportRow && rows[1] == kShareDataRow &&
+          rows[2] == kPageRow + pSettings && rows[3] == kPageRow + pDisplay && rows[4] == kModsTabRow &&
+          rows[5] == kMenuLayoutTabRow && rows[6] == kReportTabRow && rows[7] == kHotkeysTabRow &&
+          rows[8] == kPatchNotesRow);
     {  // 1.8.41 data-sharing opt-in: OFF by default, never the landing row, A flips, Left / Right set, nothing else touches it
-        CHECK(!crashupload::g_share && crashupload::g_shareSets == 0 && FirstOwnRow(rows, rootN) == kPageRow + pDisplay);
-        Change(kShareDataRow, -1); CHECK(!crashupload::g_share && crashupload::g_shareSets == 0);   // already off: no write
-        Change(kShareDataRow, 0);  CHECK(crashupload::g_share && crashupload::g_shareSets == 1);
-        Change(kShareDataRow, 1);  CHECK(crashupload::g_share && crashupload::g_shareSets == 1);
-        Change(kShareDataRow, -1); CHECK(!crashupload::g_share && crashupload::g_shareSets == 2);
+        CHECK(!reports::g_share && reports::g_shareSets == 0 && FirstOwnRow(rows, rootN) == kPageRow + pSettings);
+        Change(kShareDataRow, -1); CHECK(!reports::g_share && reports::g_shareSets == 0);   // already off: no write
+        Change(kShareDataRow, 0);  CHECK(reports::g_share && reports::g_shareSets == 1);
+        Change(kShareDataRow, 1);  CHECK(reports::g_share && reports::g_shareSets == 1);
+        Change(kShareDataRow, -1); CHECK(!reports::g_share && reports::g_shareSets == 2);
         char lab[64]; RowLabel(kShareDataRow, lab, sizeof lab); CHECK(!strcmp(lab, "Share data"));
-        crashupload::g_shareSets = 0;
+        reports::g_shareSets = 0;
+        {  // without the Reports tool: the rows say so, nothing is changed, opened or sent
+            auto shown = [&](const char* text) {
+                osd::drawnTexts.clear(); osd::drawnTextX.clear(); osd::drawnTextY.clear(); osd::drawnTextColor.clear(); osd::drawnTextScale.clear(); osd::drawnRects.clear();
+                const LONG was = g_open; g_open = 1;
+                DrawImpl(1920u, 1080u);
+                g_open = was;
+                for (auto& t : osd::drawnTexts) if (t.find(text) != std::string::npos) return true;
+                return false;
+            };
+            CHECK(OpenTabDest(kReportTabRow, "harness") && !shown("needs Reports"));
+            reports::g_ready = false;
+            CHECK(shown("needs Reports"));
+            Change(kShareDataRow, 1); CHECK(!reports::g_share && reports::g_shareSets == 0);
+            DoReport(); CHECK(!strcmp(g_reportNote, reports::kMissing) && !reports::g_snapshots && !reports::g_urlOpens && !reports::g_folderOpens);
+            rbox::OpenBox(false); rbox::SetText("hi"); rbox::DoSend();
+            CHECK(!strcmp(rbox::g_hint, reports::kMissing) && !reports::g_sends);
+            rbox::SetText(""); rbox::CloseBox("harness"); g_rbOn = 0;
+            reports::g_ready = true;
+            g_pages.Reset();
+        }
+        // the row is drawn on the Report tab (Report/Notes pack), showing OFF; it is not the tab's landing row
+        CHECK(OpenTabDest(kReportTabRow, "harness") && g_pages.page == pReportTab && CurrentTab() == kReportTabRow && g_sel != kShareDataRow);
+        auto onPage = [&](int id) { int r[kMenuRowCap]; const int k = PageRows(r, true); for (int i = 0; i < k; ++i) if (r[i] == id) return true; return false; };
+        CHECK(onPage(kShareDataRow) && onPage(kUpdatePageRow) && onPage(kReverseModsRow));
         osd::drawnTexts.clear(); osd::drawnTextX.clear(); osd::drawnTextY.clear(); osd::drawnTextColor.clear(); osd::drawnTextScale.clear(); osd::drawnRects.clear();
-        DrawImpl(1920u, 1080u);  // the row is on the drawn first page, showing OFF
+        const LONG wasOpen = g_open; g_open = 1;
+        DrawImpl(1920u, 1080u);
+        g_open = wasOpen;
         bool seen = false; for (auto& t : osd::drawnTexts) seen |= t.find("Share data") != std::string::npos;
-        if (!seen) for (auto& t : osd::drawnTexts) printf("  ROOT[%s]\n", t.c_str());
-        CHECK(seen);
+        if (!seen) for (auto& t : osd::drawnTexts) printf("  REPORT[%s]\n", t.c_str());
+        CHECK(seen && !reports::g_share && reports::g_shareSets == 0);
+        g_pages.Reset();
     }
     CHECK(strcmp(PageName(pDisplay), "Display Overlays") == 0 && strcmp(PageName(pFrameGen), "Frame Gen") == 0);
-    // every page keeps the three top rows first and ends with Back (stable layout: nothing else is added dynamically)
-    for (int p : {pSettings, pDisplay, pOvController, pOvFrameMeter, pOvInput, pOvFps, pOvLook, pOvHud, pCamera, pSCpu, pSGpu, pSGame, pFrameGen}) {
-        g_pages.page = p;
+    // Layout 0 (tabs): a tab's own page (depth 1) starts with its own rows (no Report row: B closes, LB/RB
+    // switch tabs) and has no trailing Back; a page entered from inside a tab (depth 2) ends with Back (items.h PageRows).
+    auto tabPage = [&](int p) {
+        g_pages.Reset(); g_pages.Enter(p, 0);
+        int n = PageRows(rows, true);
+        CHECK(n >= 1 && rows[n - 1] != kBackRow);
+        for (int i = 0; i < n; ++i) CHECK(rows[i] != kReportRow);
+        g_pages.Reset(); g_pages.Enter(p == pDisplay ? pSettings : pDisplay, 0); g_pages.Enter(p, 0);
+        n = PageRows(rows, true);
+        CHECK(n >= 2 && rows[n - 1] == kBackRow);
+        return 0;
+    };
+    for (int p : {pSettings, pDisplay, pOvController, pOvInput, pOvFps, pOvHud}) if (tabPage(p)) return 1;  // (CPU, GPU, Game and Frame Gen: below, once their section is up)
+    // Layout 1 (classic): every page keeps Report first and ends with Back
+    g_cfg.layout = 1;
+    for (int p : {pSettings, pDisplay, pOvHud}) {
+        g_pages.Reset(); g_pages.Enter(p, 0);
         const int n = PageRows(rows, true);
-        CHECK(n >= 4 && rows[0] == kModMenuRow && rows[1] == kCloseTopRow && rows[2] == kReportRow && rows[n - 1] == kBackRow);
+        CHECK(n >= 2 && rows[0] == kReportRow && rows[n - 1] == kBackRow);
     }
+    g_cfg.layout = 0;
     g_pages.Reset();
-    // Display Overlays: sub-pages (incl. Color filter & Game HUD), global sky controls and loading-screen auto-click
+    // Display Overlays: sub-pages (incl. Color filter & Game HUD), global sky controls and loading-screen auto-click.
+    // Entered from the root it is a depth-1 page: its own rows, then Reset to defaults (no Back: B closes, items.h PageRows)
+    g_pages.Reset();
     Change(kPageRow + pDisplay, 0);
     {
         const int n = PageRows(rows, true);
-        CHECK(g_pages.page == pDisplay && n == 15 && rows[3] == kPageRow + pOvController && rows[4] == kPageRow + pOvFrameMeter &&
-              rows[5] == kPageRow + pOvInput && rows[6] == kPageRow + pOvFps && rows[7] == kTimeOfDayRow && rows[8] == kWeatherRow &&
-              rows[9] == kPageRow + pOvLook && rows[10] == kPageRow + pOvHud &&
-              rows[11] >= kSettingRow && !strcmp(kConfigSettings[rows[11] - kSettingRow].key, "HideOverlaysInGameMenus") &&  // human #156704
-              rows[12] == kAutoCont && rows[13] == kResetPageRow && rows[14] == kBackRow);
+        // batch B: no Frame Meter mod in the harness, so no Frame Meter row (menu_tabbar_test: page.FrameMeter puts it there)
+        // 2.0.28: no time of day / weather rows (the Weather mod's own tab); audit #7: no Color Filters mod in the harness, so no
+        // Color Filter row (menu_tabbar_test: page.ColorFilters puts it after FPS) and never EngineFix's old [Look] rows
+        CHECK(g_pages.page == pDisplay && n == 7 && rows[0] == kPageRow + pOvController &&
+              rows[1] == kPageRow + pOvInput && rows[2] == kPageRow + pOvFps &&
+              rows[3] == kPageRow + pOvHud &&
+              rows[4] == places::Row("Menu", "HideOverlaysInGameMenus") &&  // human #156704
+              rows[5] == places::Row("Menu", "HideOverlaysInModMenu") &&
+              rows[6] == kResetPageRow);  // no Skip Load Prompt mod in the harness, so no row of it (menu_tabbar_test puts it there)
+        for (int i = 0; i < n; ++i) CHECK(rows[i] < kLookRowFirst || rows[i] >= kLookRowFirst + kLookRowN);
     }
-    {   // 'Color filter' sub-page: all 6 Look rows, Reset to defaults, then Back
-        const int saved = g_pages.page;
-        g_pages.page = pOvLook;
-        const int n = PageRows(rows, true);
-        CHECK(n == 3 + kLookRowN + 2 && rows[n - 2] == kResetPageRow && rows[n - 1] == kBackRow);
-        for (int i = 0; i < kLookRowN; ++i) CHECK(rows[3 + i] == kLookRowFirst + i);
-        g_pages.page = saved;
-    }
-    {   // 'Game HUD >' page: master Hide game HUD on top, then every per-element row once (hudhide::kElems), then Back
+    {   // 'Game HUD' (its own QoL & Visuals sub-tab): master Hide game HUD on top, then every per-element row once (hudhide::kElems), then Reset
         const int saved = g_pages.page;
         g_pages.page = pOvHud;
         const int n = PageRows(rows, true);
-        CHECK(n == 3 + 1 + hudhide::kElemN + 2 && rows[3] == HideHudSettingRow() && rows[n - 1] == kBackRow);
+        CHECK(n == 1 + hudhide::kElemN + 1 && rows[0] == HideHudSettingRow() && rows[n - 1] == kResetPageRow);
         for (int e = 0; e < hudhide::kElemN; ++e) {
             int seen = 0;
-            for (int r = 4; r < n - 2; ++r) seen += !strcmp(kConfigSettings[rows[r] - kSettingRow].key, hudhide::kElems[e].key);
+            for (int r = 1; r < n - 1; ++r) seen += places::Is(rows[r]) && !strcmp(places::At(rows[r]).key, hudhide::kElems[e].key);
             CHECK(seen == 1);
         }
         g_pages.page = saved;
     }
-    // FPS page: FPS rows and timing diagnostics, no performance rows
+    // FPS page: FPS rows, no performance rows (its timing diagnostics are section rows: below, once they are up)
     g_pages.page = pOvFps;
     {
         const int n = PageRows(rows, false);
-        bool fps = false, xts = false, perf = false;
-        for (int i = 0; i < n; ++i) { fps |= rows[i] == kFps; xts |= rows[i] == kXTS; perf |= rows[i] == kLat || rows[i] == kEpPre; }
-        CHECK(fps && xts && !perf);
+        bool fps = false, perf = false;
+        for (int i = 0; i < n; ++i) { fps |= rows[i] == kFps; perf |= rows[i] == kLat || rows[i] == kEpPre; }
+        CHECK(fps && !perf);
     }
     // Controller / Input display pages split the config keys
-    auto cfgIndex = [&](const char* key) { for (int i = 0; i < kConfigN; ++i) if (!strcmp(kConfigSettings[i].key, key)) return i; return -1; };
+    auto cfgIndex = [&](const char* key) { return places::Row(nullptr, key) - kSettingRow; };  // < 0: no place for it
     const int pad = cfgIndex("ControllerDisplay"), padColor = cfgIndex("ControllerDisplayPressColor"), style = cfgIndex("ButtonStyle");
     const int inp = cfgIndex("InputDisplay"), inpRows = cfgIndex("InputDisplayRows");
     CHECK(pad >= 0 && padColor >= 0 && style >= 0 && inp >= 0 && inpRows >= 0);
     auto has = [&](int page, int id) {
         g_pages.page = page;
         const int n = PageRows(rows, false);
-        for (int i = 0; i < n; ++i) if (rows[i] == id) return true;
+        for (int i = 0; i < n; ++i) if (InPlace(rows[i]) == id) return true;
         return false;
     };
     CHECK(has(pOvController, kSettingRow + pad) && has(pOvController, kSettingRow + padColor) && has(pOvController, kSettingRow + style));
@@ -510,392 +619,224 @@ int main() {
         const int dbg = cfgIndex("PadDebug");
         CHECK(dbg >= 0 && has(pOvInput, kSettingRow + dbg) && !has(pOvController, kSettingRow + dbg) && PadDebugSettingRow() == kSettingRow + dbg);
     }
-    // Frame meter page: meter, Ki window and every Training toggle row
-    {
-        g_pages.page = pOvFrameMeter;
+    // batch B: EngineFix's own Frame Meter page is gone (the Frame Meter draws page.FrameMeter); no page lists its old rows
+    for (int p = 0; p < pCount; ++p) {
+        g_pages.page = p;
         const int n = PageRows(rows, true);
-        // human 2026-12-19: no 'Frame meter' on/off row (the Mods page is the only switch)
-        CHECK(n == 3 + 4 + kPsToggleN + 3 + 3 && rows[3] == kFrameMeterStyleRow && rows[4] == kFrameMeterSizeRow &&
-              rows[5] == kFrameMeterScaleRow && rows[6] == kFrameMeterXRow && rows[7] == kFrameMeterYRow &&  // human #156704
-              rows[8] == kPsAllRowsRow && rows[9] == kKiWindowRow && rows[10] == kPsRowFirst &&
-              rows[17] == kPsAllKeysRow && rows[18] == kPsRowFirst + 7 && rows[n - 3] == kPsRowFirst + kPsToggleN - 1);
-        bool master = false; for (int i = 0; i < n; ++i) master = master || rows[i] == kFrameMeterRow;
-        CHECK(!master);
+        for (int i = 0; i < n; ++i)
+            CHECK(rows[i] != kPageRow + pRetiredFrameMeter && rows[i] != kFrameMeterTabRow &&
+                  !(rows[i] > kPracticeRow && rows[i] < kReportRow) && !(rows[i] > kReportRow && rows[i] < kCamRowFirst));  // reserved ids
     }
-    g_pstGet = HarnessPstGet;
-    g_pstSet = HarnessPstSet;
-    CHECK(has(pOvFrameMeter,kFrameMeterSizeRow) && kFrameMeterSizeWhat==34);
-    Change(kFrameMeterSizeRow,1);CHECK(g_psv[34]==1);
-    Change(kFrameMeterSizeRow,1);CHECK(g_psv[34]==2);
-    Change(kFrameMeterSizeRow,1);CHECK(g_psv[34]==2);
-    Change(kFrameMeterSizeRow,0);CHECK(g_psv[34]==0);
-    Change(kFrameMeterSizeRow,-1);CHECK(g_psv[34]==0);
-    // human #156704: Meter size / Position X / Position Y rows step Training's PracticeStat 38..40 with PstStep
-    g_psv[38]=100;g_psv[39]=-1;g_psv[40]=-1;
-    Change(kFrameMeterScaleRow,1);CHECK(g_psv[38]==110);
-    Change(kFrameMeterScaleRow,-1);Change(kFrameMeterScaleRow,-1);CHECK(g_psv[38]==90);
-    Change(kFrameMeterScaleRow,0);CHECK(g_psv[38]==100);
-    Change(kFrameMeterXRow,1);CHECK(g_psv[39]==55);
-    Change(kFrameMeterXRow,1);CHECK(g_psv[39]==60);
-    Change(kFrameMeterXRow,0);CHECK(g_psv[39]==-1);
-    Change(kFrameMeterYRow,-1);CHECK(g_psv[40]==60);
-    CHECK(DefaultPsWhat(kFrameMeterScaleRow)==38 && DefaultPsWhat(kFrameMeterYRow)==40);
-    g_psv[38]=0;Change(kFrameMeterXRow,1);CHECK(g_psv[39]==-1);  // older Training (scale 0 / missing): row does nothing
-    g_psv[38]=100;g_psv[40]=-1;
-    {   // human #156704: overlays hide only while a game menu is open and the mod menu is closed, unless switched off
-        g_ovMenuGate=1;g_open=0;g_cfg.ovMenuHide=1;CHECK(OverlaysHiddenForGameMenu());
-        g_open=1;CHECK(!OverlaysHiddenForGameMenu());g_open=0;
-        g_cfg.ovMenuHide=0;CHECK(!OverlaysHiddenForGameMenu());g_cfg.ovMenuHide=1;
-        g_ovMenuGate=0;CHECK(!OverlaysHiddenForGameMenu());
-        g_ovMenuGate=0;g_gameMenuOpen=1;CHECK(!OverlaysHiddenForGameMenu());g_gameMenuOpen=0;  // #156832: stop flags alone (Practice freeze) keep overlays
-        int ovRow=-1;for(int i=0;i<kConfigN;++i)if(!strcmp(kConfigSettings[i].key,"HideOverlaysInGameMenus"))ovRow=kSettingRow+i;
-        CHECK(ovRow>=0&&has(pDisplay,ovRow));
-    }
-    {   // regression #157059 (8ae47264, #156832): the REAL PauseDetect, fed a fake frame manager whose stop flag 58B is up while frames
-        // advance (the Training Practice freeze / F9), must open the pause gate (g_gameMenuOpen, hold-repeat) but NOT the overlay hide gate;
-        // only the game menu signal or control-off bit 0 may hide overlays. Both game signals are unverified here (g_menuSigOk / g_ctlSigOk 0).
-        alignas(16) static uint8_t fakeG[0x700] = {};
-        static uint64_t gSlot = 0; gSlot = (uint64_t)(uintptr_t)fakeG;
-        const auto savedBase = g_host.base; const auto savedKnown = g_host.knownBuild; const bool savedMenuOk = g_menuSigOk, savedCtlOk = g_ctlSigOk;
-        const AnyBuildOk savedAnyb = g_anyb;
-        g_host.base = reinterpret_cast<decltype(g_host.base)>(reinterpret_cast<uint8_t*>(&gSlot) - kRvaFrameMgrPtr); g_host.knownBuild = true;
-        g_anyb.pause = true;
-        g_menuSigOk = false; g_ctlSigOk = false; g_cfg.ovMenuHide = 1; g_open = 0;
-        ULONGLONG t = 1000000; uint32_t fc = 1;
-        auto tick = [&](uint8_t flags, ULONGLONG dt) {
-            for (int i = 0; i < 6; ++i) fakeG[kOffStopFlags + i] = (uint8_t)((flags >> i) & 1);
-            memcpy(fakeG + kOffFrameCounter, &fc, 4); ++fc; t += dt; PauseDetect(t);
-        };
-        tick(0, 16); tick(0, 16);
-        CHECK(!g_stopPaused && !g_gameMenuOpen && !g_ovMenuGate && !OverlaysHiddenForGameMenu());
-        for (int i = 0; i < 25; ++i) tick(0x08, 16);   // 58B held 400 ms with the frame counter moving: a Practice freeze
-        CHECK(g_stopPaused && g_gameMenuOpen == 1);    // the stop-flag pause path itself still works (hold-repeat gate)
-        CHECK(g_ovMenuGate == 0 && !OverlaysHiddenForGameMenu());  // ...but the frame meter / FPS / input overlays stay on
-        for (int i = 0; i < 25; ++i) tick(0x10, 16);   // 58C (the other game-time stop) behaves the same
-        CHECK(g_stopPaused && g_ovMenuGate == 0 && !OverlaysHiddenForGameMenu());
-        for (int i = 0; i < 25; ++i) tick(0x18, 16);
-        CHECK(g_ovMenuGate == 0 && !OverlaysHiddenForGameMenu());
-        tick(0, 16); tick(0, 16);
-        CHECK(!g_stopPaused && !g_gameMenuOpen && !g_ovMenuGate);
-        g_host.base = savedBase; g_host.knownBuild = savedKnown; g_menuSigOk = savedMenuOk; g_ctlSigOk = savedCtlOk; g_anyb = savedAnyb;
-        g_stopPaused = false; g_gameMenuOpen = 0; g_ovMenuGate = 0; g_pauseCandSince = 0;
-    }
-    // #79098 Variable rate shading page: reachable, one row per value, nothing moves until a row is touched, reset works.
-    {
-        const int savedPage = g_pages.page, savedDepth = g_pages.depth, savedSel = g_sel;
-        const bool dirtyWas = g_dirty, editedWas = g_vrsEdited;
-        CHECK(has(pSGpu, kVrs) && !has(pSGpu, kVrsPageRow) && !has(pExtra, kVrsPageRow) && !has(pDisplay, kVrsPageRow));  // #79450 one switch, no values page
-        {  // #179193: a missing kItems row zero-fills kVrs. GPU then draws (null) and Change crashes on tech[0].
-            char lab[64];
-            RowLabel(kVrs, lab, (int)sizeof lab);
-            CHECK(!strcmp(lab, "World shading strength"));
-            const int gpuPage = g_pages.page, gpuSel = g_sel;
-            const LONG wasOpen = g_open;
-            g_pages.page = pSGpu;
-            g_sel = kVrs;
-            g_open = 1;
-            osd::drawnTexts.clear();
-            DrawImpl(1920u, 1080u);
-            bool named = false, nul = false;
-            for (const auto& d : osd::drawnTexts) {
-                if (d.find("World shading") != std::string::npos) named = true;
-                if (d.find("(null)") != std::string::npos) nul = true;
-            }
-            if (!named || nul) for (const auto& d : osd::drawnTexts) printf("  GPU[%s]\n", d.c_str());
-            CHECK(named && !nul);
-            g_open = wasOpen;
-            g_pages.page = gpuPage;
-            g_sel = gpuSel;
+    g_pages.Reset();
+    {   // human #156704: overlays hide while a game menu is open, unless switched off; the mod menu has a switch of its own
+        g_cfg.ovModMenuHide=0;
+        g_ovMenuGate=1;g_open=0;g_cfg.ovMenuHide=1;CHECK(OverlaysHidden());
+        g_open=1;CHECK(!OverlaysHidden());g_open=0;
+        g_cfg.ovMenuHide=0;CHECK(!OverlaysHidden());g_cfg.ovMenuHide=1;
+        g_ovMenuGate=0;CHECK(!OverlaysHidden());
+        g_ovMenuGate=0;g_gameMenuOpen=1;CHECK(!OverlaysHidden());g_gameMenuOpen=0;  // #156832: stop flags alone (Practice freeze) keep overlays
+        for(const char* k:{"HideOverlaysInGameMenus","HideOverlaysInModMenu"}){const int ovRow=places::Row("Menu",k);CHECK(ovRow>=0&&has(pDisplay,ovRow)&&has(pOvFps,ovRow)&&!has(pQolGeneral,ovRow));}
+        // the mod menu: hidden at once when it opens, back at once when it closes; the menu's own overlays stay on their pages
+        g_cfg.ovModMenuHide=1;CHECK(!OverlaysHidden()&&!toolsvc::kMenuState.overlay_hide());
+        const int was=g_pages.page;g_pages.page=pDisplay;
+        g_open=1;OverlayPageFrame();CHECK(OverlaysHidden()&&toolsvc::kMenuState.overlay_hide()==1);
+        for(int p:{pOvFps,pOvController,pOvInput}){g_pages.page=p;OverlayPageFrame();CHECK(!OverlaysHidden()&&toolsvc::kMenuState.overlay_hide()==1);}
+        g_pages.page=was;OverlayPageFrame();CHECK(OverlaysHidden());
+        g_cfg.ovModMenuHide=0;CHECK(!OverlaysHidden()&&!toolsvc::kMenuState.overlay_hide());g_cfg.ovModMenuHide=1;
+        g_open=0;OverlayPageFrame();CHECK(!OverlaysHidden()&&!toolsvc::kMenuState.overlay_hide());
+        {   // where the menu is, for a mod that keeps its overlay beside its own page: only while it is open
+            int r[6]={};const float keep[4]={g_panelX,g_panelY,g_panelW,g_panelH};const unsigned rw=g_panelRenderW,rh=g_panelRenderH;
+            g_panelX=1200;g_panelY=40;g_panelW=700;g_panelH=900;g_panelRenderW=1920;g_panelRenderH=1080;
+            g_open=0;CHECK(toolsvc::kOverlay.panel_at(N3OV_PANEL_MENU,r)==0);
+            g_open=1;CHECK(toolsvc::kOverlay.panel_at(N3OV_PANEL_MENU,r)==1&&r[0]==1200&&r[1]==40&&r[2]==700&&r[3]==900&&r[4]==1920&&r[5]==1080);
+            g_panelX=keep[0];g_panelY=keep[1];g_panelW=keep[2];g_panelH=keep[3];g_panelRenderW=rw;g_panelRenderH=rh;g_open=0;
         }
-        CHECK(std::string(PageName(pVrsTune)) == "Variable rate shading");
-        g_vrsVals = vrsmenu::Values{}; g_bootVrs = false; g_vrsEdited = false; g_dirty = false; gpuopt::g_vrsLiveCalls = 0;
-        gpuopt::g_vrsSupportStub = -1; Change(kVrsPageRow, 0); CHECK(g_pages.page != pVrsTune);  // no hardware VRS: page stays shut
-        gpuopt::g_vrsSupportStub = 1; g_dirty = false;
-        Change(kVrsPageRow, 0); CHECK(g_pages.page == pVrsTune);
-        CHECK(!g_vrsEdited && !g_dirty && gpuopt::g_vrsLiveCalls == 0);  // opening the page changes nothing
-        int r[kMenuRowCap]; int rn = PageRows(r, true);
-        CHECK(!g_vrsAdvanced && rn == 3 + 3 + 2 && r[3] == kVrsRowFirst + vrsmenu::kRowStrength && r[4] == kVrsRowFirst + vrsmenu::kRowLevel && r[5] == kVrsRowFirst + vrsmenu::kRowAdvanced && r[rn - 1] == kBackRow);  // #150941 strength first  // #79382 simple page: level + advanced only
-        Change(kVrsRowFirst + vrsmenu::kRowLevel, 1); CHECK(vrsmenu::LevelOf(g_vrsVals) == vrsmenu::kLevelMedium && g_vrsEdited && g_dirty && gpuopt::g_vrsLiveCalls == 1 && gpuopt::g_vrsLiveStub.rate == 0 && gpuopt::g_vrsLiveStub.layouts == 7 && g_bootVrs);
-        Change(kVrsRowFirst + vrsmenu::kRowLevel, -1); CHECK(g_vrsVals.mode == 0 && !g_bootVrs && gpuopt::g_vrsLiveStub.mode == 0);
-        g_vrsEdited = false; g_dirty = false; gpuopt::g_vrsLiveCalls = 0;
-        Change(kVrsRowFirst + vrsmenu::kRowAdvanced, 0); CHECK(g_vrsAdvanced && !g_vrsEdited && !g_dirty && gpuopt::g_vrsLiveCalls == 0);  // showing rows is not an edit
-        rn = PageRows(r, true);
-        CHECK(rn == 3 + vrsmenu::kRowN + 1 && r[3] == kVrsRowFirst && r[3 + vrsmenu::kRowReset] == kVrsRowFirst + vrsmenu::kRowReset && r[rn - 1] == kBackRow);
-        CHECK(g_sel == kVrsRowFirst);
-        Change(kVrsRowFirst + vrsmenu::kRowReset, 1); CHECK(!g_vrsEdited && gpuopt::g_vrsLiveCalls == 0);  // reset takes A only
-        Change(kVrsRowFirst + vrsmenu::kRowMode, -1); CHECK(g_vrsVals.mode == 0 && !g_vrsEdited);  // already at the end: no change, no save
-        Change(kVrsRowFirst + vrsmenu::kRowRate, 1);
-        CHECK(g_vrsVals.rate == 1 && g_vrsEdited && g_dirty && gpuopt::g_vrsLiveCalls == 1 && gpuopt::g_vrsLiveStub.rate == 1);
-        Change(kVrsRowFirst + vrsmenu::kRowMode, 1); CHECK(g_vrsVals.mode == 1 && g_bootVrs && gpuopt::g_vrsLiveStub.mode == 1);
-        Change(kVrsRowFirst + vrsmenu::kRowSkip, 1); CHECK(!g_vrsVals.skip && !gpuopt::g_vrsLiveStub.skip);
-        Change(kVrsRowFirst + vrsmenu::kRowWide, 1); CHECK(g_vrsVals.wide == 6 && gpuopt::g_vrsLiveStub.wide == 6);
-        Change(kVrsRowFirst + vrsmenu::kRowReset, 0);
-        CHECK(g_vrsVals.mode == 0 && g_vrsVals.layouts == 7 && g_vrsVals.rate == 0 && g_vrsVals.skip && g_vrsVals.keep && g_vrsVals.wide == 0 && !g_bootVrs && gpuopt::g_vrsLiveStub.mode == 0 && gpuopt::g_vrsLiveStub.wide == 0);
-        Change(kVrs, 0); CHECK(g_bootVrs && g_vrsPresetOn && g_vrsVals.mode == 1 && g_vrsVals.wide == vrsmenu::kWideSharpChars && gpuopt::g_vrsLiveStub.mode == 1 && gpuopt::g_vrsLiveStub.wide == vrsmenu::kWideSharpChars);  // #151155 ON = 2x2 + glitter guard + sharp chars (70)
-        Change(kVrsRowFirst + vrsmenu::kRowLayouts, -1); CHECK(g_vrsVals.layouts == 6 && !g_vrsPresetOn);
-        Change(kVrs, 0); CHECK(!g_bootVrs && !g_vrsPresetOn && g_vrsVals.mode == 0 && g_vrsVals.layouts == 6);
-        // #151081 the strength slider is on the GPU page row itself (the VRS page has no link): Left/Right walk Off..6 and stop at the ends
-        g_vrsVals = vrsmenu::Values{}; g_bootVrs = false; g_vrsPresetOn = false;
-        Change(kVrs, -1); CHECK(vrsmenu::StrengthOf(g_vrsVals) == 0 && !g_bootVrs);
-        for (int s = 1; s <= vrsmenu::kStrengthTop; ++s) { Change(kVrs, 1); CHECK(vrsmenu::StrengthOf(g_vrsVals) == s && g_bootVrs && !g_vrsPresetOn && gpuopt::g_vrsLiveStub.mode == g_vrsVals.mode && gpuopt::g_vrsLiveStub.wide == g_vrsVals.wide); }
-        Change(kVrs, 1); CHECK(vrsmenu::StrengthOf(g_vrsVals) == vrsmenu::kStrengthTop);
-        for (int s = vrsmenu::kStrengthTop - 1; s >= 0; --s) { Change(kVrs, -1); CHECK(vrsmenu::StrengthOf(g_vrsVals) == s); }
-        CHECK(!g_bootVrs && gpuopt::g_vrsLiveStub.mode == 0);
-        { char vb[64]; uint32_t vc = 0; Change(kVrs, 1); Change(kVrs, 1); Change(kVrs, 1); Value(kVrs, vb, sizeof vb, vc); CHECK(strstr(vb, "3 2x2, moving sharp") != nullptr); }
-        Change(kVrs, 0); CHECK(!g_bootVrs && g_vrsVals.mode == 0);  // A turns any strength Off
-        g_vrsVals = vrsmenu::Values{}; g_vrsVals.mode = 3; g_vrsVals.layouts = 5; g_pages.page = savedPage; Change(kVrsPageRow, 0); CHECK(g_vrsAdvanced);  // saved Custom values open with their rows showing
-        g_vrsAdvanced = false;
-        g_vrsVals = vrsmenu::Values{}; g_bootVrs = false; g_vrsPresetOn = false; g_vrsEdited = editedWas; g_dirty = dirtyWas;
-        gpuopt::g_vrsSupportStub = 0; gpuopt::g_vrsLiveCalls = 0;
-        g_pages.page = savedPage; g_pages.depth = savedDepth; g_sel = savedSel;
+        // an image sent through the service hides without asking; the menu's own picture never does
+        g_open=1;ovrule::LayerFrom(0,nullptr);CHECK(!LayerHidden(0));
+        toolsvc::kOverlay.layer_set(0,0,0,1,1,1,1,nullptr,4,1.f);CHECK(LayerHidden(0)&&!LayerHidden(1));
+        toolsvc::kOverlay.card(nullptr);CHECK(LayerHidden(N3OV_LAYER_RUSH));
+        g_open=0;CHECK(!LayerHidden(0)&&!LayerHidden(N3OV_LAYER_RUSH));
     }
-    // Style is persistent, directional, append-only, and unavailable on an older Training module.
-    CHECK(has(pOvFrameMeter,kFrameMeterStyleRow) && !has(pDisplay,kFrameMeterStyleRow));
-    CHECK(kFrameMeterStyleWhat==33 && g_psv[33]==0);
-    Change(kFrameMeterStyleRow,1); CHECK(g_psv[33]==1);
-    Change(kFrameMeterStyleRow,1); CHECK(g_psv[33]==1);
-    Change(kPsAllRowsRow,-1); CHECK(g_psv[33]==1);
-    Change(kPsAllKeysRow,1); CHECK(g_psv[33]==1);
-    Change(kFrameMeterStyleRow,-1); CHECK(g_psv[33]==0);
-    Change(kFrameMeterStyleRow,0); CHECK(g_psv[33]==1);
-    g_pstGet=HarnessPstUnavailable;
-    Change(kFrameMeterStyleRow,-1); CHECK(g_psv[33]==1 && strstr(g_psNote,"Needs"));
-    g_pstGet=HarnessPstGet; Change(kFrameMeterStyleRow,-1); CHECK(g_psv[33]==0);
-    for(int i=0;i<35;++i)g_psv[i]=0; g_psNote[0]=0;
-    // Display sky sliders use the persistent Nioh3Weather ABI (not Training, #204526), including midnight/noon and endpoint clamps.
-    g_wxGet = HarnessPstGet; g_wxSet = HarnessPstSet;
-    CHECK(has(pDisplay, kTimeOfDayRow) && has(pDisplay, kWeatherRow));
-    CHECK(!has(pOvFrameMeter, kTimeOfDayRow) && !has(pSettings, kWeatherRow));
-    char skyText[32];
-    SkyValueText(kTimeOfDayRow, 0, skyText, sizeof(skyText)); CHECK(!strcmp(skyText, "Stock"));
-    Change(kTimeOfDayRow, 1); CHECK(g_psv[12] == 1 && g_skyPersist == 1);
-    SkyValueText(kTimeOfDayRow, g_psv[12], skyText, sizeof(skyText)); CHECK(!strcmp(skyText, "12:00 am"));
-    Change(kTimeOfDayRow, 1); CHECK(g_psv[12] == 2);
-    SkyValueText(kTimeOfDayRow, 2, skyText, sizeof(skyText)); CHECK(!strcmp(skyText, "12:30 am"));
-    SkyValueText(kTimeOfDayRow, 25, skyText, sizeof(skyText)); CHECK(!strcmp(skyText, "12:00 pm"));
-    SkyValueText(kTimeOfDayRow, 48, skyText, sizeof(skyText)); CHECK(!strcmp(skyText, "11:30 pm"));
-    g_psv[12] = 48; Change(kTimeOfDayRow, 1); CHECK(g_psv[12] == 48);
-    Change(kTimeOfDayRow, -1); CHECK(g_psv[12] == 47);
-    Change(kTimeOfDayRow, 0); CHECK(g_psv[12] == 0);
-    const int saved = g_skyPersist; Change(kTimeOfDayRow, -1); CHECK(g_psv[12] == 0 && g_skyPersist == saved);
-    const char* weather[] = {"Stock", "Clear", "Overcast", "Rain", "Storm", "Snow"};
-    for (int i = 0; i < 6; ++i) { SkyValueText(kWeatherRow, i, skyText, sizeof(skyText)); CHECK(!strcmp(skyText, weather[i])); }
-    for (int i = 0; i < 9; ++i) Change(kWeatherRow, 1);
-    CHECK(g_psv[13] == 5); Change(kWeatherRow, -1); CHECK(g_psv[13] == 4);
-    Change(kWeatherRow, 0); CHECK(g_psv[13] == 0);
-    g_cfg.layout = 1; CHECK(has(pDisplay, kTimeOfDayRow) && has(pDisplay, kWeatherRow)); g_cfg.layout = 0;
-    g_wxGet = nullptr; g_wxSet = nullptr;  // Nioh3Weather missing: no speculative writes, Training is never used for the sky
-    const int noWrite = g_skyPersist;
-    Change(kTimeOfDayRow, 1); Change(kWeatherRow, 1);
-    CHECK(g_psv[12] == 0 && g_psv[13] == 0 && g_skyPersist == noWrite);
-    CHECK(strstr(g_skyNote, "Needs the Weather"));
-    SkyValueText(kTimeOfDayRow, -1, skyText, sizeof(skyText)); CHECK(!strcmp(skyText, "needs Weather"));
-    g_wxGet = [](int) { return -2; }; g_wxSet = [](int, int, int) { ++g_skyPersist; return -2; };  // hook failed on this game version
-    Change(kWeatherRow, 1); CHECK(g_skyPersist == noWrite && strstr(g_skyNote, "could not hook"));
-    SkyValueText(kWeatherRow, SkyGet(kWeatherWhat), skyText, sizeof(skyText)); CHECK(!strcmp(skyText, "off: game version"));
-    g_wxGet = nullptr; g_wxSet = nullptr; g_skyNote[0] = 0;
-    // the masters moved from Practice: Right = all ON, Left = all OFF. Not the boss meter / frame meter on-off (7): Mods page only (human 2026-12-19)
-    g_fm = 1;
-    Change(kPsAllRowsRow, 1);
-    CHECK(g_fm == 1 && PsMasterState(false) == 1 && g_psv[10] == 1);
-    Change(kPsAllRowsRow, -1);
-    CHECK(g_fm == 1 && PsMasterState(false) == 0 && g_psv[10] == 0);
-    g_psv[24] = 1;
-    CHECK(PsMasterState(true) == 2);
-    Change(kPsAllKeysRow, 0);
-    CHECK(PsMasterState(true) == 1 && g_psv[18] == 1 && g_psv[32] == 1 && g_psv[10] == 0);
-    g_fm = 0;
-    Change(kFrameMeterRow, 0);
-    CHECK(g_fm == 1);
-    Change(kFrameMeterRow, -1);
-    CHECK(g_fm == 0);
-    g_kw = 1;
-    Change(kKiWindowRow, 0);
-    CHECK(g_kw == 0);
-    Change(kKiWindowRow, 0);
-    CHECK(g_kw == 1);
-    g_pstGet = nullptr;
-    g_pstSet = nullptr;
-    // Camera page: the existing camera-effects option
-    CHECK(has(pCamera, kEp9) && !has(pCamera, kLat));
-    // The Camera page always draws a panel (every row + Back) at several screen sizes, and B leaves it
+    {   // regression #157059 (8ae47264, #156832): the REAL PauseDetect on what the GameState tool says. A time stop alone (the
+        // Training Practice freeze / F9) opens the pause gate (g_gameMenuOpen, hold-repeat) but NOT the overlay hide gate; only the
+        // game menu signal or control-off may hide overlays.
+        g_cfg.ovMenuHide = 1; g_open = 0;
+        fakegs::Install(true);
+        fakegs::Say(0, 0); PauseDetect();
+        CHECK(!g_stopPaused && !g_gameMenuOpen && !g_ovMenuGate && !OverlaysHidden());
+        fakegs::Say(N3GS_PAUSED, N3GS_REASON_PAUSED); PauseDetect();
+        CHECK(g_stopPaused && g_gameMenuOpen == 1 && g_pauseReason == 2 && g_paused);
+        CHECK(g_ovMenuGate == 0 && !OverlaysHidden());  // the frame meter / FPS / input overlays stay on
+        fakegs::Say(N3GS_MENU | N3GS_MENU_NOW, N3GS_REASON_MENU, 1); PauseDetect();
+        CHECK(g_menuShown && !g_stopPaused && g_gameMenuOpen && g_gameMenuLive && g_gameMenuStick && OverlaysHidden() && g_pauseReason == 1);
+        fakegs::Say(N3GS_CONTROL_OFF | N3GS_CONTROL_NOW, 0); PauseDetect();
+        CHECK(!g_menuShown && g_ctlOff && g_gameMenuOpen && !g_gameMenuStick && OverlaysHidden() && !g_pauseReason);
+        fakegs::g_flags = N3GS_STOP_LOADING; PauseDetect(); CHECK(g_pauseReason == 3); fakegs::g_flags = 0;  // read live
+        fakegs::Install(false); PauseDetect();  // no GameState tool: the pad and the overlays stay as they are
+        CHECK(!g_ctlOff && !g_gameMenuOpen && !g_gameMenuLive && !g_ovMenuGate && !OverlaysHidden() && !g_paused && !g_pauseReason);
+    }
+    // Camera Customization (audit #6): CamKi's own page ("page.CamKi", menu_tabbar_test). EngineFix lists no camera row on any page,
+    // and Camera effects off (kEp9, was XPOST) is CamKi's row now: no EngineFix page shows it.
     {
-        g_pages.Reset(); g_sel = TopLevelSel();
-        const LONG wasOpen = g_open; g_open = 1;
-        EnterPage(pCamera);
-        CHECK(g_pages.page == pCamera && g_sel >= kCamRowFirst && g_sel < kCamRowFirst + kCamRowN);
-        for (unsigned width : {800u, 1280u, 1920u, 3840u}) {
-            const unsigned height = width == 800u ? 600u : width * 9 / 16;
-            osd::drawnRects.clear(); osd::drawnTexts.clear();
-            CHECK(DrawImpl(width, height) > 0 && !osd::drawnRects.empty() && !osd::drawnTexts.empty());
-            bool title = false, back = false, reset = false;
-            for (const auto& t : osd::drawnTexts) { title |= t == "Camera settings"; back |= t == "Back"; reset |= t == "Return to default camera"; }
-            if (!(title && back && reset)) { printf("camera page W%u title %d back %d reset %d\n", width, title, back, reset); for (auto& t : osd::drawnTexts) printf("  [%s]\n", t.c_str()); }
-            CHECK(title);
+        const int saved = g_pages.page;
+        for (int p : {(int)pRoot, (int)pSettings, (int)pDisplay, (int)pAdvanced, (int)pFrameGen, (int)pOvController,
+                      (int)pOvInput, (int)pOvFps, (int)pOvHud, (int)pQolGeneral, (int)pRetiredCamera}) {
+            g_pages.page = p;
+            int pr[kMenuRowCap]; const int pn = PageRows(pr, true);
+            for (int i = 0; i < pn; ++i) CHECK(pr[i] != kEp9 && !(pr[i] >= kCamRowFirst && pr[i] < kCamRowFirst + kCamRowN) && pr[i] != kLockOnCamRow &&
+                                              pr[i] != kCamYawRow && pr[i] != kCamPitchRow && pr[i] != kCamMarginRow && pr[i] != kCamKiTabRow);  // no CamKi loaded here
         }
-        for (int i = 0; i < 20; ++i) Move(+1);  // walk the whole page incl. wrap, drawing each step
-        for (int i = 0; i < 14; ++i) { Move(+1); osd::drawnTexts.clear(); CHECK(DrawImpl(1280, 720) > 0 && !osd::drawnTexts.empty()); }
-        g_sel = kBackRow; osd::drawnTexts.clear();
-        CHECK(DrawImpl(1280, 720) > 0);
-        bool back = false; for (const auto& t : osd::drawnTexts) back |= t == "Back";
-        CHECK(back);
-        Back();
-        CHECK(g_pages.page == pRoot && g_open);
-        g_open = wasOpen; g_pages.Reset(); g_sel = TopLevelSel();
+        g_pages.page = saved;  // (the retired XPOST slot itself: extraperf_harness)
+        g_open = 1;  // the draw checks below need the menu open (the old Camera page checks left it open)
     }
-    // Camera controls write the real probe keys, preserve the other axis, and reset both.
-    {
-        g_camProbePresentForTest = 0;
-        Change(kCamRowFirst + kCamRight, -1);
-        CHECK(g_camRight == 0.f && strstr(g_camNote, "CamKiProbe"));
-        g_pages.Reset(); EnterPage(pCamera); g_sel = kCamRowFirst + kCamRight; g_open = 1;
+    // Engine Fix's own rows come from its section, like any other mod's
+    static volatile uint32_t vrrOn = 1, hsOn = 0;
+    g_rowHost.vrrEnable = &vrrOn; g_rowHost.hitStopOn = &hsOn;
+    wchar_t tmp[MAX_PATH];
+    GetTempPathW(MAX_PATH, tmp);
+    static const std::wstring efIniPath = std::wstring(tmp) + L"n3menu-harness-ef-" + std::to_wstring(GetCurrentProcessId()) + L".ini";
+    DeleteFileW(efIniPath.c_str());
+    g_rowHost.iniPath = efIniPath.c_str();
+#ifndef main  // the other tests take this file for its stand-ins only (main renamed) and need not link the rows
+    CHECK(host_fixture::Core() && EngineFixRowsUp());
+#endif
+    {  // #179193: World shading is drawn with its name (its presses and saves: ef_rows_gpu_test)
+        const int page = g_pages.page, sel = g_sel;
+        const LONG wasOpen = g_open;
+        g_pages.page = pSettings;
+        gpuopt::g_vrsSupportStub = 1;
+        g_open = 1;
         osd::drawnTexts.clear();
-        CHECK(DrawImpl(1920, 1080) > 0);
-        bool need = false;
-        for (const auto& t : osd::drawnTexts) need |= t.find("CamKiProbe.asi not loa") != std::string::npos;
-        CHECK(need);
-        g_camProbePresentForTest = 1;
-        wchar_t temp[MAX_PATH], folder[MAX_PATH];
-        GetTempPathW(MAX_PATH, temp); GetTempFileNameW(temp, L"cam", 0, folder);
-        DeleteFileW(folder); CHECK(CreateDirectoryW(folder, nullptr));
-        const auto savedIni = g_ini;
-        g_ini = std::wstring(folder) + L"\\EngineFix.ini";
-        const auto probe = CamIniPath();
-        WritePrivateProfileStringW(L"CamKiProbe", L"CamOffsetUp", L"80", probe.c_str());
-        Change(kCamRowFirst + kCamRight, -1);
-        CHECK(GetPrivateProfileIntW(L"CamKiProbe", L"CamOffsetRight", 999, probe.c_str()) == -20);
-        CHECK(g_camUp == 80.f);
-        for (int i = 0; i < 30; ++i) Change(kCamRowFirst + kCamRight, 1);
-        CHECK(g_camRight == 400.f);
-        Change(kCamRowFirst + kCamUp, -1); CHECK(g_camUp == 60.f);
-        Change(kCamRowFirst + kCamRight, 0); CHECK(g_camRight == 0.f && g_camUp == 60.f);
-        Change(kCamRowFirst + kCamReset, 0);
-        CHECK(!CamAny());
-        CHECK(GetPrivateProfileIntW(L"CamKiProbe", L"CamOffsetUp", 999, probe.c_str()) == 999);
-        CHECK(GetPrivateProfileIntW(L"CamKiProbe", L"CamOffsetRight", 999, probe.c_str()) == 999);
-        CHECK(has(pCamera, kCamRowFirst + kCamRight) && has(pCamera, kCamRowFirst + kCamUp));
-        CHECK(kCamRowN == 5 && has(pCamera, kCamRowFirst + kCamDistance) && has(pCamera, kCamRowFirst + kCamLens));
-        CHECK(has(pCamera, kLockOnCamRow) && !has(pSGame, kLockOnCamRow));
-        Change(kLockOnCamRow, -1); CHECK(g_lockOn == 90);
-        CHECK(GetPrivateProfileIntW(L"CamKiProbe", L"LockOnStrength", 999, probe.c_str()) == 90);
-        Change(kLockOnCamRow, 0); CHECK(g_lockOn == 100 && !CamAny());
-        Change(kLockOnCamRow, 1); CHECK(g_lockOn == 100);
-        for (int i = 0; i < 20; ++i) Change(kLockOnCamRow, -1);
-        CHECK(g_lockOn == 0);
-        g_pages.page = pCamera;  // has() above left the page on Game; the reset row resets the CURRENT page
-        Change(kCamRowFirst + kCamReset, 0); CHECK(g_lockOn == 100 && !CamAny());
-        CHECK(has(pCamera, kCamYawRow) && has(pCamera, kCamPitchRow));
-        CHECK(!has(pSGame, kCamYawRow) && !has(pSGame, kCamPitchRow));
-        Change(kCamYawRow, 1); CHECK(g_camYaw == 5.f);
-        CHECK(GetPrivateProfileIntW(L"CamKiProbe", L"CamYawDeg", 999, probe.c_str()) == 5);
-        Change(kCamYawRow, 0); CHECK(g_camYaw == 0.f && !CamAny());
-        Change(kCamPitchRow, -1); CHECK(g_camPitch == -5.f);
-        CHECK(GetPrivateProfileIntW(L"CamKiProbe", L"CamPitchDeg", 999, probe.c_str()) == -5);
-        g_pages.page = pCamera;
-        Change(kCamRowFirst + kCamReset, 0); CHECK(g_camYaw == 0.f && g_camPitch == 0.f && g_lockOn == 100 && !CamAny());
-        // Every slider crosses the actual unset center; restarting preserves saved values.
-        for (int axis : {kCamRight, kCamUp, kCamDistance, kCamLens}) {
-            Change(kCamRowFirst + axis, -1); CHECK(CamValue(axis) < 0.f);
-            CamReadIni(); CHECK(CamValue(axis) < 0.f);
-            Change(kCamRowFirst + axis, 1); CHECK(CamValue(axis) == 0.f && !CamAny());
-            Change(kCamRowFirst + axis, 1); CHECK(CamValue(axis) > 0.f);
-            Change(kCamRowFirst + axis, -1); CHECK(CamValue(axis) == 0.f && !CamAny());
-            Change(kCamRowFirst + axis, 1); Change(kCamRowFirst + axis, 0); CHECK(!CamAny());
+        DrawImpl(1920u, 1080u);
+        bool named = false, nul = false;
+        for (const auto& d : osd::drawnTexts) {
+            named |= d.find("World shading") != std::string::npos;
+            nul |= d.find("(null)") != std::string::npos;
         }
-        CHECK(GetPrivateProfileIntW(L"CamKiProbe", L"CamDist", 999, probe.c_str()) == 999);
-        CHECK(GetPrivateProfileIntW(L"CamKiProbe", L"CamFovDeg", 999, probe.c_str()) == 999);
-        Change(kCamRowFirst + kCamDistance, -1); CHECK(g_camDist == kCamDistDefault - kCamDistStep);
-        Change(kCamRowFirst + kCamLens, 1); CHECK(g_camFov == kCamFovDefault + kCamFovStep);
-        CHECK(g_camDist == kCamDistDefault - kCamDistStep); // preserve other axis
-        for (int i = 0; i < 100; ++i) { Change(kCamRowFirst + kCamDistance, -1); Change(kCamRowFirst + kCamLens, -1); }
-        CHECK(g_camDist == kCamDistMin && g_camFov == kCamFovMin);
-        for (int i = 0; i < 200; ++i) { Change(kCamRowFirst + kCamDistance, 1); Change(kCamRowFirst + kCamLens, 1); }
-        CHECK(g_camDist == kCamDistMax && g_camFov == kCamFovMax);
-        Change(kCamRowFirst + kCamReset, 0); CHECK(!CamAny());
-        // Old off-grid absolute overrides still reach zero rather than skipping it.
-        WritePrivateProfileStringW(L"CamKiProbe", L"CamDist", L"470", probe.c_str());
-        WritePrivateProfileStringW(L"CamKiProbe", L"CamFovDeg", L"46", probe.c_str());
-        Change(kCamRowFirst + kCamDistance, 1); CHECK(g_camDist == 530.f);
-        Change(kCamRowFirst + kCamDistance, 1); CHECK(g_camDist == 0.f);
-        Change(kCamRowFirst + kCamLens, 1); CHECK(g_camFov == 0.f && !CamAny());
-        DeleteFileW(probe.c_str()); RemoveDirectoryW(folder); g_ini = savedIni;
+        CHECK(named && !nul);
+        gpuopt::g_vrsSupportStub = 0;
+        g_open = wasOpen;
+        g_pages.page = page;
+        g_sel = sel;
     }
-    // Settings: CPU / GPU / Game / Frame Gen, performance only
+    // Optimize: the few choices most players need, in the agreed order; Advanced: everything else (menu/optimize_rows.h)
     g_pages.Reset();
     {
         g_pages.page = pSettings;
+        gpuopt::g_vrsSupportStub = -1;
         const int n = PageRows(rows, true);
-        CHECK(n == 3 + 1 + 4 + 3 && rows[3] == kEpPre && rows[4] == kPageRow + pSCpu && rows[5] == kPageRow + pSGpu && rows[6] == kPageRow + pSGame && rows[7] == kPageRow + pFrameGen && rows[8] == kSave && rows[9] == kResetPageRow && rows[10] == kBackRow);
+        // (the Optimize tab's first sub-tab, depth <= 1: no top rows and no Back)
+        const int want[] = {kFrameWarp, kLighter, kVrr, kPageRow + pAdvanced, kSave, kResetPageRow};  // no game image: no frame generation rows; a card without VRS
+        CHECK(n == (int)std::size(want));
+        for (int i = 0; i < n; ++i) CHECK(InPlace(rows[i]) == want[i]);
         CHECK(!has(pSettings, kFps) && !has(pSettings, kXTS) && !has(pSettings, kAutoCont) && !has(pSettings, kLat));
+        gpuopt::g_vrsSupportStub = 1;
+        CHECK(has(pSettings, kVrs) && !has(pAdvanced, kVrs));
+        OptimizePlaces(has);
+        gpuopt::g_vrsSupportStub = 0;
     }
-    CHECK(has(pSCpu, kW3) && has(pSCpu, kXIK) && !has(pSCpu, kLat) && !has(pSCpu, kEpPre));
-    CHECK(has(pSettings, kEpPre) && !has(pSGpu, kGpu) && /* kGpu is hidden while gpuopt is Off (stub) */ !has(pSGpu, kEpPre) && !has(pSGpu, kEp9) && has(pSGpu, kXVSMA) && has(pSGpu, kEp0));
-    CHECK(has(pSGame, kLat) && has(pSGame, kFrameWarp) && has(pSGame, kVrr) && !has(pSGame, kW3));
-    {  // v1.9.20: FrameWarp live toggle on Settings > Game, OFF by default, auto-supports FSR FG
+    CHECK(has(pOvFps, kXTS) && has(pOvFps, kXWS));
+    for (int id : {kW3, kXIK, kLat, kEpPre, kXVSMA, kEp0, kHitStop}) CHECK(has(pAdvanced, id) && !has(pSettings, id));
+    CHECK(!has(pAdvanced, kGpu) && /* kGpu is hidden while gpuopt is Off (stub) */ !has(pAdvanced, kEp9) && !has(pAdvanced, kFrameWarp) && !has(pAdvanced, kVrr));
+    {  // v1.9.20: FrameWarp live toggle on Optimize, OFF by default, auto-supports FSR FG
         CHECK(fwarp::Mode() == 0 && FindItem("FrameWarp") == kFrameWarp);
         Change(kFrameWarp, 0);
-        int v = -1;
-        CHECK(fwarp::Mode() == 1 && RemoteValue(kFrameWarp, v) && v == 1);
-        const int fw = cfgIndex("FrameWarp");
-        CHECK(fw >= 0 && kConfigSettings[fw].legacy == kFrameWarp && g_configValues.values[(size_t)fw].text == "1");
+        CHECK(fwarp::Mode() == 1 && atoi(secs::AtPlace(kFrameWarp)->raw) == 1);
+        const int fw = places::Row(nullptr, "FrameWarp");  // the same setting on its by-ini-section page
+        CHECK(places::OwnedBy(fw, "EngineFix") && secs::IsRow(places::Shown(fw)) && places::Raw(fw) == "1");
         Change(kFrameWarp, 0);
-        CHECK(fwarp::Mode() == 0 && g_configValues.values[(size_t)fw].text == "0");
+        CHECK(fwarp::Mode() == 0 && places::Raw(fw) == "0");
     }
-    {  // GH #159: HitStopFix live row right after VRR on Settings > Game; writes vrr_hsOn; remote + catalog paths agree
-        volatile uint32_t vrrOn = 1, hsOn = 0;
-        auto* savedVrr = g_host.vrrEnable; auto* savedHs = g_host.hitStopOn;
-        CHECK(!Available(kHitStop) || savedHs);
-        g_host.vrrEnable = &vrrOn; g_host.hitStopOn = &hsOn;
-        g_pages.page = pSGame;
-        const int n = PageRows(rows, false);
-        int at = -1;
-        for (int i = 0; i + 1 < n; ++i) if (rows[i] == kVrr) at = rows[i + 1] == kHitStop ? i : -2;
-        CHECK(at >= 0 && Available(kHitStop) && !LiveBool(kHitStop) && FindItem("HitStopFix") == kHitStop);
+    {  // GH #159: HitStopFix live row; writes vrr_hsOn; remote + catalog paths agree
+        g_pages.page = pAdvanced;
+        CHECK(PageRows(rows, false) > 0 && Available(kHitStop) && atoi(secs::AtPlace(kHitStop)->raw) == 0 && FindItem("HitStopFix") == kHitStop);
         Change(kHitStop, 0);
-        int v = -1;
-        CHECK(hsOn == 1 && LiveBool(kHitStop) && RemoteValue(kHitStop, v) && v == 1);
-        const int hs = cfgIndex("HitStopFix");
-        CHECK(hs >= 0 && kConfigSettings[hs].legacy == kHitStop && g_configValues.values[(size_t)hs].text == "1");
-        g_configValues.values[(size_t)hs].text = "0"; ApplyConfigValue(hs);
-        CHECK(hsOn == 0 && !LiveBool(kHitStop));
-        g_host.vrrEnable = savedVrr; g_host.hitStopOn = savedHs;
+        CHECK(hsOn == 1 && atoi(secs::AtPlace(kHitStop)->raw) == 1);
+        const int hs = places::Row(nullptr, "HitStopFix");
+        CHECK(places::OwnedBy(hs, "EngineFix") && places::Raw(hs) == "1");
+        CHECK(secs::SetValue(places::Shown(hs), "0"));  // the by-ini-section row: applies at once too, and the other row follows
+        secs::RefreshAll();
+        CHECK(hsOn == 0 && places::Raw(hs) == "0" && atoi(secs::AtPlace(kHitStop)->raw) == 0);
+        RemoteReq q{};
+        snprintf(q.key, sizeof q.key, "VRR"); q.set = 1; q.value = 0;
+        CHECK(RemotePlace(q));
+        CHECK(q.rc == 0 && vrrOn == 0 && strstr(q.reply, "(VRR) = OFF (value 0)"));
+        g_dirty = false;
     }
-    {  // #121260: Held attack fix (General.HoldKeyGap) is reachable in layout 0 on Settings > Game only
-        int hkg = -1;
-        for (int i = 0; i < kConfigN; ++i) if (!strcmp(kConfigSettings[i].section, "General") && !strcmp(kConfigSettings[i].key, "HoldKeyGap")) hkg = i;
-        CHECK(hkg >= 0 && has(pSGame, kSettingRow + hkg) && !has(pSCpu, kSettingRow + hkg) && !has(pSGpu, kSettingRow + hkg));
+    {  // the menu's own hook on the game's PeekMessageA import (this exe stands in for the game): F10 is taken out, other keys pass
+        const auto savedBase = g_host.base; const UINT savedVk = g_cfg.vk; const bool savedConf = g_configured; const LONG savedOff = g_disabled, savedOpen = g_open;
+        g_host.base = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr)); g_cfg.vk = VK_F10; g_configured = true; g_disabled = 0; g_open = 0;
+        MSG m;
+        PeekMessageA(&m, nullptr, 0, 0, PM_NOREMOVE);  // makes the import and the message queue
+        CHECK(!FindImportSlot(g_host.base, "user32", "NoSuchFunction") && !FindImportSlot(g_host.base, "nosuch", "PeekMessageA"));
+        CHECK(InstallMessageHook() && g_peekOrig && g_peekOrig != &HkPeekMessageA);
+        const auto take = [&](UINT msg, WPARAM vk, UINT how) {
+            while (g_peekOrig(&m, nullptr, 0, 0, PM_REMOVE)) {}
+            PostThreadMessageA(GetCurrentThreadId(), msg, vk, 0);
+            return PeekMessageA(&m, nullptr, 0, 0, how) ? m.message : 0xFFFFu;
+        };
+        CHECK(take(WM_SYSKEYDOWN, VK_F10, PM_REMOVE) == WM_NULL);
+        CHECK(take(WM_SYSKEYDOWN, VK_F10, PM_NOREMOVE) == WM_SYSKEYDOWN);  // only looked at: stays
+        CHECK(take(WM_KEYDOWN, 'P', PM_REMOVE) == WM_KEYDOWN);
+        CHECK(take(WM_MOUSEMOVE, 0, PM_REMOVE) == WM_MOUSEMOVE);
+        // Mouse wheel and in-panel clicks must reach SwallowMessage through HkPeekMessageA while menu is open
+        g_open = 1; g_mouseWheel = 0; g_wmWheelSeen = 0; g_wmWheelRem = 0; g_mouseCursorInPanel = 1;
+        CHECK(take(WM_MOUSEWHEEL, MAKEWPARAM(0, -WHEEL_DELTA), PM_REMOVE) == WM_NULL && g_mouseWheel == -1 && g_wmWheelSeen == 1);
+        CHECK(take(WM_MOUSEWHEEL, MAKEWPARAM(0, WHEEL_DELTA * 2), PM_REMOVE) == WM_NULL && g_mouseWheel == 1);
+        CHECK(take(WM_LBUTTONDOWN, 0, PM_REMOVE) == WM_NULL);
+        g_mouseCursorInPanel = 0;
+        CHECK(take(WM_LBUTTONDOWN, 0, PM_REMOVE) == WM_LBUTTONDOWN);  // clicks outside panel still reach the game
+        g_open = 0; g_mouseWheel = 0; g_wmWheelSeen = 0; g_wmWheelRem = 0;
+        g_disabled = 1; CHECK(take(WM_SYSKEYDOWN, VK_F10, PM_REMOVE) == WM_SYSKEYDOWN);  // menu off: Windows gets its key back
+        void* ours = nullptr;
+        CHECK(SwapPointer(FindImportSlot(g_host.base, "user32", "PeekMessageA"), (void*)g_peekOrig, &ours) && ours == (void*)&HkPeekMessageA);
+        g_host.base = savedBase; g_cfg.vk = savedVk; g_configured = savedConf; g_disabled = savedOff; g_open = savedOpen;
+        g_keyMsgEdge = 0;  // the F10 taken above must not open the menu in the checks below
     }
-    {  // #177741: Boss Ki fix + Full 120 fps are Game toggles; Boss Ki drain and Hold Ki break sit on that same page
-        int ai = -1, fr = -1;
-        for (int i = 0; i < kConfigN; ++i) {
-            if (!strcmp(kConfigSettings[i].section, "General") && !strcmp(kConfigSettings[i].key, "AiStepReal")) ai = i;
-            if (!strcmp(kConfigSettings[i].section, "General") && !strcmp(kConfigSettings[i].key, "FullRate120")) fr = i;
-        }
-        CHECK(ai >= 0 && fr >= 0 && !strcmp(kConfigSettings[ai].label, "Boss Ki + enemy attack fix (120 fps cap)") && !strcmp(kConfigSettings[fr].label, "Full 120 fps"));
-        CHECK(has(pSGame, kSettingRow + ai) && !has(pSCpu, kSettingRow + ai) && !has(pSGpu, kSettingRow + ai) && !has(pFrameGen, kSettingRow + ai));
-        CHECK(has(pSGame, kSettingRow + fr) && !has(pSCpu, kSettingRow + fr) && !has(pSGpu, kSettingRow + fr) && !has(pFrameGen, kSettingRow + fr));
-        int ap = -1;  // #196781: AiApproachReal A/B row sits with AiStepReal on Settings > Game, default 1
-        for (int i = 0; i < kConfigN; ++i)
-            if (!strcmp(kConfigSettings[i].section, "General") && !strcmp(kConfigSettings[i].key, "AiApproachReal")) ap = i;
-        CHECK(ap == ai + 1 && !strcmp(kConfigSettings[ap].label, "Enemy approach-speed fix (120 cap)") && !strcmp(kConfigSettings[ap].initial, "1"));
-        CHECK(has(pSGame, kSettingRow + ap) && !has(pSCpu, kSettingRow + ap) && !has(pSGpu, kSettingRow + ap) && !has(pFrameGen, kSettingRow + ap));
-        CHECK(has(pSGame, kBossKiDrainRow) && has(pSGame, kHoldKiBreakRow) && has(pSGame, kPlayerLogRow));
-        CHECK(!has(pSCpu, kBossKiDrainRow) && !has(pSGpu, kBossKiDrainRow) && !has(pFrameGen, kBossKiDrainRow));
-        CHECK(!has(pSCpu, kHoldKiBreakRow) && !has(pSGpu, kHoldKiBreakRow) && !has(pOvFrameMeter, kBossKiDrainRow));
-        g_pstGet = HarnessPstGet; g_pstSet = HarnessPstSet;
-        g_psv[3] = 0; Change(kBossKiDrainRow, 1); CHECK(g_psv[3] == 5);
-        Change(kBossKiDrainRow, 1); CHECK(g_psv[3] == 10);
-        Change(kBossKiDrainRow, -1); CHECK(g_psv[3] == 5);
-        Change(kBossKiDrainRow, 0); CHECK(g_psv[3] == 5);
-        g_psv[11] = 0; Change(kHoldKiBreakRow, 0); CHECK(g_psv[11] == 1);
-        Change(kHoldKiBreakRow, -1); CHECK(g_psv[11] == 0);
-        CHECK(DefaultPsWhat(kBossKiDrainRow) == 3 && DefaultPsWhat(kHoldKiBreakRow) == 11);
+    {  // #227014: mouse cursor IAT hooks (SetCursorPos/GetCursorPos/GetAsyncKeyState) + Space/F confirm keys
+        const auto savedBase = g_host.base; const bool savedConf = g_configured; const LONG savedOff = g_disabled, savedOpen = g_open;
+        g_host.base = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr)); g_configured = true; g_disabled = 0; g_open = 0;
+        g_gameCursorLocked = 0; g_gameCursorX = 0; g_gameCursorY = 0; g_mouseBtnLatch = 0;
+        POINT pt{};
+        GetCursorPos(&pt);  // ensure user32!GetCursorPos is imported
+        SetCursorPos(pt.x, pt.y);  // ensure user32!SetCursorPos is imported
+        (void)GetAsyncKeyState(VK_LBUTTON);  // ensure user32!GetAsyncKeyState is imported
+        CHECK(InstallMouseHooks() && g_setCursorOrig && g_getCursorOrig && g_getAsyncKeyOrig);
+        // While menu is open: SetCursorPos is suppressed and records lock coords; GetCursorPos returns locked coords; mouse buttons return 0
+        g_open = 1;
+        CHECK(SetCursorPos(640, 360) == TRUE && g_gameCursorLocked == 1 && g_gameCursorX == 640 && g_gameCursorY == 360);
+        POINT got{};
+        CHECK(GetCursorPos(&got) == TRUE && got.x == 640 && got.y == 360);
+        CHECK(GetAsyncKeyState(VK_LBUTTON) == 0 && GetAsyncKeyState(VK_RBUTTON) == 0);
+        // Space and F map to K_ENTER (confirm) and are swallowed while open (not when Report box text entry is on)
+        MSG sm{}; sm.message = WM_KEYDOWN; sm.wParam = VK_SPACE;
+        g_rbOn = 0; g_keyMsgEdge = 0;
+        CHECK(SwallowMessage(&sm) && (g_keyMsgEdge & K_ENTER) != 0);
+        sm.wParam = 'F'; g_keyMsgEdge = 0;
+        CHECK(SwallowMessage(&sm) && (g_keyMsgEdge & K_ENTER) != 0);
+        g_open = 0; g_gameCursorLocked = 0; g_mouseBtnLatch = 0; g_keyMsgEdge = 0;
+        void* ours = nullptr;
+        CHECK(SwapPointer(FindImportSlot(g_host.base, "user32", "SetCursorPos"), (void*)g_setCursorOrig, &ours) && ours == (void*)&HkSetCursorPos);
+        CHECK(SwapPointer(FindImportSlot(g_host.base, "user32", "GetCursorPos"), (void*)g_getCursorOrig, &ours) && ours == (void*)&HkGetCursorPos);
+        CHECK(SwapPointer(FindImportSlot(g_host.base, "user32", "GetAsyncKeyState"), (void*)g_getAsyncKeyOrig, &ours) && ours == (void*)&HkGetAsyncKeyState);
+        g_setCursorOrig = nullptr; g_getCursorOrig = nullptr; g_getAsyncKeyOrig = nullptr;
+        g_host.base = savedBase; g_configured = savedConf; g_disabled = savedOff; g_open = savedOpen;
     }
-    CHECK(has(pFrameGen, kF1) && !has(pFrameGen, kFps));
-    // navigation: Move wraps through the top rows; Mod menu row returns to the root; Report row writes a snapshot via crashreport
+    {  // #121260: Held attack fix (General.HoldKeyGap) is reachable in layout 0, on Advanced only
+        const int hkg = places::Row("General", "HoldKeyGap");
+        CHECK(places::OwnedBy(hkg, "EngineFix") && has(pAdvanced, hkg) && !has(pSettings, hkg));
+    }
+    // The 120 fps rows (Boss Ki fix, approach speed, Full 120 fps) are Frame Pacing's: not loaded here = no such row on any page.
+    // menu_tabbar_test has them in place with its section; their texts: mod/framepacing/tests/fp_rows_test.cpp.
+    for (int i = 0; i < places::kRowN; ++i)
+        if (const int id = places::IdForIdx(i); places::OwnedBy(id, "FramePacing"))
+            CHECK(!has(pAdvanced, id) && !has(pSettings, id));
+    CHECK(has(pAdvanced, kF1) && !has(pAdvanced, kFps));
+    for (int p : {pSettings, pAdvanced}) if (tabPage(p)) return 1;
+    // navigation: Move wraps over the tab page's own rows; Report row writes a snapshot via crashreport
     g_pages.Reset();
     Change(kPageRow + pSettings, 0);
-    CHECK(g_pages.page == pSettings && g_sel == kEpPre);
+    CHECK(g_pages.page == pSettings && InPlace(g_sel) == kFrameWarp);
     {   // regression #157059 (9ea897ab, #155320 / #155516): restart note FIRST, yellow; the long value starts left of the value column so
         // the whole "Restart needed: <preset>" stays visible on the fixed 58-column panel; no restart -> just the preset name.
         auto drawnValue = [&](const char* want, float& x) {
@@ -905,12 +846,14 @@ int main() {
             for (auto& d : osd::drawnTexts) if (d.find("Handheld") != std::string::npos) printf("  PRESET[%s]\n", d.c_str());
             return false;
         };
+        const int optSel = g_sel;
+        g_pages.page = pAdvanced;  // the presets stand there
         extraperf::g_testAny = true; extraperf::g_testPresetName = "Handheld max fps"; extraperf::g_testRestart = false;
-        char vb[96]; uint32_t vc = 0; Value(kEpPre, vb, sizeof vb, vc);
+        char vb[96]; uint32_t vc = 0; secs::RefreshAll(); Value(kEpPre, vb, sizeof vb, vc);
         CHECK(!strcmp(vb, "Handheld max fps") && vc != cYellow);
         float xPlain = -1, xRestart = -1;
         CHECK(drawnValue("Handheld max fps", xPlain));
-        extraperf::g_testRestart = true; vc = 0; Value(kEpPre, vb, sizeof vb, vc);
+        extraperf::g_testRestart = true; vc = 0; secs::RefreshAll(); Value(kEpPre, vb, sizeof vb, vc);
         CHECK(!strcmp(vb, "Restart needed: Handheld max fps") && vc == cYellow && !strstr(vb, "(restart needed)"));
         CHECK(drawnValue("Restart needed: Handheld max fps", xRestart));  // drawn whole, not clipped with ".."
         CHECK(xRestart > 0 && xPlain > 0 && xRestart < xPlain);           // long value moved left of the normal value column
@@ -924,16 +867,18 @@ int main() {
             CHECK(xr > 0 && xp > 0 && xr < xp);
         }
         extraperf::g_testPresetName = "OFF"; extraperf::g_testRestart = false; extraperf::g_testAny = false;
+        g_pages.page = pSettings;
+        g_sel = optSel;
     }
+    // layout 0: the Settings tab has no Report / Back rows (B closes, LB/RB switch tabs): Up from the first
+    // row wraps to the last one (Reset to defaults), Down comes back
     Move(-1);
-    CHECK(g_sel == kReportRow);
+    CHECK(g_sel == kResetPageRow);
     Move(-1);
-    CHECK(g_sel == kCloseTopRow);
-    Move(-1);
-    CHECK(g_sel == kModMenuRow);
-    Move(-1);
-    CHECK(g_sel == kBackRow);
+    CHECK(g_sel == kSave);
     Move(1);
+    Move(1);
+    CHECK(InPlace(g_sel) == kFrameWarp);
     {   // #64882: the Report row opens the text box. Keyboard: WM_CHAR text, Backspace, Down to Send, Enter sends.
         const bool wasOpen = g_open != 0; const bool wasCfg = g_configured; g_configured = true;
         g_open = 1;
@@ -951,7 +896,7 @@ int main() {
         CHECK(rbox::g_focus == rbox::fSend);
         { tagMSG x = msgOf(WM_KEYDOWN, VK_RETURN); CHECK(SwallowMessage(&x)); }
         rbox::Handle(0, 0, 0, Now());
-        CHECK(reportsend::g_sends == 1 && reportsend::g_lastText == "hi\nx" && reportsend::g_lastVia == "keyboard");
+        CHECK(reports::g_sends == 1 && reports::g_lastText == "hi\nx" && reports::g_lastVia == "keyboard");
         rbox::Handle(0, 0, 0, Now());  // the Sent state clears the box
         CHECK(rbox::g_len == 0 && rbox::g_on);
         { tagMSG x = msgOf(WM_KEYDOWN, VK_ESCAPE); CHECK(SwallowMessage(&x)); }
@@ -977,14 +922,14 @@ int main() {
         rbox::Handle(N_TAB_NEXT, N_TAB_NEXT, 0, Now());
         CHECK(!rbox::g_grid && rbox::g_focus == rbox::fSend);
         rbox::Handle(N_OK, N_OK, 0, Now());
-        CHECK(reportsend::g_sends == 2 && reportsend::g_lastText == "qw W" && reportsend::g_lastVia == "pad");
+        CHECK(reports::g_sends == 2 && reports::g_lastText == "qw W" && reports::g_lastVia == "pad");
         rbox::Handle(N_BACK, N_BACK, 0, Now());   // B on a row: cancel
         CHECK(!rbox::g_on);
         // empty text: Send refuses with a hint, nothing sent
         Change(kReportRow, 0);
         rbox::g_focus = rbox::fSend;
         rbox::Handle(N_OK, N_OK, 0, Now());
-        CHECK(reportsend::g_sends == 2 && strstr(rbox::g_hint, "Type what"));
+        CHECK(reports::g_sends == 2 && strstr(rbox::g_hint, "Type what"));
         rbox::CloseBox("harness");
         g_rbOn = 0;
         g_open = wasOpen ? 1 : 0; g_configured = wasCfg;
@@ -998,30 +943,39 @@ int main() {
         return 0;
     };
     if (reportWebsite()) return 1;  // #38437: writes one snapshot and keeps the page
-    CHECK(crashreport::g_snapshots == 1 && crashreport::g_urlOpens == 1 && crashreport::g_folderOpens == 1
-        && strstr(crashreport::g_folderPath, "stub-report.txt") && g_pages.page == pSettings
+    CHECK(reports::g_snapshots == 1 && reports::g_urlOpens == 1 && reports::g_folderOpens == 1
+        && strstr(reports::g_folderPath, "stub-report.txt") && g_pages.page == pSettings
         && strstr(g_reportNote, "stub-report.txt") && strstr(g_reportNote, "example.invalid"));
     updatecheck::wine = true;
     if (reportWebsite()) return 1;
-    CHECK(crashreport::g_snapshots == 2 && crashreport::g_urlOpens == 2 && crashreport::g_folderOpens == 1
+    CHECK(reports::g_snapshots == 2 && reports::g_urlOpens == 2 && reports::g_folderOpens == 1
         && strstr(g_reportNote, "stub-report.txt") && strstr(g_reportNote, "Wine"));
     updatecheck::wine = false;
-    Change(kModMenuRow, 0);  // #38077: Mod menu = the top-level page
-    CHECK(g_pages.page == pRoot && g_sel == kPageRow + pDisplay);
+    EnterFirstTab();
+    CHECK(g_pages.page == pModsList && CurrentTab() == kModsTabRow);
     Change(kPageRow + pSettings, 0);
-    Change(kCloseTopRow, 0);  // #38077: Close closes the menu
+    Close("harness");
     CHECK(!g_open);
     Open("harness");
     Close("harness");
     Open("harness");
-    CHECK(g_sel == kPageRow + pDisplay);
+    CHECK(CurrentTab() == kModsTabRow);  // RememberPosition=0 here: every open lands on the first tab
     Close("harness");
     Open("harness");
-    g_rematchSession = 7;
+    host_fixture::There(true);  // Boss Rush's pages published: its tab joins the root list after Display Overlays
+                           // (page_route_calc.h). Training / Player are provider-only tabs since F-tr / D (page.Training): no provider here, no row.
+    g_pages.Reset();
     int bossN = PageRows(rows, true);
-    CHECK(bossN == 16 && rows[3] == kShareDataRow && rows[4] == kRematchRow && rows[5] == kPracticeRow && rows[6] == kPlayerRow && rows[7] == kPageRow + pDisplay &&
-          rows[8] == kPageRow + pCamera && rows[9] == kPageRow + pSettings && rows[10] == kSaveFilesRow && rows[11] == kUpdatePageRow && rows[12] == kModsTabRow && rows[13] == kPatchNotesRow && rows[14] == kReverseModsRow && rows[15] == kClose);
-    g_rematchSession = 0;
+    CHECK(bossN == 10 && rows[1] == kShareDataRow && rows[2] == kPageRow + pSettings && rows[3] == kPageRow + pDisplay &&
+          rows[4] == kBossRushRow && rows[5] == kModsTabRow && rows[6] == kMenuLayoutTabRow &&
+          rows[7] == kReportTabRow && rows[8] == kHotkeysTabRow && rows[9] == kPatchNotesRow);
+    for (int i = 0; i < bossN; ++i) CHECK(rows[i] != kPracticeRow && rows[i] != kPlayerRow);
+    {   // ...and the tab strip gets a "Modes" pack: the front page and that one sub-tab
+        PackTab packs[kMaxPacks]; const int pn = BuildPackTabs(packs, kMaxPacks); int combat = -1, hostedSeen = 0;
+        for (int i = 0; i < pn; ++i) { if (packs[i].label == "Game Modes") combat = i; for (int j = 0; j < packs[i].subCount; ++j) hostedSeen += IsHostedRow(packs[i].subs[j]); }
+        CHECK(combat >= 0 && packs[combat].subCount == 1 && packs[combat].subs[0] == kBossRushRow && hostedSeen == 1);
+    }
+    host_fixture::Gone();
     g_page = 0;
     g_cfg.layout = 1;
     Open("harness");
@@ -1040,15 +994,16 @@ int main() {
     n = PageRows(rows, true);
     bool allHasSwitcher = false;
     for (int i = 0; i < n; ++i) allHasSwitcher |= rows[i] == kPage;
-    CHECK(g_sel == kClose && !allHasSwitcher);  // grouped All hides the two-page switcher
-    Move(1);
-    CHECK(g_sel == kModMenuRow);  // wraps from the last row to the new top
-    Move(1);
+    CHECK(g_sel == kFps && !allHasSwitcher && rows[n - 1] == kBackRow);  // grouped All hides the two-page switcher
+    Move(-1);
+    CHECK(g_sel == kReportRow);
+    Move(-1);
+    CHECK(g_sel == kBackRow);  // wraps from the first row to the last
     Move(1);
     Move(1);
     CHECK(g_sel == kFps);
     MovePage(1);
-    CHECK(g_sel == rows[13]);  // #38437: Mod menu + Close + Report sit above the 10 steps
+    CHECK(g_sel == rows[11]);  // #38437: Report sits above the 10 steps
     Back();
     CHECK(g_pages.page == pSettings);
     Back();
@@ -1062,12 +1017,12 @@ int main() {
         CHECK(owners == 1);
     }
     CHECK(FindItem("GF") == kXGF && FindItem("WakeStats") == kXWS);
-    CHECK(FindItem("R1") == kR1 && FindItem("FPS") == kFps && FindItem("AutoContinueLoad") == kAutoCont);
+    CHECK(FindItem("R1") == kR1 && FindItem("FPS") == kFps && FindItem("AutoContinueLoad") == -1);  // the Skip Load Prompt mod's
     // #37433: status readouts and timing diagnostics are not performance fixes: they live on Gameplay / Overlays, not Settings
     CHECK(SettingsPage(kFgState) == pDisplay && SettingsPage(kUpscaler) == pDisplay);
     CHECK(SettingsPage(kXTS) == pDisplay && SettingsPage(kXWS) == pDisplay);
     CHECK(SettingsPage(kFg) == pFrameGen && SettingsPage(kLat) == pSafe && SettingsPage(kXIK) == pCpu);
-    CHECK(OverlayRow(kFgState) && OverlayRow(kUpscaler) && OverlayRow(kXTS) && OverlayRow(kXWS) && OverlayRow(kAutoCont));
+    CHECK(!OverlayRow(kFgState) && !OverlayRow(kUpscaler) && OverlayRow(kXTS) && OverlayRow(kXWS) && !OverlayRow(kAutoCont));
     CHECK(!OverlayRow(kFg) && !OverlayRow(kLat) && !OverlayRow(kXIK) && !OverlayRow(kVrr));
     EnterPage(pFrameGen);
     n = PageRows(rows, true);
@@ -1109,19 +1064,50 @@ int main() {
         const int atRelease = g_sel; Sleep(300); OnPresentImpl(); CHECK(g_sel == atRelease);  // release stops it
         Close("held pad");
     }
-    // All catalog keys are reachable exactly once through their section pages.
-    int seen[kConfigN] = {};
-    for (int i = 0; i < kConfigN; ++i) g_configValues.values[(size_t)i] = {kConfigSettings[i].initial, false};
-    for (int group = 0; group < kConfigGroupN; ++group) {
+    // Every setting of the menu and of Engine Fix is reachable exactly once through its by-ini-section page: the menu's own as its own row,
+    // Engine Fix's as its section's row. A key of another mod shows only as that mod's row (menu_tabbar_test); no such mod is loaded
+    // here, so it is not shown.
+    int seen[places::kRowN] = {}, foreign = 0;
+    for (int i = 0; i < places::kRowN; ++i)
+        if (const int id = places::IdForIdx(i); places::OwnedBy(id, "Menu")) places::Own(id) = {places::DefOf(id)->initial, false};
+    for (int group = 0; group < modtabs::CfgGroupCount(); ++group) {
         g_pages.page = pCfgFirst + group;
         n = PageRows(rows, true);
-        CHECK(n > 2 && rows[n - 3] == kSave && rows[n - 2] == kResetPageRow && rows[n - 1] == kBackRow);
-        for (int i = 0; i < n; ++i)
-            if (rows[i] >= kSettingRow) ++seen[rows[i] - kSettingRow];
+        for (int i = 0; i < n; ++i)  // the three sliders of a colour: only while it is open, right under it
+            if (colorrow::IsColor(InPlace(rows[i]))) {
+                const int id = InPlace(rows[i]), closed = n;
+                CHECK(colorrow::Press(id) && (n = PageRows(rows, true)) == closed + 3);
+                for (int k = 1; k <= 3; ++k) CHECK(colorrow::IsSlider(InPlace(rows[i + k])));
+                CHECK(colorrow::Press(id) && PageRows(rows, true) == closed);
+                colorrow::Press(id);
+                n = PageRows(rows, true);  // this one stays open for the count
+                break;
+            }
+        bool resets = false;
+        for (int i = 0; i < places::kRowN; ++i) {
+            const int id = places::IdForIdx(i);
+            resets |= places::At(id).group == group && (places::OwnedBy(id, "Menu") || places::OwnedBy(id, "EngineFix")) && places::DefOf(id)->kind != setting_ui::Kind::Manual;
+        }
+        if (resets) CHECK(n > 2 && rows[n - 3] == kSave && rows[n - 2] == kResetPageRow && rows[n - 1] == kBackRow);
+        else CHECK(n > 1 && rows[n - 2] == kSave && rows[n - 1] == kBackRow);  // nothing of theirs to reset
+        for (int i = 0; i < n; ++i) {
+            const int idx = places::IndexOfId(rows[i]);
+            if (idx < 0) continue;
+            ++seen[idx];
+            foreign += secs::IsRow(rows[i]) != places::OwnedBy(rows[i], "EngineFix");
+        }
     }
-    for (int i = 0; i < kConfigN; ++i) {
-        CHECK(seen[i] == 1);
-        const auto& d = kConfigSettings[i];
+    CHECK(!foreign);  // Engine Fix's rows come from its section, the menu's from the menu
+    for (int i = 0; i < places::kRowN; ++i) {
+        const int id = places::IdForIdx(i);
+        CHECK(seen[i] == (places::OwnedBy(id, "Menu") || places::OwnedBy(id, "EngineFix") ? 1 : 0));
+        const setting_ui::Def* def = places::DefOf(id);
+        CHECK(def && def->label[0]);  // its owner has the texts
+        const auto& d = *def;
+        if (places::OwnedBy(id, "EngineFix")) {
+            const N3SectionRowV3* r = secs::DataOf(places::Shown(id));
+            CHECK(r && r->v2.label[0] && places::Anchor(id) == r->v2.anchor);
+        }
         std::string next;
         if (d.kind == setting_ui::Kind::Manual) {
             CHECK(!setting_ui::Next(d, d.initial, 0, next));
@@ -1140,34 +1126,41 @@ int main() {
             CHECK(next == choices.back());
         }
     }
-    int enabled = -1, brightness = -1, fps = -1;
-    for (int i = 0; i < kConfigN; ++i) {
-        const auto& d = kConfigSettings[i];
-        if (!strcmp(d.section, "General") && !strcmp(d.key, "Enabled")) enabled = i;
-        if (!strcmp(d.section, "Overlay") && !strcmp(d.key, "Brightness")) brightness = i;
-        if (d.legacy == kFps) fps = i;
-    }
-    CHECK(enabled >= 0 && brightness >= 0 && fps >= 0);
-    const int menuEnabled = g_cfg.enabled;
-    ChangeConfig(enabled, 0);
-    CHECK(g_configValues.values[(size_t)enabled].changed && g_cfg.enabled == menuEnabled);
-    ChangeConfig(brightness, 1);
+    const int brightness = places::Row("Overlay", "Brightness"), fps = places::Row("Overlay", "FpsCounter"), enabled = places::Row("General", "Enabled");
+    CHECK(places::OwnedBy(brightness, "Menu") && places::OwnedBy(fps, "Menu") && places::OwnedBy(enabled, "EngineFix"));
+    ChangeConfig(ConfigIndex(brightness), 1);
     CHECK(std::fabs(osd::Overlay().brightness - 1.1f) < 0.0001f);
-    ChangeConfig(fps, 0);
-    CHECK(g_configValues.values[(size_t)fps].changed);
+    ChangeConfig(ConfigIndex(fps), 0);
+    CHECK(places::Own(fps).changed);
     Change(kFps, 0);
-    CHECK(!g_configValues.values[(size_t)fps].changed);  // last explicit live edit wins at Save
+    CHECK(!places::Own(fps).changed);  // last explicit live edit wins at Save
+    // Engine Fix's own switch: the press is its section's, unsaved until the menu closes, and the running menu is not switched off
+    const int menuEnabled = g_cfg.enabled;
+    const std::string enabledWas = places::Raw(enabled);
+    auto efIni = [&] {
+        wchar_t b[16];
+        WritePrivateProfileStringW(nullptr, nullptr, nullptr, efIniPath.c_str());
+        GetPrivateProfileStringW(L"General", L"Enabled", L"(none)", b, 16, efIniPath.c_str());
+        return std::wstring(b);
+    };
+    Change(places::Shown(enabled), 0);
+    CHECK(enabledWas == "1" && places::Raw(enabled) == "0" && g_cfg.enabled == menuEnabled && efIni() == L"(none)");
+    CHECK(secs::SaveNow() == N3SEC_SAVE_UNSAVED);
     int writes = 0;
     g_configValues.Save(kConfigSettings, [&](const wchar_t*, const wchar_t*, const std::wstring&) { ++writes; });
-    CHECK(writes == 2);  // only explicitly edited, controller-supported rows
+    CHECK(writes == 1);  // only the menu's own explicitly edited row
+    secs::Frame(true);
+    secs::Frame(false);  // the menu closed: Engine Fix saves
+    for (int i = 0; i < 200 && secs::SaveNow() != N3SEC_SAVE_OK; ++i) { Sleep(10); secs::Frame(false); }
+    CHECK(secs::SaveNow() == N3SEC_SAVE_OK && efIni() == L"0" && places::Raw(enabled) == "0");
+    DeleteFileW(efIniPath.c_str());
     // Actual host page routing: worker acknowledgement, Back priority, close
     // retry, and no fallthrough into a performance setting or native command.
     namespace hf = host_fixture;
     hf::view.size=sizeof(hf::view); hf::view.version=rmb::kVersion;
     hf::view.session=7; hf::view.generation=1; hf::view.flags=rmb::HostedReady;
     hf::view.workerTickMs=Now();
-    g_rematchApi={sizeof(rmb::Api),rmb::kVersion,rmb::kRequiredCapabilities,0,hf::Attach,hf::Detach,hf::Post,hf::Copy,hf::Covered};
-    g_rematchSession=7;
+    hf::There();
     const uint64_t beforeCopy=Now();while(Now()<=beforeCopy)Sleep(1);
     hf::view.workerTickMs=Now();
     CHECK(RefreshRematchHost(beforeCopy)); // worker legitimately published after caller sampled time
@@ -1176,12 +1169,14 @@ int main() {
     hf::view.workerTickMs=Now();CHECK(RefreshRematchHost(Now()));
 
     Open("host fixture");
-    n=PageRows(rows,true); bool found=false; for(int i=0;i<n;++i) found |= rows[i]==kRematchRow;
-    // #13223 first page: Settings / Boss Rematch / Practice / Close (no Save row)
-    CHECK(g_pages.page==pRoot && n==14 && rows[3]==kShareDataRow && rows[4]==kPageRow+pSettings && rows[5]==kRematchRow && rows[6]==kPracticeRow && rows[7]==kPlayerRow && rows[8]==kSaveFilesRow && rows[9]==kUpdatePageRow && rows[10]==kModsTabRow && rows[11]==kPatchNotesRow && rows[12]==kReverseModsRow && rows[13]==kClose);
-    CHECK(found);
+    CHECK(g_cfg.layout==1 && g_pages.page==pRoot);  // layout 1 (classic) still opens on its root page
+    n=PageRows(rows,true); bool found=false; for(int i=0;i<n;++i) found |= rows[i]==kBossRushRow||rows[i]==kRematchRow;
+    // #13223 first page: Settings, then the Tools & Menu tabs (no Save row). Practice / Player are Training's
+    // own provider tabs since F-tr / D (page.Training): One boss alone (Boss Rush's first page is not there yet) has no row.
+    CHECK(n==8 && rows[1]==kShareDataRow && rows[2]==kPageRow+pSettings && rows[3]==kModsTabRow && rows[4]==kMenuLayoutTabRow && rows[5]==kReportTabRow && rows[6]==kHotkeysTabRow && rows[7]==kPatchNotesRow);
+    CHECK(!found);
     Change(kRematchRow,0);
-    CHECK(g_rematchPage && g_rematchAwait && hf::posted==rmb::OpenRematch);  // #13223: opens the Boss Rematch page directly
+    CHECK(g_rematchPage && g_rematchAwait && hf::posted==rmb::OpenRematch);  // #13223: opens the One boss page directly
     hf::Complete(true); g_pressed=0; OnPresentImpl();
     CHECK(g_rematchOpened && !g_rematchAwait);
     g_pressed=N_BACK|N_OK; OnPresentImpl();
@@ -1193,7 +1188,7 @@ int main() {
     hf::Complete(false); hf::closeBusy=true; OnPresentImpl();
     CHECK(!g_open && !g_rematchPage && g_rematchClosePending);
     hf::closeBusy=false; OnPresentImpl(); CHECK(!g_rematchClosePending && hf::posted==rmb::CloseMenu);
-    {   // held D-pad Down on the hosted Boss Match page repeats the Down action (it used to post one per press)
+    {   // held D-pad Down on the hosted One boss page repeats the Down action (it used to post one per press)
         Open("held pad rematch"); Change(kRematchRow,0); hf::Complete(true); g_pressed=0; OnPresentImpl();
         CHECK(g_rematchOpened && !g_rematchAwait);
         XINPUT_STATE hs = {};
@@ -1244,12 +1239,15 @@ int main() {
     for(unsigned width:{640u,1280u,2560u}) {
         const unsigned height=width*9/16;
         for(uint32_t phase:{1u,2u,3u}) {
-            g_rematchView.coverPhase=phase;osd::drawnRects.clear();osd::drawnTexts.clear();
-            CHECK(DrawImpl(width,height)>0 && g_coverDrawnToken==42);
+            g_rematchView.coverPhase=phase;osd::drawnRects.clear();osd::drawnTexts.clear();osd::drawnTextScale.clear();osd::drawnTextY.clear();
+            const float coverScale=DrawImpl(width,height);CHECK(coverScale>0 && g_coverDrawnToken==42);
+            // the font shader cuts every line that is drawn smaller than the returned scale
+            for(size_t i=0;i<osd::drawnTexts.size();++i)
+                CHECK(osd::drawnTextScale[i]==coverScale && osd::drawnTextY[i]+osd::kGlyphH*coverScale<=height);
             CHECK(osd::drawnRects.size()==2 && osd::drawnTexts.size()==3);
             for(const auto& r:osd::drawnRects)CHECK(r.x>=0&&r.y>=0&&r.w>0&&r.h>0&&r.x+r.w<=width&&r.y+r.h<=height);
-            CHECK(osd::drawnTexts[0]=="Loading boss match");
-            CHECK(osd::drawnTexts[1]==(phase==1?"Preparing...":phase==2?"Starting boss match...":"Entering boss arena..."));
+            CHECK(osd::drawnTexts[0]=="Loading the boss fight");
+            CHECK(osd::drawnTexts[1]==(phase==1?"Preparing...":phase==2?"Starting the boss fight...":"Entering boss arena..."));
             for(const auto& text:osd::drawnTexts)CHECK(text.find("INTERNAL")==std::string::npos&&text.find('%')==std::string::npos);
         }
     }
@@ -1268,6 +1266,7 @@ int main() {
     g_coverArmedAt=armedBefore;g_disabled=1;CoverPresented(ticket,1,0);CHECK(!hf::coveredToken && !g_coverPresented);g_disabled=0;
     CoverPresented(ticket,1,0);CHECK(hf::coveredToken==42 && CoverCaptures(Now()));
     CHECK(!menu::CoverTipAllowed()); // AwaitPresent is never load-tip permission
+    if (ServiceEntries()) return 1;
     menu::g_entryTip=1;CHECK(menu::CoverTipAllowed());menu::g_entryTip=0;CHECK(!menu::CoverTipAllowed()); // Training entry screen, no rematch lease
     hf::view.coverPhase=3;hf::view.workerTickMs=Now();OnPresentImpl();
     CHECK(!menu::CoverTipAllowed()); // require covered successful Present of Loading
@@ -1299,12 +1298,30 @@ int main() {
     allKeys[DIK_ESCAPE]=0x80;KeyFeed(allKeys,false);CHECK(!allKeys[DIK_ESCAPE]);
     allKeys[DIK_ESCAPE]=0x80;KeyFeed(allKeys,false);CHECK(!allKeys[DIK_ESCAPE]);
     OnPresentImpl();CHECK(!g_coverToken && !g_open && !g_pad[0].latch);
+    CHECK(!strcmp(g_coverNotice,"Loading screen hidden. The boss fight goes on.") && g_coverNoticeUntil>Now());
     OnPresentImpl();CHECK(!g_coverToken && !g_open); // same stale active token cannot resurrect
     hf::view.coverToken=43;hf::view.workerTickMs=Now();OnPresentImpl();CHECK(g_coverToken==43);
-    g_coverPresented=Now()-2000;OnPresentImpl();CHECK(!g_coverToken && !g_open); // stale rendered cover cannot persist over live input
+    g_rematchView.coverPhase=hf::view.coverPhase=3;
+    g_coverPresented=Now()-2000;OnPresentImpl();CHECK(!strcmp(g_coverNotice,"The loading screen closed early. The boss fight goes on."));CHECK(!g_coverToken && !g_open); // stale rendered cover cannot persist over live input
     hf::view.coverToken=44;hf::view.coverDeadline=Now()+180000;hf::view.workerTickMs=Now()-1501;
     OnPresentImpl();CHECK(!g_coverToken && !g_open && !menu::CoverTipAllowed()); // long budget never relaxes stale worker
-    g_rematchSession=0;
+    hf::Gone();
+    // Shift+1 for a mod is not also the game's 1: the hook in the game's keyboard read asks the Input tool
+    {
+        static int asked, sizeGiven;
+        static const N3InputApi tool = {N3_SVC_HDR(N3InputApi, N3_INPUT_VERSION), nullptr, nullptr, nullptr, nullptr,
+            [](uint8_t* k, uint32_t n) -> int32_t { ++asked; sizeGiven = (int)n; const int had = k[DIK_1] != 0; k[DIK_1] = 0; return had; }};
+        auto was = g_findInput;
+        GetDeviceState_t real = [](void*, DWORD cb, void* d) -> HRESULT { memset(d, 0, cb); auto* k = (uint8_t*)d; k[DIK_LSHIFT] = k[DIK_1] = k[DIK_W] = 0x80; return DI_OK; };
+        uint8_t got[256];
+        g_findInput = []() -> const N3InputApi* { return nullptr; };
+        CHECK(DiHooked(real, nullptr, 256, got) == DI_OK && got[DIK_1] && got[DIK_LSHIFT] && got[DIK_W]);  // no Input tool: as before
+        g_findInput = []() -> const N3InputApi* { return &tool; };
+        Sleep(1050);  // looked for once a second
+        CHECK(DiHooked(real, nullptr, 256, got) == DI_OK && !got[DIK_1] && got[DIK_LSHIFT] && got[DIK_W] && asked == 1 && sizeGiven == 256);
+        CHECK(DiHooked([](void*, DWORD, void*) -> HRESULT { return E_FAIL; }, nullptr, 256, got) == E_FAIL && asked == 1);  // a failed read is left alone
+        g_findInput = was;
+    }
     // #13257 side panel: 58 columns (was 44), docked right, nothing drawn outside the panel, no text past its right edge,
     // long labels / notes wrap instead of clipping, values parsed into the right column, control hints moved to the prompt line.
     {
@@ -1324,7 +1341,7 @@ int main() {
         strcpy_s(v.toast,"Summoned: Boss A"); v.toastColor=0x0060FF60;
         for(unsigned width:{800u,1280u,1920u,2560u,3840u}) {
             const unsigned height=width==800u?600u:width*9/16;
-            osd::drawnRects.clear();osd::drawnTexts.clear();osd::drawnTextX.clear();osd::drawnTextScale.clear();
+            osd::drawnRects.clear();osd::drawnTexts.clear();osd::drawnTextX.clear();osd::drawnTextScale.clear();osd::drawnTextY.clear();osd::drawnTextColor.clear();
             const float sc=DrawRematchHost(width,height); CHECK(sc>0 && !osd::drawnRects.empty());
             // #38505: the panel body is drawn as rounded rows top to bottom; its bounds = the union of that first run of rects
             auto panel=osd::drawnRects[0];
@@ -1333,7 +1350,10 @@ int main() {
                 panel.x=std::min(panel.x,q.x); panel.w=r-panel.x; panel.h=b-panel.y;
             }
             const float cw=osd::kGlyphW*sc;
-            CHECK(panel.w/cw>=58.f && panel.x>=(float)width*0.5f && panel.h<=0.70f*(float)height);
+            // v2.0.0: the hosted page uses the shared, player-sized panel (draw.h ComputePanelLayout: [Menu] width 58..104 columns,
+            // default 84, docked right, 66% height); a wide panel can now pass the screen middle on small screens
+            const PanelLayout lay=ComputePanelLayout(width,height);
+            CHECK(panel.w/cw>=58.f && panel.x>=lay.x0-1.f && panel.x+panel.w<=lay.x0+lay.w+1.f && lay.x0+lay.w>=(float)width-13.f && panel.h<=0.70f*(float)height);
             for(const auto& r:osd::drawnRects)CHECK(r.x>=panel.x-1&&r.y>=panel.y-1&&r.x+r.w<=panel.x+panel.w+1&&r.y+r.h<=panel.y+panel.h+1);
             bool sawPill=false,sawWrap=false,sawHeader=false,sawRepeat=false,sawOn=false,sawOff=false,sawMoveLeft=false,sawType=false;
             for(size_t i=0;i<osd::drawnTexts.size();++i){
@@ -1342,13 +1362,18 @@ int main() {
                 CHECK(osd::drawnTexts[i].find("Left / Right")==std::string::npos && osd::drawnTexts[i].find("A: open")==std::string::npos);
                 sawPill|=osd::drawnTexts[i]=="ON"||osd::drawnTexts[i]=="RPT"; sawRepeat|=osd::drawnTexts[i]=="REPEAT"; sawWrap|=osd::drawnTexts[i].find("Kyushu)")!=std::string::npos;
                 sawHeader|=osd::drawnTexts[i]=="Options"; CHECK(osd::drawnTexts[i].find("--")==std::string::npos);
-                sawOn|=osd::drawnTexts[i]=="[ON]"; sawOff|=osd::drawnTexts[i]=="[OFF]"; sawType|=osd::drawnTexts[i]=="Attack";
-                sawMoveLeft|=osd::drawnTexts[i]=="1 : Anim 1.0s  1Hit3  0x4E4E"; CHECK(osd::drawnTexts[i].find('\t')==std::string::npos && osd::drawnTexts[i]!="ON");
+                // v2.0.2 (menu_style.h Pill): the [ON] / [OFF] markers are drawn as pills whose text drops the brackets; ON / OFF
+                // are never plain text, always in the pill's own colour
+                const uint32_t rgb=osd::drawnTextColor[i]&0x00FFFFFFu;
+                if(osd::drawnTexts[i]=="ON")CHECK(rgb==(menu_style::kOnText&0x00FFFFFFu));
+                if(osd::drawnTexts[i]=="OFF")CHECK(rgb==(menu_style::kOffText&0x00FFFFFFu));
+                sawOn|=osd::drawnTexts[i]=="ON"; sawOff|=osd::drawnTexts[i]=="OFF"; sawType|=osd::drawnTexts[i]=="Attack";
+                sawMoveLeft|=osd::drawnTexts[i]=="1 : Anim 1.0s  1Hit3  0x4E4E"; CHECK(osd::drawnTexts[i].find('\t')==std::string::npos && osd::drawnTexts[i]!="[ON]" && osd::drawnTexts[i]!="[OFF]");
             }
             if(!sawPill||!sawWrap){printf("pill %d wrap %d\n",sawPill,sawWrap);for(auto&t:osd::drawnTexts)printf("  [%s]\n",t.c_str());}
             CHECK(sawPill && sawWrap && sawHeader && sawRepeat);
             if(!sawOn||!sawOff||!sawMoveLeft||!sawType){printf("on %d off %d left %d type %d\n",sawOn,sawOff,sawMoveLeft,sawType);for(auto&t:osd::drawnTexts)printf("  [%s]\n",t.c_str());}
-            CHECK(sawOn && sawOff && sawMoveLeft && sawType);  // human #44361: ON / OFF as [ON] / [OFF] text markers, the move row split in two columns
+            CHECK(sawOn && sawOff && sawMoveLeft && sawType);  // human #44361: ON / OFF as state pills, the move row split in two columns
             { uint32_t bg=0,fg=0; CHECK(menu_style::PillColors("[ON]",bg,fg) && bg==menu_style::kOnBg && fg==menu_style::kOnText); }
             { uint32_t bg=0,fg=0; CHECK(menu_style::PillColors("[OFF]",bg,fg) && bg==menu_style::kOffBg); }
             CHECK(!strcmp(menu_style::PillText("ON"),"[ON]") && !strcmp(menu_style::PillText("OFF"),"[OFF]") && !strcmp(menu_style::PillText("x1.00"),"x1.00"));
@@ -1379,12 +1404,12 @@ int main() {
         g_rematchFreshAt=0; v={};
     }
     // Y/Triangle closes root, nested and hosted menus, but never steals edit input.
-    g_rematchSession=0;g_rematchPage=false;g_rematchAwait=false;g_cfg.holdMask=0;g_dirty=false;
+    host_fixture::Gone();g_rematchPage=false;g_rematchAwait=false;g_cfg.holdMask=0;g_dirty=false;
     g_disabled=0;g_pressed=0;g_toggleReq=0;
     for(auto& closePad:g_pad)closePad={};for(int i=0;i<4;++i){g_padHeld[i]=0;g_padHeldAt[i]=0;}g_keyHeld=0;g_keyHeldAt=0;
     CHECK(PadNav(XINPUT_GAMEPAD_Y)==N_CLOSE);
     Open("Y root");g_pressed=N_CLOSE;OnPresentImpl();CHECK(!g_open);
-    Open("Y nested");EnterPage(pCamera);g_pressed=N_CLOSE;OnPresentImpl();CHECK(!g_open);
+    Open("Y nested");EnterPage(pOvController);g_pressed=N_CLOSE;OnPresentImpl();CHECK(!g_open);
     Open("edit");CHECK(TryPadClose(N_CLOSE|N_RIGHT,Now())&&g_open);
     CHECK(TryPadClose(N_CLOSE|N_OK,Now())&&g_open);
     g_padHeld[0]=XINPUT_GAMEPAD_DPAD_LEFT;g_padHeldAt[0]=Now();CHECK(TryPadClose(N_CLOSE,Now())&&g_open);g_padHeld[0]=0;
@@ -1418,18 +1443,10 @@ int main() {
         CHECK(actionText); CHECK(!osd::drawnRects.empty());
     }
     menu_style::g_btnStyle=0;
-    if (int rc = V3NoticeChecks()) return rc;
     char previewBase[1024]{};
     if(GetEnvironmentVariableA("N3_Y_CLOSE_PREVIEW",previewBase,sizeof previewBase)){
       for(int previewStyle=0;previewStyle<2;++previewStyle){
         g_open=true;g_rematchPage=false;g_cfg.layout=0;g_pages.Reset();g_sel=kPageRow+pDisplay;menu_style::g_btnStyle=previewStyle;
-        if(GetEnvironmentVariableA("N3_SAVE_PREVIEW",nullptr,0)){
-          savefiles::testAllowed=true;savefiles::testPending=previewStyle==1;
-          EnterPage(pSaveFiles);g_sel=previewStyle==1?kSaveCancelRow:kSaveNamedFirst+1;
-          if(GetEnvironmentVariableA("N3_SAVE_ACTIONS_PREVIEW",nullptr,0)){
-            savefiles::testPending=false;g_saveName="Yoritomo Practice";EnterPage(pSaveActions);savefiles::testLive=true;g_sel=kSaveLiveRow;
-          }
-        }
         osd::drawnRects.clear();osd::drawnTexts.clear();osd::drawnTextX.clear();osd::drawnTextY.clear();osd::drawnTextScale.clear();osd::drawnTextColor.clear();
         DrawImpl(1920,1080);char path[1100];snprintf(path,sizeof path,"%s-%d.tsv",previewBase,previewStyle);
         FILE* f=nullptr;fopen_s(&f,path,"w");CHECK(f);
@@ -1438,6 +1455,7 @@ int main() {
         fclose(f);
       }
     }
+    if (MenuSetRows()) return 1;
     puts("ALL PASSED: real settings pages, legacy order, back priority, paging, keys and pad isolation");
     return 0;
 }

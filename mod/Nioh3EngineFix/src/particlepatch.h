@@ -18,7 +18,7 @@
 // is not known is left alone. Anything unexpected (subroutines, multi-component loads, unknown operand forms, no
 // patch site) returns false and the caller keeps the stock kernel.
 #pragma once
-#include "dxbcpatch.h"
+#include "../../common/dxbcpatch.h"
 #include <cstdint>
 #include <cstring>
 #include <vector>

@@ -310,6 +310,13 @@ inline size_t ValueEnd(const std::string& t, size_t a, size_t e, bool yaml, std:
     while (e > a && (t[e - 1] == ' ' || t[e - 1] == '\t')) --e;
     return e;
 }
+// "; Type: number" tells Mod Forge what a setting is (launcher/forge-core/SettingKinds.cs): no help text.
+inline bool TypeNote(const std::string& comment) {
+    const std::string l = Lower(comment);
+    if (l.rfind("type:", 0) != 0) return false;
+    const std::string v = Trim(l.substr(5));
+    return v == "number" || v == "switch" || v == "text";
+}
 }  // namespace detail
 
 // INI: [Section] -> header item, key=value -> row. Lines starting ';' or '#' are comments (help for the next key).
@@ -329,7 +336,7 @@ inline std::vector<Item> ParseIni(const std::string& t) {
         else if (t[a] == ';' || t[a] == '#') {
             std::string c = Trim(t.substr(a + 1, e - a - 1));
             const bool rule = c.find_first_not_of("=-*#;~ ") == std::string::npos;
-            if (!rule) AddHelp(block, c);
+            if (!rule && !TypeNote(c)) AddHelp(block, c);
         } else if (t[a] == '[') {
             const size_t rb = t.find(']', a);
             if (rb != std::string::npos && rb < e) {

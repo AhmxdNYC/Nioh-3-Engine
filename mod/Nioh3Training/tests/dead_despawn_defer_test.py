@@ -41,7 +41,7 @@ fn.append(s[dd:s.index('\n',dd)])
 fn.append(body('static int DespawnDeadDefer(int idx)'))
 fn.append(body('static void DeadDelTick(void)'))
 fn.append(body('static int DespawnAll(const char* why)'))
-code+='\n'.join(f.replace('((void (*)(uint64_t))(B + Grva(0x2BF7E8)))(a)','NativeDelete(a)') for f in fn)
+code+='\n'.join(f.replace('ActorDelete(a)','NativeDelete(a)') for f in fn)  # common/boss_spawn.h ActorDelete = native delete 2BF7E8
 assert code.count('NativeDelete(a)')>=2, 'native delete call not found in Despawn2 / DeadDelTick'
 code+=r'''
 int main(void){

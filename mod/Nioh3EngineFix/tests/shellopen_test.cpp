@@ -1,9 +1,9 @@
-// shellopen_test.cpp - the environment filter used when the mod opens a page or folder (src/shellopen.h).
+// shellopen_test.cpp - the environment filter used when the mod opens a page or folder (common/shellopen.h).
 // A browser started from the game with SteamAppId set keeps Steam saying "Game already running" (AppError_16) after the
 // game quits; Main PC 12-13 Brave from the Report website row blocked every launch for an hour.
 // Unit part: FilterEnvBlock drops exactly the Steam game variables. Live part: a child started with the filtered block
 // (the same CreateProcessW call shellopen::Open makes, but cmd.exe instead of Explorer) does not see them.
-#include "../src/shellopen.h"
+#include "../../common/shellopen.h"
 #include <cstdio>
 #include <string>
 #include <vector>

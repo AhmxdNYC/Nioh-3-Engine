@@ -39,6 +39,8 @@ namespace scenemirror {
 void Configure(const wchar_t* iniPath, void (*log)(const char*, ...));
 bool Wanted();   // SceneBufMirror != 0 or SceneBufProbe != 0: memstats installs the device hooks, osd the queue hook
 
+void Stop();     // no more submissions come to OnEcl: every view goes back to the original resource
+
 struct StartInfo {
     void (*log)(const char* fmt, ...) = nullptr;
     const wchar_t* iniPath = nullptr;

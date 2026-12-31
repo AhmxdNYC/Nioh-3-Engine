@@ -1,5 +1,5 @@
 // gpuopt_hooks.h - what a gpuopt command-list hook client gets at install (M5 F5).
-// gpuopt::InstallNow walks its hook-client table (gpuopt.cpp kHookClients: GP, gimerge, skipfx, ShaderHot) and calls each
+// gpuopt::InstallNow walks its hook-client table (gpuopt.cpp kHookClients: GP, gimerge, skipfx, FgStamp) and calls each
 // wanted client's EnableHooks with this one context. A client marks the slots it wants in `mask` (its own asm mask array in
 // gpuopt_thunks.asm); the thunks then send those calls to GpuOptSlow, which runs the clients in the order of kSlowOrder.
 #pragma once

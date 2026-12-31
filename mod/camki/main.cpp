@@ -1,27 +1,37 @@
-// Nioh3CamKiProbe. F7 is read-only. An ini can set distance, lens, and a right/up camera position offset.
-// F7: snapshot A (stick LEFT), B (stick RIGHT), C (stick STILL), then a diff.
-// F8: dump the Ki-pulse ring after about 10 R1 pulses.
+// Nioh3CamKiProbe. An ini can set distance, lens, and a right/up camera position offset.
+// Two diagnostic keys, off until set in the ini or on Mod Forge's shortcuts page, both read-only:
+// DiagShotKey: snapshot A (stick LEFT), B (stick RIGHT), C (stick STILL), then a diff.
+// DiagKiKey: dump the Ki-pulse ring after about 10 R1 pulses.
 // Log: Nioh3CamKiProbe.log next to this ASI.
 //
-// Files: camera.cpp (the camera feature), screen.cpp (game screen open -> camera released), diag.cpp (F7/F8 research),
+// Files: camera.cpp (the camera feature), screen.cpp (game screen open -> camera released), diag.cpp (research),
 // hook.cpp (entry hooks), game.cpp (player), rt.cpp (log, safe memory), logic.h (pure helpers, tests/probe_test.cpp).
 #include "rt.h"
 
 #include "../shared/camki_ini.h"
 #include "../shared/known_build.h"
+#include "../n3engine/src/core_api.h"
+#include "../shared/start_line.h"
+#include "../shared/livegate.h"  // [Mods] CamKi, live
+#include "cam_pages.h"
+#include "cam_post.h"
 #include "camera.h"
 #include "diag.h"
 #include "game.h"
 #include "../shared/gamerva.h"
 #include "rvas_gen.h"
 #include "screen.h"
+#include "../shared/n3abort.h"
 
 static const char* kVer = "1.0.33-camlog";
 
 static volatile LONG g_run = 1;
 static int g_protonOff;
 static int g_protonDelay;
+static int g_playerSeen;  // a player existed once: the game code is decrypted (cam_post.cpp gives its pattern a last try then)
 static int g_unknownBuild;  // #77: pattern lookups run on this worker; keep it below the game threads until they are done
+
+int CamKiOn(void) { return lg_on(); }
 
 static void InstallHooks(uint64_t base) {
     InstallDiagHooks(base);
@@ -30,14 +40,15 @@ static void InstallHooks(uint64_t base) {
 
 static void LogBanner(void) {
     Log("==== %s ====", kVer);
-    Log("Stand still. F7 with the camera stick LEFT, then RIGHT, then STILL.");
-    Log("The camera search walks every private page in small slices, starting at the first F7 (GitHub #98). F7 does not hitch.");
-    Log("Then attack, tap R1 at short gaps, and press F8. KiTick floats are status+0x98.");
+    Log("Diagnostics: DiagShotKey and DiagKiKey in [CamKiProbe] are off unless you set a key (for example F7 and F8).");
+    Log("DiagShotKey: stand still, press it with the camera stick LEFT, then RIGHT, then STILL. The camera search starts at the first press (GitHub #98).");
+    Log("DiagKiKey: attack, tap R1 at short gaps, then press it. KiTick floats are status+0x98.");
     Log("Nioh3CamKiProbe.ini beside this ASI: CamDist 50..4000 (camera +B0), CamFovDeg 20..90 (camera +40, radians). A missing key stays on the game.");
     Log("CamYawDeg -180..180 and CamPitchDeg -80..80 orbit the eye around the look target at 243ed0 (return 2afc59). 0 or missing = today's camera. +290/+294 stay stick deltas.");
     Log("CamOffsetRight / CamOffsetUp (world units, same as CamDist, -400..400): move the eye and target together along the camera right and up vectors at 243ed0 (return 2afc59). 0 or missing = native camera.");
     Log("LockOnStrength 0..100 (missing = 100): scales the aim 2AB9F8 chases, only while camera+4D0 is set (gate 481290, target at state+AE0). 0 leaves that aim. 100 is the game. Free look is not changed.");
-    Log("Camera history: one CAM record a second, last 30 s go into every player report (no F7 needed, #123844).");
+    Log("Camera history: one CAM record a second, last 30 s go into every player report (no key needed, #123844).");
+    Log("LockOnPull -100..100 (missing = 0): scales the turn to the locked enemy at 2B2164. -100 no turn, 0 the game, 100 three times as fast, never past the enemy.");
     Log("Writes happen at the entry of 9565e4 (before the eye offset reads +B0) and again at the entry of 2b0e4c.");
     Log("A game menu, the equipment appearance screen, or photo mode releases those writes until the screen closes.");
 }
@@ -68,6 +79,7 @@ static void WatchPlayer(uint64_t base) {
         static int verified;
         if (!verified) {
             verified = 1;
+            g_playerSeen = 1;
             gamerva::Verify();  // code is decrypted once the player exists; on another build this fills the lookup cache
         }
         DiagSearchStep(base);
@@ -76,6 +88,7 @@ static void WatchPlayer(uint64_t base) {
 
 static DWORD WINAPI Worker(LPVOID) {
     uint32_t beat = 0, iniBeat = 0;
+    int wasOn = 1;
     OpenLog();
     LogBanner();
     if (g_protonOff) { Log("Linux/Proton: probe idle"); return 0; }
@@ -91,12 +104,16 @@ static DWORD WINAPI Worker(LPVOID) {
             PollScreen(base);
             InstallHooks(base);
         }
-        if (GetTickCount() - iniBeat > 2000) {
+        const int on = CamKiOn();
+        if (on != wasOn || GetTickCount() - iniBeat > 2000) {
+            if (on != wasOn) Log("camera customization %s", on ? "on" : "off (the game's own camera)");
+            wasOn = on;
             LoadCamIni();
+            CamPostTick(base, g_playerSeen);  // 2.0.28: Camera effects off (was EngineFix XPOST)
             iniBeat = GetTickCount();
         }
         if (base) WatchPlayer(base);
-        DiagKeys(base);
+        if (on) DiagKeys(base);
         CamRecSample(base);  // #123844: one record a second (no player = a "no player" record)
         if (GetTickCount() - beat > 10000) {
             beat = GetTickCount();
@@ -109,20 +126,23 @@ static DWORD WINAPI Worker(LPVOID) {
     return 0;
 }
 
-extern "C" __declspec(dllexport) const char* Nioh3CamKiProbeVersion(void) { return kVer; }
-
-/* #123844: last ~30 s of camera state, one line a second, oldest first, '\n' between lines. Returns bytes written
-   (no NUL counted); 0 when there is nothing yet. Called from EF's report thread (reportsend.cpp CameraLines). */
-extern "C" __declspec(dllexport) int Nioh3CamKiProbeCamLog(char* buf, int cap) { return CamRecCopy(buf, cap); }
 
 // Menu: 0 while Proton hooks are still waiting or switched off, so rows do not look live yet.
-extern "C" __declspec(dllexport) int Nioh3CamKiProbeActive(void) {
+static int Nioh3CamKiProbeActive(void) {
     return (g_protonOff || g_protonDelay) ? 0 : 1;
 }
 
 // Loader entry (TASK #195988). Same version number the other modules return. DllMain already started the worker.
+// 2.0.28: the Camera Customization page is CamKi's own (page.CamKi, the mod menu hosts the tab) and the Camera effects off hook
+// claims its bytes in Core's hook ledger.
 extern "C" __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
-    (void)api;
+    N3_START_LOG(Log, api);
+    N3Abort_Install(api, "CamKi", Log);
+    const Nioh3CoreApi* core = (const Nioh3CoreApi*)api;
+    lg_bind(core, "CamKi");
+    CamPostSetCore(core);
+    const int page = CamPagesPublish(core, Nioh3CamKiProbeActive);
+    Log("Nioh3Mod_Init: Core v%u, page.CamKi %s", core ? core->version : 0u, page ? "published" : "not published (no Core v4)");
     return 7;
 }
 

@@ -1,0 +1,58 @@
+{
+ "title": "Loading a save on the ROG Ally",
+ "conditions": "ROG Ally X, Proton, title screen to the world, level 136. Two separate tests on two builds: do not chain them into one number. Not run again on a current build.",
+ "source": "docs/BENCHMARKS.md section (c); private note loading-ally-fixed.md",
+ "cols": 2,
+ "panels": [
+  {
+   "title": "EP: reuse events (1.7.23, cold start)",
+   "unit": "seconds",
+   "mark": "bar",
+   "lim": [
+    0,
+    110
+   ],
+   "rows": [
+    {
+     "label": "Off",
+     "values": [
+      96.0
+     ],
+     "role": "base"
+    },
+    {
+     "label": "On",
+     "values": [
+      47.3
+     ],
+     "role": "change"
+    }
+   ]
+  },
+  {
+   "title": "SR: plain file reads (1.7.25, EP on)",
+   "unit": "seconds",
+   "mark": "bar",
+   "lim": [
+    0,
+    110
+   ],
+   "rows": [
+    {
+     "label": "Off",
+     "values": [
+      47.25
+     ],
+     "role": "base"
+    },
+    {
+     "label": "On",
+     "values": [
+      38.45
+     ],
+     "role": "change"
+    }
+   ]
+  }
+ ]
+}

@@ -50,42 +50,41 @@ static int DbgShot(const char* tag, char* out, int cap) {
     return ok;
 }
 static volatile LONG* DbgStopCounter(void) { uint64_t g = 0; if (!GrRd64(Grva(0x4759910), &g) || !g) return 0; return (volatile LONG*)(g + (TrIsDlc2() ? 0x598u : 0x590u) + 4 * 3); }
-static __attribute__((noinline)) float DbgTimeScale(void) { uint64_t g = 0; float v = -1.0f; if (GrRd64(Grva(0x4759910), &g) && g) { __try { v = *(volatile float*)(g + (TrIsDlc2() ? 0x62Cu : 0x624u)); } __except (EXCEPTION_EXECUTE_HANDLER) { } } return v; }
+#include "../common/stop_request.h"
+#include "../common/game_time.h"  // DbgTimeScale (shared with the Combat tool)
 static __attribute__((noinline)) void DbgFreeze(int on) {
     volatile LONG* c = DbgStopCounter(); if (!c) { Log("DBG FREEZE: no frame manager"); return; }
     __try {
-        if (on) { InterlockedIncrement(c); InterlockedExchange(&g_dbg_frozen, 1); }
-        else { LONG v; do { v = *c; if (v <= 0) break; } while (InterlockedCompareExchange(c, v - 1, v) != v); InterlockedExchange(&g_dbg_frozen, 0); }
+        if (on) { N3StopAdd(c); InterlockedExchange(&g_dbg_frozen, 1); }
+        else { N3StopTake(c); InterlockedExchange(&g_dbg_frozen, 0); }
     } __except (EXCEPTION_EXECUTE_HANDLER) { Log("DBG FREEZE: stop counter write faulted"); }
 }
 static DWORD WINAPI DbgThread(LPVOID p) {
-    (void)p; int fWas = 1, bWas = 1;  // ignore keys already held at start
-    Log("DBG hotkeys (#9658): freeze VK 0x%X, BUG HERE VK 0x%X, shots -> %s", g_dbg_freeze_vk, g_dbg_bug_vk, g_dbg_dir);
+    (void)p; static N3Key kFreeze, kBug;  // this thread's own: it takes screenshots, and BUG HERE has to work when the game thread hangs
+    Log("DBG hotkeys (#9658): freeze and BUG HERE on, shots -> %s", g_dbg_dir);
     for (;;) {
         Sleep(30);
-        HWND w = GetForegroundWindow(); DWORD pid = 0; if (w) GetWindowThreadProcessId(w, &pid);
-        int fg = pid == GetCurrentProcessId();
-        int f = fg && g_dbg_freeze_vk && (GetAsyncKeyState(g_dbg_freeze_vk) & 0x8000), b = fg && g_dbg_bug_vk && (GetAsyncKeyState(g_dbg_bug_vk) & 0x8000);
-        if (f && g_pst_live && !g_dbg_frozen && g_dbg_freeze_vk == g_fz_vk_freeze) f = 0;  // user #22589: in Practice this key drives the Practice freeze (FzKeyThread)
-        if (f && !fWas) {
+        int f = N3KeyPressed(&kFreeze, "Training", "Debug", "FreezeKey") != 0; const int b = N3KeyPressed(&kBug, "Training", "Debug", "BugKey") != 0;
+        { const char* w = N3InputWhy(); if (w) Log("KEYS: %s", w); }
+        if (f && g_pst_live && !g_dbg_frozen) f = 0;  // user #22589: in Practice this key drives the Practice freeze (FzKeys)
+        if (f) {
             int on = !g_dbg_frozen; LONG n = InterlockedIncrement(&g_dbg_n); char line[1400], shot[MAX_PATH + 96];
             if (on) { DbgFreeze(1); DbgBossLine(line, sizeof line); Sleep(120); DbgShot("freeze", shot, sizeof shot);
-                Log("DBG FREEZE ON #%ld (F9; time scale now %.3f, 0 = frozen): %s; screenshot %s", n, DbgTimeScale(), line, shot); }
-            else { DbgBossLine(line, sizeof line); DbgFreeze(0); Log("DBG FREEZE OFF #%ld (F9): %s", n, line); }
+                Log("DBG FREEZE ON #%ld (time scale now %.3f, 0 = frozen): %s; screenshot %s", n, DbgTimeScale(), line, shot); }
+            else { DbgBossLine(line, sizeof line); DbgFreeze(0); Log("DBG FREEZE OFF #%ld: %s", n, line); }
         }
-        if (b && !bWas) {
+        if (b) {
             LONG n = InterlockedIncrement(&g_dbg_n); char line[1400], shot[MAX_PATH + 96];
-            DbgBossLine(line, sizeof line); Log("BUG HERE #%ld (F8)%s: %s", n, g_dbg_frozen ? " (frozen)" : "", line);
+            DbgBossLine(line, sizeof line); Log("BUG HERE #%ld%s: %s", n, g_dbg_frozen ? " (frozen)" : "", line);
             DbgShot("bug", shot, sizeof shot); Log("BUG HERE #%ld screenshot %s", n, shot);
         }
-        fWas = f; bWas = b;
     }
     return 0;
 }
 
 // user #13274: our mod menus pause the game during Boss Matches and Practice. Same stop counter as the F9 freeze above (the game's own pause:
 // time scale 0, logic and render keep running), held by its own flag so it never releases an F9 freeze or the native pause.
-// Held only while (1) the EngineFix mod menu is open (Nioh3EngineFix_MenuOpen, polled every 30 ms on this thread), (2) a Training / Boss Match
+// Held only while (1) the mod menu is open (menustate's menu_open, polled every 30 ms on this thread), (2) a Training / Boss Match
 // boss actor is alive in the scene, and (3) nothing time-driven is running: no load, arena swap / prewarm, return trip, fade, arena settle,
 // summon or queued summon request. Released the moment any of these ends (closing the menu releases within 30 ms), and before a Return.
 // [Training] MenuPause = 0 turns it off. See TECH_DEBT.md (live acceptance pending).
@@ -93,8 +92,8 @@ static int g_cfg_menupause = 1;
 static __attribute__((noinline)) void MenuFreeze(int on, const char* why) {
     volatile LONG* c = DbgStopCounter(); if (!c) return;
     __try {
-        if (on) { if (InterlockedCompareExchange(&g_menu_frozen, 1, 0) == 0) InterlockedIncrement(c); else return; }
-        else { if (InterlockedCompareExchange(&g_menu_frozen, 0, 1) != 1) return; LONG v; do { v = *c; if (v <= 0) break; } while (InterlockedCompareExchange(c, v - 1, v) != v); }
+        if (on) { if (InterlockedCompareExchange(&g_menu_frozen, 1, 0) == 0) N3StopAdd(c); else return; }
+        else { if (InterlockedCompareExchange(&g_menu_frozen, 0, 1) != 1) return; N3StopTake(c); }
     } __except (EXCEPTION_EXECUTE_HANDLER) { Log("MENU PAUSE: stop counter write faulted"); return; }
     Log("MENU PAUSE %s (%s; time scale now %.3f)", on ? "ON" : "OFF", why, DbgTimeScale());
 }
@@ -107,20 +106,12 @@ static int MenuPauseActorPresent(uint64_t a) {
     int dead = 0; uint64_t hp = 0, max = 0;
     return a && ActorInTable(a) && !ActorDeadNow(a, &dead, &hp, &max) && max && hp;
 }
-static uint64_t MlpMenuActor(void);  // move_list_panel_game.h: the Shift + M Move list page's boss actor while that page is open, else 0
 static int MenuPauseBossPresent(void) {
-    { const uint64_t ma = MlpMenuActor(); if (ma && MenuPauseActorPresent(ma)) return 1; }  // user 2026-12-23 a field boss without a HUD bar yet
     for (int s = 0; s < N3T_SLOTS; ++s)
         if (SlotAlive(s) && MenuPauseActorPresent(g_slot_act[s])) return 1;
     uint64_t actors[8]; const int n = KbCollect(actors, 8, 0);
     for (int i = 0; i < n; ++i) if (MenuPauseActorPresent(actors[i])) return 1;
     return 0;
-}
-static volatile LONG g_menu_pause_allowed;
-static volatile DWORD g_menu_pause_checked;
-N3T_API int Nioh3Training_MenuPauseAllowed(void) {
-    const DWORD checked = g_menu_pause_checked;
-    return checked && (DWORD)(GetTickCount() - checked) < 250 && g_menu_pause_allowed;
 }
 static DWORD WINAPI MenuPauseThread(LPVOID p) {
     (void)p; Log("MENU PAUSE (#13274): on while the mod menu is open in a Boss Match / Practice session");
@@ -128,8 +119,12 @@ static DWORD WINAPI MenuPauseThread(LPVOID p) {
         Sleep(30);
         const int open = GateMenuOpen(), busy = open ? MenuPauseBusy() : 0;
         const int live = open && !busy && MenuPauseBossPresent();
-        InterlockedExchange(&g_menu_pause_allowed, live);
-        g_menu_pause_checked = GetTickCount();
+        {   // 2.0.28 layers audit: the menu's freeze reads this ctx key (shared/session_ctx.h)
+            static int was = -1;
+            const Nioh3CoreApi* c = N3ToolCore();
+            if (c && (live || was != 0)) c->ctx_set(N3CTX_TR_MENU_PAUSE, live ? (int64_t)GetTickCount64() : 0);
+            was = live;
+        }
         const int want = g_cfg_menupause && open && live && !busy;
         if (want && !g_menu_frozen) MenuFreeze(1, "mod menu opened");
         else if (!want && g_menu_frozen) MenuFreeze(0, !open ? "mod menu closed" : !live ? "session ended" : "a load / swap / summon started");
@@ -139,17 +134,13 @@ static DWORD WINAPI MenuPauseThread(LPVOID p) {
 
 #include "../boss_vitals/boss_vitals_game.h"  // user #14320/#14323/#14324: per-boss HP / Ki controls (Boss A / B pages)
 #include "repeat_probe_game.h"  // human 2026-12-10 [Debug] RepeatProbe: boss repeat timeline (log only)
-#include "ap_info_game.h"  // human 2026-12-07 Arts Proficiency tracking (always, read-only) + info panel ([ArtsProficiency] Info, default 0)
+// tools batch B: no AP tracker here (the Style Meter and the Info panel each run their own, common/ap_tracker.h)
 #include "../practice/practice_stats_game.h"  // user #22389: player infinite Ki, damage multipliers, boss Ki drain
-#include "rush_speed_game.h"  // Boss Rush modifiers: speed events, health / damage, move cancelling (after practice_stats_game.h: its hooks)
-#include "dps_access.h"  // human 2026-12-08 DPS meter lives in Nioh3DpsMeter.dll (TASK #197455); after practice_stats_game.h (Ki hook)
-#include "fm_access.h"  // frame probe, frame meter and negative Ki meter live in Nioh3FrameMeter.dll (TASK #196146)
-#include "sm_access.h"  // #126502 style meter lives in Nioh3StyleMeter.dll. Training calls the table (TASK #196044).
-#include "cc_access.h"  // human 2026-12-10 crouch cancel trainer ([CrouchCancel] On, default 0): Nioh3SoulCores.dll (TASK #197465); after the style meter table (g_tmc ids)
+#include "meter_link.h"  // tools batch B: the meters are their own mods (Frames / Combat tools); the trainers feed from the Frames tool
 #include "beyond_inf_game.h"  // human 2026-12-15 Beyond Infinity timing overlay ([BeyondInfinity] On, default 0)
 #include "ki_pulse_game.h"  // human 2026-12-15 Ki Pulse timing trainer ([KiPulseTrainer] On, default 0)
-#include "attack_overlay_game.h"  // human 2026-12-20: Attack names overlay ([AttackOverlay] On, default 0)
 #include "stone_penance_game.h"  // human 2026-12-17 Stone of Penance +value pick ([StoneOfPenance], default -1 = off)
+#include "skill_unlock_game.h"   // Player tab: Unlock all Martial Arts & Ninjutsu
 #include "metadata_actors_game.h"
 #include "autobind/autobind_game.h"  // pc2 #23565: automatic boss action-file binding ([Debug] AutoBind, default 1, log only)
 #include "moves/auto_moves_game.h"  // pc2 #23907: runtime boss move list from the loaded action file ([Debug] AutoMoves, default 1)

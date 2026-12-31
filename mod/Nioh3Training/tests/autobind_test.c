@@ -6,6 +6,10 @@
 #include <assert.h>
 #include "../../training/autobind/autobind.h"
 int main(void) {
+ /* human-boss family rules (were in frame_meter_ki_test.c; rule 12: Training's rules, Training's test) */
+ assert(AbHumanFamily("CP_HUMAN_COMMON")==1 && AbHumanFamily("CP_HUMAN_KATANA")==2 && !AbHumanFamily("CE_BOSS"));
+ assert(AbComposedHuman(0,1,1,80,100));
+ assert(!AbComposedHuman(1,1,1,100,100) && !AbComposedHuman(0,0,1,100,100) && !AbComposedHuman(0,1,0,100,100) && !AbComposedHuman(0,1,1,79,100) && !AbComposedHuman(0,1,1,0,0));
     char t[] = "# c\nAAA\tCE_A_00\t5\t11111111,22222222,4E21,4E22,4E23\nBBB\tCE_B_00\t3\t22222222,4E21,9000\r\nCCC\t?\t4\t4E21,4E22,4E23,4E24\n";
     AbTable tb; assert(AbLoad(&tb, t) == 3);
     assert(tb.f[0].n == 5 && AbHas(&tb.f[0], 0x4E22) && AbHas(&tb.f[0], 0x11111111) && !AbHas(&tb.f[0], 0x4E24) && !strcmp(tb.f[1].chr, "CE_B_00") && tb.f[1].n == 3);

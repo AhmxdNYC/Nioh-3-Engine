@@ -1,11 +1,13 @@
 #!/bin/sh
-# Run from the Nioh 3 folder (or pass it). Turns the mod back on. Does not touch saves or ini files.
+# Run from the Nioh 3 folder or its Nioh3Engine folder (or pass it). Turns the mod back on. Does not touch saves or ini files.
 # Same as "Put the mod back.cmd".
 # A test may set NIOH3_RESTORE_SKIP_RUNNING_CHECK=1. A normal run never does.
 ROOT=${1:-$(dirname "$0")}
 cd "$ROOT" 2>/dev/null || { echo "Folder not found: $ROOT"; exit 3; }
+# 2.0.28: this file may lie in the Nioh3Engine folder; the game is then the folder above.
+[ -f Nioh3.exe ] || [ ! -f ../Nioh3.exe ] || cd .. || exit 3
 if [ ! -f Nioh3.exe ]; then
-  echo "Put this file in the Nioh 3 folder, next to Nioh3.exe."
+  echo "Put this file in the Nioh 3 folder, next to Nioh3.exe, or in its Nioh3Engine folder."
   echo "Nothing was changed."
   exit 3
 fi

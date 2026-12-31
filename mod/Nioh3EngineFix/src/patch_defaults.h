@@ -56,7 +56,7 @@ inline std::string MigrateWrite(const wchar_t* sec, const wchar_t* key, const wc
     return b;
 }
 
-// One-time versioned default (same pattern as DSDefaultV/LoadFixDefaultV): inis written by older versions carry an explicit 0
+// One-time versioned default (same pattern as DSDefaultV/WalkFixDefaultV): inis written by older versions carry an explicit 0
 // for keys an older packaged ini shipped as 0 and the current one ships on (list = cpufix_flip_keys.h, rule #155562; keys that
 // never shipped 0 keep the user's 0). Main PC ini #155410: AABB/J1/LK + 11 more = 0. Flip an explicit 0 to the shipped value once, then stamp
 // CpuFixDefaultV = 1 so a later manual 0 sticks. Missing keys need no write (PatchIniInt reads the shipped value). The stamp is
@@ -124,18 +124,6 @@ inline std::string MigrateSpinCutDefaults(const wchar_t* ini) {
         if (I(L"Patches", L"FGOnWine", -99999) == 0) note += MigrateWrite(L"Patches", L"FGOnWine", L"-1", ini);
         WritePrivateProfileStringW(L"Patches", L"SpinCutDefaultV", L"1", ini);
     }
-    return note;
-}
-
-// #192866 (GH #237 device lost, no breadcrumbs): [Debug] Dred shipped 0 (off) up to v1.8.x and now ships 1 (DRED page-fault data
-// only; 2 = + auto-breadcrumbs). install_mod.py keeps an upgraded user's ini, so its explicit Dred = 0 is the old shipped value:
-// flip it to 1 once and stamp [Debug] DredDefaultV = 1, so a later manual 0 sticks. 1 / 2 and a missing key (read as 1) are left
-// alone. Returns one "ini migrate: Dred 0->1" line per flip.
-inline std::string MigrateDiagDefaults(const wchar_t* ini) {
-    std::string note;
-    if (!ini || (int)GetPrivateProfileIntW(L"Debug", L"DredDefaultV", 0, ini) >= 1) return note;
-    if ((int)GetPrivateProfileIntW(L"Debug", L"Dred", -99999, ini) == 0) note += MigrateWrite(L"Debug", L"Dred", L"1", ini);
-    WritePrivateProfileStringW(L"Debug", L"DredDefaultV", L"1", ini);
     return note;
 }
 

@@ -3,11 +3,6 @@
 // Settings (saved in Nioh3Training.ini [Practice], every one defaults OFF / 100 % except NegKiMeter / FrameMeterReadout / KiWindow = ON):
 //   PS_PLAYER_INF_KI   PlayerInfiniteKi    0/1    player Ki (stamina) refilled to max whenever it drops (st+0xAC = st+0xB0, Player::RecoverStamina 5FB5C8)
 //   PS_DMG_DEALT       DamageDealtPct      10..1000 HP damage of hits whose attacker is the player (x0.1 .. x10) x pct / 100
-//   PS_SOUL_DMG        SoulCoreDamagePct   10..1000, default 200 = 2x (TASK #136831, human #136823/#136827) (TASK #136492, human #136487) HP damage of hits whose attacker is a soul-core yokai (Boss Rematch
-//                                         Nioh3BossRematch_SoulCoreActorIs, same team as the player) on anyone but the player. One value for every core,
-//                                         everywhere (not only Practice). Live: a form hit is NOT the player's own, so 'Damage I deal' never scaled it.
-//   PS_SOUL_DMG_TF     SoulCoreTransformDamagePct 10..1000, default 400 = 4x (TASK #148044, human #148021/#148041): the same hits while a Soul
-//                                         Transformation form runs (BR SoulCoreActorIs == 2); SoulCoreDamagePct (default 2x) is then the summons' value.
 //   PS_DMG_TAKEN       DamageTakenPct      0..1000 HP damage of hits whose attacker is a Training boss (x0 .. x10) x pct / 100 ('Damage boss deals')
 //   PS_BOSS_KI_DRAIN   BossKiDrainPerSec   0..1000 Training bosses lose this much Ki per second (0 = off; floor Ki 0.5 = one hit from a break)
 //   PS_BOSS_SPEED     BossSpeedPct        10..300 Training/Rematch boss animation speed (ComputeMotionSpeed 134E68 hook, notes/boss-speed-lever-22389.md)
@@ -42,17 +37,8 @@
 //                     Other = No hit / Pending / Empty, Timing = Action start / Total frames / Stun, Ki = Ki Pulse / Ki debt / Perfect, IFrames = the 4 I FR entries
 #pragma once
 #include <stdint.h>
-enum { PS_PLAYER_INF_KI = 0, PS_DMG_DEALT = 1, PS_DMG_TAKEN = 2, PS_BOSS_KI_DRAIN = 3, PS_BOSS_SPEED = 4, PS_PLAYER_INF_NIN = 5, PS_PLAYER_SPEED = 6, PS_FRAME_METER = 7, PS_KI_DEALT = 8, PS_ONE_HIT_KI = 9, PS_PLAYER_METER = 10, PS_HOLD_KI_BREAK = 11, PS_TIME_OF_DAY = 12, PS_WEATHER = 13, PS_KI_LOG = 14, PS_HOLD_KI_V2 = 15, PS_KI_FLOOR = 16, PS_NEG_KI_METER = 17, PS_FRAME_LEGEND = 18, PS_FRAME_READOUT = 19, PS_FRAME_KI = 20, PS_KI_WINDOW = 21, PS_FRAME_IFR = 22,
-       // human #38180 frame-meter visibility: PLAYER row + one key (legend) entry group each, all default ON
-       PS_FRAME_PROW = 23, PS_KEY_STARTUP = 24, PS_KEY_ACTIVE = 25, PS_KEY_RECOVERY = 26, PS_KEY_UNBLOCK = 27, PS_KEY_GRAB = 28, PS_KEY_OTHER = 29, PS_KEY_TIMING = 30, PS_KEY_KI = 31, PS_KEY_IFR = 32,
-       PS_FRAME_STYLE = 33, PS_FRAME_SIZE = 34, PS_PLAYER_INF_SOUL = 35, PS_SOUL_DMG = 36, PS_SOUL_DMG_TF = 37,
-       // human #156704: whole frame meter size (%, Row and Ring) and position (-1 = automatic; X = centre in % of the window width, Y = top in %)
-       PS_FRAME_SCALE = 38, PS_FRAME_X = 39, PS_FRAME_Y = 40,
-       PS_DARK_REALM = 41,  // human #156969/#156988: boss fight held in the Dark Realm (darkrealm_game.h)
-       PS_BOSS_NUMBERS = 42,  // human 2026-12-03: boss HP / Ki numbers on screen (boss_numbers_game.h)
-       PS_N = 43 }; // append-only ABI: 0 Row (default), 1 Ring
-enum { PS_TOD_STEPS = 48 };  // 00:00 .. 23:30 in 30-min steps (internal 1..48; 0 = Stock)
-enum { PS_WX_STOCK = 0, PS_WX_CLEAR = 1, PS_WX_OVERCAST = 2, PS_WX_RAIN = 3, PS_WX_STORM = 4, PS_WX_SNOW = 5, PS_WX_N = 6 };
+#include "../shared/pst_ids.h"  // the PS_* ids (the Nioh3Training_PracticeStatGet / Set ABI) live in mod/shared: other mods use them too
+#include "../common/env_weather.h"  // time of day / weather presets and the sky field writes (shared with the Weather mod, rule 12)
 // One row per setting (index = PS_*; append-only like the enum): default, lowest, highest, ON/OFF toggle. Rewrite M7: was three ternary
 // chains (PstIsToggle / PstDefault / PstClamp); the rows were generated from them and tests/practice_stats_test.c checks every id.
 // An id outside 0..PS_N-1 keeps the old fallback: default 0, range 0..1000, not a toggle.
@@ -94,18 +80,28 @@ static const PstSpec kPstSpec[] = {
     {   0,   0,    1, 1},  // 33 PS_FRAME_STYLE
     {   0,   0,    2, 0},  // 34 PS_FRAME_SIZE
     {   0,   0,    1, 1},  // 35 PS_PLAYER_INF_SOUL
-    { 200,  10, 1000, 0},  // 36 PS_SOUL_DMG
-    { 400,  10, 1000, 0},  // 37 PS_SOUL_DMG_TF
+    {   0,   0,    0, 0},  // 36 PS_FREE_36 (no setting)
+    {   0,   0,    0, 0},  // 37 PS_FREE_37 (no setting)
     { 100,  50,  150, 0},  // 38 PS_FRAME_SCALE
     {  -1,  -1,  100, 0},  // 39 PS_FRAME_X
     {  -1,  -1,   90, 0},  // 40 PS_FRAME_Y
     {   0,   0,    1, 1},  // 41 PS_DARK_REALM (human #156969/#156988)
     {   0,   0,    1, 1},  // 42 PS_BOSS_NUMBERS (human 2026-12-03)
+    {   0,   0,    1, 1},  // 43 PS_AP_FULL
+    {   0,   0,    1, 1},  // 44 PS_AP_HOLD
 };
 typedef char PstSpecRowsMatchEnum[sizeof kPstSpec / sizeof kPstSpec[0] == PS_N ? 1 : -1];
 static inline const PstSpec* PstSpecOf(int what) { static const PstSpec other = {0, 0, 1000, 0}; return what >= 0 && what < PS_N ? &kPstSpec[what] : &other; }
 static inline int PstIsToggle(int what) { return PstSpecOf(what)->toggle; }
 typedef struct { int v[PS_N]; } PstCfg;
+// PS_AP_FULL / PS_AP_HOLD: everywhere offline (no mode lock; Training on and surely offline: online 1 yes, 0 no, -1 unknown)
+// PstApWhy: the first condition that says no, for the log; 0 = they run.
+static inline const char* PstApWhy(int set, int modOn, int live, int bossMatch, int online) {
+    (void)live; (void)bossMatch;
+    return !set ? "both switches are off" : !modOn ? "Training is off"
+         : online > 0 ? "online play" : online < 0 ? "cannot tell whether this is online play" : 0;
+}
+static inline int PstApOn(int set, int modOn, int live, int bossMatch, int online) { return !PstApWhy(set, modOn, live, bossMatch, online); }
 static inline int PstDefault(int what) { return PstSpecOf(what)->def; }  // #38077: NegKiMeter + KiWindow overlays default OFF; style defaults Row
 static inline void PstDefaults(PstCfg* c) { for (int i = 0; i < PS_N; ++i) c->v[i] = PstDefault(i); }
 static inline int PstClamp(int what, int v) { const PstSpec* p = PstSpecOf(what); return v < p->lo ? p->lo : v > p->hi ? p->hi : v; }
@@ -126,7 +122,7 @@ static inline int PstStep(int what, int v, int dir) {
         for(int i = n - 1; i >= 0; --i) if(sc[i] < v) return sc[i];
         return sc[0];
     }
-    static const int dmg[] = {0, 10, 25, 50, 75, 100, 125, 150, 200, 300, 400, 500, 1000};  // 400: TASK #148044 transform default  // PS_DMG_DEALT starts at 10 (PstClamp); PS_KI_DEALT / PS_DMG_TAKEN at 0
+    static const int dmg[] = {0, 10, 25, 50, 75, 100, 125, 150, 200, 300, 400, 500, 1000};  // PS_DMG_DEALT starts at 10 (PstClamp); PS_KI_DEALT / PS_DMG_TAKEN at 0
     static const int drain[] = {0, 5, 10, 20, 30, 50, 100, 200, 500, 1000};  // Ki per second (a boss's max Ki is ~1000)
     static const int spd[] = {10, 25, 50, 75, 100, 125, 150, 200, 300};
     static const int depth[] = {0, 50, 100, 150, 200, 300, 500, 1000};  // Ki floor depth, % of the stock floor
@@ -139,14 +135,8 @@ static inline int PstStep(int what, int v, int dir) {
     if (dir < 0) { for (int i = n - 1; i >= 0; --i) if (st[i] < v) return PstClamp(what, st[i]); return PstClamp(what, st[0]); }
     return v;
 }
-// Scaled HP damage of one hit. Only positive damage is scaled (0 / negative = heal or no-op, untouched); 100 % = unchanged; rounds to nearest;
-// a positive hit at a non-zero % never rounds down to 0; never overflows int.
-static inline int PstScaleDmg(int dmg, int pct) {
-    if (dmg <= 0 || pct == 100) return dmg;
-    if (pct <= 0) return 0;
-    const int64_t r = ((int64_t)dmg * pct + 50) / 100;
-    return r < 1 ? 1 : r > 0x7FFFFFFF ? 0x7FFFFFFF : (int)r;
-}
+// The hit scale (PstScaleDmg) and the play-rate scale (PstSpeedScale) moved to the Combat tool: tools/combat/combat_calc.h
+// N3CbScaleDmg / N3CbSpeedScale (the tool applies them; Training answers the %).
 // Ki drain for one tick of dtMs at rate Ki per second: new Ki (floor 0.5, so a drain alone never makes the 'bare' Ki-0 break KiBreakBareFix cancels).
 // Returns 1 = write *out. Never on a Ki-broken / dead boss, in the KiBreakNoFinisher HP-0 window, or while that boss's infinite Ki holds it (infKi wins).
 static inline int PstKiDrain(int rate, int dtMs, int dead, int window, int broken, int infKi, float cur, float max, float* out) {
@@ -162,12 +152,6 @@ static inline int PstPlayerKiRefill(int on, float cur, float max) {
     if (!on || !(max > 0.0f) || max > 100000.0f || !(cur >= -100000.0f && cur <= 100000.0f)) return 0;
     return cur < max - 0.5f;
 }
-// Boss speed: factor applied to a motion play rate (pct 100 = unchanged). Garbage native rates (NaN / negative / huge) are passed through untouched,
-// and a hit-stop 0 stays 0.
-static inline float PstSpeedScale(int pct, float native) {
-    if (pct == 100 || !(native > 0.0f) || native > 100.0f) return native;
-    return native * (float)PstClamp(PS_PLAYER_SPEED, pct) / 100.0f;
-}
 // Player infinite ninjutsu: 1 = write cur = max for this gauge (same sanity bounds as the Ki refill; max <= 0 means the slot is unused).
 static inline int PstNinjutsuFill(int on, float cur, float max) {
     if (!on || !(max > 0.0f) || max > 100000.0f || !(cur >= -100000.0f && cur <= 100000.0f)) return 0;
@@ -175,12 +159,12 @@ static inline int PstNinjutsuFill(int on, float cur, float max) {
 }
 // Damage multiplier of one hit by ATTACKER side (hit apply 327DEC: attacker = 325F40(hit) = owner character of [hit+0x198], victim = [hit+0x1C8]).
 // Player's hits on someone else -> dealt; a Training boss's hits -> boss; anyone else (allies, NPCs, the player hurting itself, unknown attacker) -> 100.
-// TASK #136492: a soul-core yokai's hit on anyone but the player uses 'Soul core damage' (soul %); otherwise unchanged (100).
-static inline int PstSoulDmgPct(int atkSoul, int vicPlayer, int soul) { return atkSoul && !vicPlayer ? soul : 100; }
 static inline int PstDmgPct(int atkPlayer, int atkBoss, int vicPlayer, int dealt, int boss) {
     if (atkPlayer) return vicPlayer ? 100 : dealt;
     return atkBoss ? boss : 100;
 }
+// This % on top of the % the hit has from another user of the Combat tool (100 = none): they multiply, neither wipes the other out.
+static inline int PstPctOnTop(int have, int mine) { const int64_t p = (int64_t)have * mine / 100; return p > 100000 ? 100000 : (int)p; }
 // user #22588 Ki damage of one hit (KiDamage 844604(K = victim st+0x98, xmm1 = amount) at 329E9D in the hit apply 327DEC; KiDamage = KiSetCur(cur - amount)).
 // Scaled only when the PLAYER is the attacker and the victim is not the player (same sides as PstDmgPct 'Damage I deal'). Only a positive amount is
 // scaled (0 / negative / NaN untouched); 100 % = unchanged; 0 % = no Ki damage.
@@ -266,71 +250,7 @@ static inline int PstBossMatchEffective(int what, int stored, int bossMatch) {
     return bossMatch && PstBossMatchMutates(what) ? PstBossMatchNeutral(what) : stored;
 }
 static inline int PstBossMatchSaved(int what, int stored, int bossMatch) { (void)what; (void)bossMatch; return stored; }
-// user #22942 Time of day / Weather (notes/training-time-of-day-22942.md). S = the active RenderConfig ([[B+0x4751490]]->+0x28 = GetActiveSessionObj
-// 164188), the r8 of RenderFrameSettingsApply 39B570; the game does not advance the clock (TimeSpanPerDay ~1e20 s, AutoDateTimeStepType 0 every frame).
-// SkylightDateTime S+0xB0 = fraction of a day (0.5 = noon), read by SkySunMoonDirections 5EBD08 as max(+B0, 0); it is not clamped above 1, so keep < 1.
-// ini TimeOfDayMin (-1 = Stock, else minutes 0..1439, rounded down to 30 min) <-> internal 0 (Stock) / 1..48.
-static inline int PstTodFromIni(int min) { if (min < 0) return 0; if (min > 1439) min = 1439; return min / 30 + 1; }
-static inline int PstTodToIni(int v) { v = PstClamp(PS_TIME_OF_DAY, v); return v ? (v - 1) * 30 : -1; }
-static inline int PstTodMinutes(int v) { return PstTodToIni(v); }  // -1 = Stock
-static inline float PstTodFraction(int v) { const int m = PstTodMinutes(v); return m < 0 ? -1.0f : (float)m / 1440.0f; }
+// Time of day / Weather: common/env_weather.h (PstTod*, PstWeather*, PstEnv*).
 // ini <-> internal for every PS_* (identity except time of day); the ini default of a key = PstToIni(what, PstDefault(what)).
 static inline int PstFromIni(int what, int ini) { return what == PS_TIME_OF_DAY ? PstTodFromIni(ini) : PstClamp(what, ini); }
 static inline int PstToIni(int what, int v) { return what == PS_TIME_OF_DAY ? PstTodToIni(v) : v; }
-static inline const char* PstWeatherName(int w) {
-    static const char* const n[PS_WX_N] = {"Stock", "Clear", "Overcast", "Rain", "Storm", "Snow"};
-    return w >= 0 && w < PS_WX_N ? n[w] : "?";
-}
-// Weather fields of S (re/out/renderconfig_fields.tsv; the storm targets are the ones the native storm lerp 39BED0 writes on the same S).
-enum { PS_EF_CLOUDY, PS_EF_TEMP, PS_EF_HUMID, PS_EF_PRECIP, PS_EF_FOG, PS_EF_HAZE, PS_EF_CLEAR, PS_EF_RAINDROP, PS_EF_FOGSCATTER, PS_EF_GUST, PS_EF_GUSTINT, PS_EF_TREEWIND, PS_EF_N };
-static inline uint32_t PstEnvFieldOff(int f) {
-    static const uint32_t o[PS_EF_N] = {0x7C, 0x80, 0x84, 0x88, 0x8C, 0x90, 0x98, 0x15C8, 0x13C8, 0xF70, 0xF84, 0x1968};
-    return f >= 0 && f < PS_EF_N ? o[f] : 0;
-}
-// Value of field f for weather preset w: 1 = write *out, 0 = leave the stock value (Stock writes nothing). Values from the shipped preset ranges
-// (Cloudy 0.3..1, Precipitation 0..0.25, Temperature -50..20) and the 39BED0 storm targets (fog key-light scatter 12, gust 750 / 550, tree wind x2).
-static inline int PstWeatherValue(int w, int f, float* out) {
-    float v = 0.0f; int set = 0;
-    switch (w) {
-    case PS_WX_CLEAR:
-        set = f == PS_EF_CLOUDY || f == PS_EF_CLEAR || f == PS_EF_FOG || f == PS_EF_HAZE || f == PS_EF_PRECIP || f == PS_EF_RAINDROP;
-        v = f == PS_EF_CLOUDY ? 0.3f : f == PS_EF_CLEAR ? 1.0f : 0.0f; break;
-    case PS_WX_OVERCAST: case PS_WX_RAIN: case PS_WX_STORM: case PS_WX_SNOW:
-        set = f == PS_EF_CLOUDY || f == PS_EF_CLEAR || f == PS_EF_HUMID || f == PS_EF_PRECIP || f == PS_EF_RAINDROP;
-        v = f == PS_EF_CLOUDY ? 1.0f : f == PS_EF_HUMID ? 0.7f : 0.0f;
-        if (w != PS_WX_OVERCAST && f == PS_EF_PRECIP) v = w == PS_WX_STORM ? 0.25f : 0.2f;
-        if (w != PS_WX_OVERCAST && f == PS_EF_RAINDROP) v = 1.0f;
-        if (w == PS_WX_STORM && (f == PS_EF_FOGSCATTER || f == PS_EF_GUST || f == PS_EF_GUSTINT || f == PS_EF_TREEWIND)) {
-            set = 1; v = f == PS_EF_FOGSCATTER ? 12.0f : f == PS_EF_GUST ? 750.0f : f == PS_EF_GUSTINT ? 550.0f : 2.0f; }
-        if (w == PS_WX_SNOW && f == PS_EF_TEMP) { set = 1; v = -20.0f; }
-        break;
-    default: break;
-    }
-    if (set) *out = v;
-    return set;
-}
-// Display sky scope (#38871): 0 = no memory access (unknown/loading/non-active object),
-// 1 = release our previous override only (no player or event scene), 2 = apply selected overrides.
-// There is deliberately no Practice-session input. eventScene also means unknown event-signature state.
-static inline int PstEnvScope(int gameStateKnown, int loading, int activeObject, int playerPresent, int eventScene) {
-    if (!gameStateKnown || loading || !activeObject) return 0;
-    return playerPresent && !eventScene ? 2 : 1;
-}
-// One overridden float of S, written every frame after the native fill. Stock is remembered so switching back restores it even if the game does NOT
-// re-fill S each frame (open question of the plan): stock = the value seen whenever it differs from what we wrote last frame (= the game wrote it).
-// Release: the first frame without an override; restores stock only if S still holds our last write (else the game already re-filled it).
-typedef struct { float stock, last; uint8_t wrote, haveStock; uint32_t refills, frames; } PstEnvField;
-static inline float PstEnvApply(PstEnvField* e, float cur, float want) {
-    if (!e->wrote || cur != e->last) { e->stock = cur; e->haveStock = 1; if (e->wrote) e->refills++; }
-    if (e->wrote) e->frames++;
-    e->last = want; e->wrote = 1;
-    return want;
-}
-static inline int PstEnvRelease(PstEnvField* e, float cur, float* out) {
-    const int r = e->wrote && e->haveStock && cur == e->last && cur != e->stock;
-    if (r) *out = e->stock;
-    e->wrote = 0; e->refills = e->frames = 0;
-    return r;
-}
-// Sanity of a read: a float S field is finite and within a loose bound (garbage pointer guard; the shipped values are within -50..1000).
-static inline int PstEnvSane(float v) { return v == v && v > -100000.0f && v < 100000.0f; }

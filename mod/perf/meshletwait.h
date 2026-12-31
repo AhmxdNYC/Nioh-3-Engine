@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <cstdint>
 #include <cstring>
+#include "../shared/ef/waitspin.h"
 
 // Startup-only paired patch. The native caller still rechecks the completion byte.
 // No waiter-count gate: every completion signals its exact address, eliminating
@@ -45,6 +46,8 @@ struct State {
         // expected busy value inside WaitOnAddress; an earlier clear cannot sleep.
         uint8_t busy = *flag;
         if (!busy) return;
+        // [Tuning] WaitSpinUs (off by default): a short check first while a processor is free
+        if (waitspin::budget && waitspin::gate.Free() && waitspin::spinMw.Try(waitspin::budget, [&] { return *flag != busy; })) return;
         InterlockedIncrement(&rounds);
         if (!wait(flag, &busy, 1, 1)) {
             if (GetLastError() == ERROR_TIMEOUT) InterlockedIncrement(&timeouts);
@@ -73,6 +76,7 @@ struct TaskState {
         if (!enabled || !wait || !wake || !state) { Sleep(0); return; }
         LONG seen = *state;  // native 256 polls (and their kicks) already ran
         if (!(seen & 1)) return;
+        if (waitspin::budget && waitspin::gate.Free() && waitspin::spinAw.Try(waitspin::budget, [&] { return *state != seen; })) return;
         InterlockedIncrement(&rounds);
         if (!wait(state, &seen, sizeof(seen), 1)) {
             if (GetLastError() == ERROR_TIMEOUT) InterlockedIncrement(&timeouts);

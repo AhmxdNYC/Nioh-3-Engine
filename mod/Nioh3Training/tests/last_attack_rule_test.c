@@ -9,8 +9,8 @@
 #undef NDEBUG
 #include <assert.h>
 #include "../../training/moves/auto_moves_cmp.h"
-#include "../../move_catalog.h"
-#include "../../move_last_rule.h"
+#include "../../common/move_catalog.h"
+#include "../../common/move_last_rule.h"
 static uint8_t* ReadAll(const char* rel, uint32_t* n) {
     static const char* roots[] = {"../../data/extract", "../../../nioh3-engine/data/extract", "../../../../nioh3-engine/data/extract", "data/extract"};
     char p[512]; const char* env = getenv("N3_EXTRACT");

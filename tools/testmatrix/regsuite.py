@@ -10,8 +10,9 @@ Exit code: 0 only if every test passes (no --base), or no test fails on TREE tha
 import argparse, fnmatch, glob, os, re, subprocess, sys
 
 SETUP = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "tools", "msvc", "setup_x64.bat")
+# The tests of a mod: every folder below mod/ with a tests/ folder. These three name theirs differently.
+DEFAULT_GLOBS = ["tests/run_*.py", "tests/test_*.py", "tests/*_test.py"]
 GLOBS = {
-    "Nioh3BossRematch": ["tests/*.py"],
     "Nioh3EngineFix": ["tests/run_*.py", "tests/*_offline.py"],
     "Nioh3Training": ["tests/*_test.py", "tests/run_*.py"],
 }
@@ -30,7 +31,10 @@ def msvc_env():
 
 def tests_of(tree, only):
     out = []
-    for mod, pats in GLOBS.items():
+    mods = sorted(os.path.relpath(os.path.dirname(d), os.path.join(tree, "mod")).replace("\\", "/")
+                  for g in ("*", "tools/*") for d in glob.glob(os.path.join(tree, "mod", g, "tests")))
+    for mod in mods:
+        pats = GLOBS.get(mod, DEFAULT_GLOBS)
         d = os.path.join(tree, "mod", mod)
         seen = set()
         for p in pats:

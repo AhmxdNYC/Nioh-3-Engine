@@ -8,22 +8,22 @@
 ;   GpuOptSlow(self = rcx, setSlot = set*256 + slot, a1 = rdx, a2 = r8, a3 = r9)
 ; (emit the list's deferred barriers as one ResourceBarrier(n) call and/or record a trace entry), restores everything
 ; and returns into the thunk, which tail-jumps to the original method with the caller's exact registers and stack.
-; fast-testing (psoswap ShaderHot): GpuOptSlow gets a 6th argument, a pointer to the saved {r9, r8, rdx, rcx}; a value
-; it writes there is what the slow routine pops, so the original method runs with that argument (the PSO rebind).
+; GpuOptSlow gets a 6th argument, a pointer to the saved {r9, r8, rdx, rcx}; a value
+; it writes there is what the slow routine pops, so the original method runs with that argument.
 ; 1.7.29 (gimerge.cpp): the slow path is also taken for slots in gpuopt_hook2 and for every call on the list in
 ; gpuopt_hold; when GpuOptSlow returns non-zero (eax) the thunk returns to the caller WITHOUT calling the original
 ; (only ever for a void method: gimerge skips a held Dispatch). rax is volatile and not an argument: ABI-neutral
 ; (stack arguments of e.g. ExecuteIndirect / ClearDepthStencilView are untouched: rsp is back at its entry value).
 ; gpuopt_slowN has full x64 unwind info (PROC FRAME) and a plain ret epilogue; the thunks never move rsp except for
 ; that call, so they unwind as leaves. Stack walks and exceptions pass through correctly.
-; M5 F5: the hook clients behind gpuopt_hook..hook4 are listed in gpuopt.cpp kHookClients; GpuOptSlow runs them in the
+; M5 F5: the hook clients behind gpuopt_hook..hook5 are listed in gpuopt.cpp kHookClients; GpuOptSlow runs them in the
 ; order of its RunSlow<...> list (kSlowOrder). A new client adds a mask here, its cmp in THUNK, a row there.
 
 OPTION CASEMAP:NONE
 
 EXTERN GpuOptSlow:PROC
 
-PUBLIC gpuopt_vrs, gpuopt_pend, gpuopt_flush, gpuopt_hook, gpuopt_hook2, gpuopt_hook3, gpuopt_hook4, gpuopt_hook5, gpuopt_hold, gpuopt_trace, gpuopt_orig0, gpuopt_orig1, gpuopt_thunks0, gpuopt_thunks1
+PUBLIC gpuopt_vrs, gpuopt_pend, gpuopt_flush, gpuopt_hook, gpuopt_hook2, gpuopt_hook3, gpuopt_hook5, gpuopt_hold, gpuopt_trace, gpuopt_orig0, gpuopt_orig1, gpuopt_thunks0, gpuopt_thunks1
 
 GPUOPT_SLOTS EQU 96
 
@@ -38,7 +38,6 @@ gpuopt_trace  db 0                        ; 1 = every hooked call goes to GpuOpt
 gpuopt_hook   db GPUOPT_SLOTS dup(0)      ; 1 = this method always goes to GpuOptSlow (GP profiler: Begin/EndEvent, Close, Reset)
 gpuopt_hook2  db GPUOPT_SLOTS dup(0)      ; 1 = this method always goes to GpuOptSlow (gimerge: Dispatch, PSO, compute roots, ...)
 gpuopt_hook3  db GPUOPT_SLOTS dup(0)      ; 1 = this method always goes to GpuOptSlow (skipfx.cpp: [Debug] SkipFx diagnostic)
-gpuopt_hook4  db GPUOPT_SLOTS dup(0)      ; 1 = this method always goes to GpuOptSlow (psoswap ShaderHot: PSO argument rebind)
 gpuopt_hook5  db GPUOPT_SLOTS dup(0)      ; 1 = this method always goes to GpuOptSlow (fgstamp FgStamp = 3: first PSO per list, #168566)
 ALIGN 8
 gpuopt_hold   dq 0                        ; gimerge: the list with a held Dispatch - every call on it goes to GpuOptSlow
@@ -77,7 +76,7 @@ gpuopt_slow&S PROC FRAME
     mov     edx, r11d
     or      edx, S * 256                    ; setSlot
     lea     rax, [rsp+80h]                  ; regs = &saved {r9, r8, rdx, rcx}: GpuOptSlow may rewrite an argument
-    mov     qword ptr [rsp+28h], rax        ; 6th arg (ShaderHot rebinds the PSO argument; restored into the register below)
+    mov     qword ptr [rsp+28h], rax        ; 6th arg (a changed argument is restored into the register below)
     ; rcx = self (unchanged)
     call    GpuOptSlow                      ; eax = 1: skip the original method (kept through the restores below)
     movdqa  xmm0, xmmword ptr [rsp+30h]
@@ -107,8 +106,6 @@ gpuopt_t&S&_&I LABEL PROC
     cmp     byte ptr [gpuopt_hook2 + I], 0
     jne     slow
     cmp     byte ptr [gpuopt_hook3 + I], 0
-    jne     slow
-    cmp     byte ptr [gpuopt_hook4 + I], 0
     jne     slow
     cmp     byte ptr [gpuopt_hook5 + I], 0
     jne     slow

@@ -18,6 +18,7 @@
 #include "poolopt.h"
 #include "fewcores.h"
 #include "../shared/pattern_skip.h"
+#include "../shared/freeze_guard.h"
 
 namespace poolopt {
 namespace {
@@ -760,8 +761,8 @@ bool WriteCodeBytes(uintptr_t addr, const uint8_t* bytes, size_t len) {
     void* win = fit8 ? (void*)w8 : fit16 ? (void*)w16 : (void*)addr;
     const size_t wlen = fit8 ? 8 : fit16 ? 16 : len;
 
-    DWORD old = 0, tmp = 0;
-    if (!VirtualProtect(win, wlen, PAGE_EXECUTE_READWRITE, &old)) return false;
+    codepatch::PageUnlock page(win, wlen);
+    if (!page) return false;
     bool ok = false;
     if (fit8) {
         volatile LONG64* q = reinterpret_cast<volatile LONG64*>(w8);
@@ -779,7 +780,7 @@ bool WriteCodeBytes(uintptr_t addr, const uint8_t* bytes, size_t len) {
         memcpy((void*)addr, bytes, len);
         ok = true;
     }
-    VirtualProtect(win, wlen, old, &tmp);
+    page.Close();
     FlushInstructionCache(GetCurrentProcess(), win, wlen);
     return ok;
 }
@@ -865,7 +866,7 @@ bool BootInit(uintptr_t base, const wchar_t* iniPath, bool knownBuild, LogFn log
     g_wine = DetectWine();
     if (!base || !iniPath) return false;
 
-    const int mc = (int)patchdef::SecIniInt(L"Patches", L"MeshletCap", 4, iniPath);
+    const int mc = (int)patchdef::SecIniInt(L"Patches", L"MeshletCap", 0, iniPath);
     g_cfg.meshletCap = mc <= 0 ? 0 : (mc > 64 ? 64 : mc);
     const int maxFew = std::clamp((int)patchdef::SecIniInt(L"Tuning", L"FewCores_MaxCpus", 4, iniPath), 1, 64);
     int logCpus = 0;

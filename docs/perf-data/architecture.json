@@ -1,0 +1,136 @@
+{
+ "title": "Architecture 3.0: before and after the split",
+ "conditions": "Counted by tools/arch/arch.py on commits 470bf8ef2 (18 Nov), 91fdfa2c0 (20 Dec), 407c95618 (25 Dec) and 61d793ce9 (Arch 3.0, 28 Dec).",
+ "source": "py -I tools/arch/arch.py snapshot",
+ "cols": 2,
+ "panels": [
+  {
+   "title": "Links from mod to mod",
+   "unit": "links",
+   "mark": "bar",
+   "lim": [
+    0,
+    500
+   ],
+   "rows": [
+    {
+     "label": "20 Dec, before split (28 DLLs)",
+     "values": [
+      422
+     ],
+     "role": "base"
+    },
+    {
+     "label": "25 Dec, Arch 2.x (53 DLLs)",
+     "values": [
+      48
+     ],
+     "role": "second"
+    },
+    {
+     "label": "28 Dec, Arch 3.0 (51 DLLs)",
+     "values": [
+      13
+     ],
+     "role": "change"
+    }
+   ]
+  },
+  {
+   "title": "Undeclared links",
+   "unit": "links",
+   "mark": "bar",
+   "lim": [
+    0,
+    500
+   ],
+   "rows": [
+    {
+     "label": "20 Dec, before split (28 DLLs)",
+     "values": [
+      353
+     ],
+     "role": "base"
+    },
+    {
+     "label": "28 Dec, Arch 3.0 (51 DLLs)",
+     "values": [
+      0
+     ],
+     "role": "change"
+    }
+   ]
+  },
+  {
+   "title": "Engine Fix, share of all mod code",
+   "unit": "%",
+   "mark": "bar",
+   "lim": [
+    0,
+    100
+   ],
+   "rows": [
+    {
+     "label": "18 Nov, v1.8.23 (4 DLLs)",
+     "values": [
+      61.9
+     ],
+     "role": "base"
+    },
+    {
+     "label": "20 Dec, before split (28 DLLs)",
+     "values": [
+      52.5
+     ],
+     "role": "base"
+    },
+    {
+     "label": "25 Dec, Arch 2.x (53 DLLs)",
+     "values": [
+      16.3
+     ],
+     "role": "second"
+    },
+    {
+     "label": "28 Dec, Arch 3.0 (51 DLLs)",
+     "values": [
+      14.4
+     ],
+     "role": "change"
+    }
+   ]
+  },
+  {
+   "title": "Longest source file",
+   "unit": "lines",
+   "mark": "bar",
+   "lim": [
+    0,
+    9000
+   ],
+   "rows": [
+    {
+     "label": "18 Nov, v1.8.23 (4 DLLs)",
+     "values": [
+      7530
+     ],
+     "role": "base"
+    },
+    {
+     "label": "20 Dec, before split (28 DLLs)",
+     "values": [
+      6359
+     ],
+     "role": "base"
+    },
+    {
+     "label": "28 Dec, Arch 3.0 (51 DLLs)",
+     "values": [
+      2308
+     ],
+     "role": "change"
+    }
+   ]
+  }
+ ]
+}

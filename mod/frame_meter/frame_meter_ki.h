@@ -1,7 +1,7 @@
 // Per-frame Ki history uses the SAME clock/view/freeze boundaries as the boss row.
 #pragma once
 #include "frame_meter.h"
-#include "../negki_meter/negki_meter.h"
+#include "../common/negki_meter.h"
 #include <string.h>
 typedef struct { uint8_t cell[FM_CELLS], frozen[FM_CELLS]; int64_t last; uint8_t prev; int frozenN; } FmKi;
 static inline void FmKiReset(FmKi* k) { memset(k,0,sizeof *k); k->last=-1; }

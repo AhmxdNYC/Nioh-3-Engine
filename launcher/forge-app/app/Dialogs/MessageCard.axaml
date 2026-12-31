@@ -1,0 +1,14 @@
+<d:Card xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:s="using:Shrine" xmlns:app="using:Forge.App" xmlns:d="using:Forge.App.Dialogs" x:Class="Forge.App.Dialogs.MessageCard">
+  <Border Classes="card" Width="460">
+    <StackPanel>
+      <DockPanel Margin="0,0,0,10">
+        <Border Width="28" Height="28" CornerRadius="{StaticResource radiusRound}" Background="{StaticResource warnBgIcon}" Margin="0,0,12,0" VerticalAlignment="Center">
+          <TextBlock Text="!" Foreground="{StaticResource accentLight}" FontSize="{StaticResource fontFooter}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+        <TextBlock Name="Heading" Classes="title" VerticalAlignment="Center"/>
+      </DockPanel>
+      <TextBlock Name="Body" Classes="body" Margin="40,0,0,18"/>
+      <Button Name="Ok" Content="OK" MinWidth="86" Padding="16,7" HorizontalAlignment="Right" Click="Cancel"/>
+    </StackPanel>
+  </Border>
+</d:Card>

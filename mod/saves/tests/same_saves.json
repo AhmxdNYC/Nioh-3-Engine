@@ -1,0 +1,200 @@
+{
+ "log": [
+  "SaveFiles: title candidate promoted; Enabled=1 RealRoot=1; 1000ms stable + fresh action reads",
+  "SaveFiles: enabled=1 probe=0 native=1 known top-mode bytes=1",
+  "own paths: 1",
+  "SaveFiles: automatic library setup started (native)",
+  "SaveFiles: automatic library setup exited code=0 {\"state\": \"created\", \"slots\": [\"My current save\"], \"backup\": \"TEMP/WORK\\\\WORK\\\\Nioh3SaveManager\\\\library\\\\backups\\\\initial\", \"source_files\": 3, \"changed\": true}",
+  "first start: 1",
+  "== first start: 1 saves, note: 1 named saves. Pick a save to view switch options.",
+  "   My current save [in use]",
+  "SaveFiles: native backup dispatched slot=Backup-TIME",
+  "backup: 1",
+  "pending 1",
+  "SaveFiles: helper exited code=0 live=0 cancelled=0 native=1 {\"saved\": \"Backup-TIME\", \"files\": 3, \"real_root\": true}",
+  "done: 1",
+  "== after the backup: 2 saves, note: 2 named saves. Pick a save to view switch options.",
+  "   Backup-TIME",
+  "   My current save [in use]",
+  "SaveFiles: native live import dispatched slot=My current save",
+  "import: 1",
+  "SaveFiles: helper exited code=0 live=1 cancelled=0 native=1 {\"state\": \"imported\", \"slot\": \"My current save\", \"loaded\": false, \"target\": \"TEMP/WORK\\\\WORK\\\\KoeiTecmo\\\\NIOH3\\\\Savedata\\\\76561190000000123\\\\SAVEDATA01\", \"backup\": \"TEMP/WORK\\\\WORK\\\\Nioh3SaveManager\\\\library\\\\transactions\\\\live-ID\\\\backup\", \"stage\": \"TEMP/WORK\\\\WORK\\\\KoeiTecmo\\\\NIOH3.live-incoming-ID\", \"metadata\": {\"savedAt\": UNIXTIME, \"sha256\": \"05200b7f45ff718530bce4fd2a58b07b4393d79aa44ea16d26067d7614272046\", \"source_slot\": \"SAVEDATA00\", \"restamped\": true}, \"instruction\": \"Choose Load Game and select SAVEDATA01; Continue selects newest timestamp.\", \"gate_after\": \"idle\"}",
+  "SaveFiles: live soft reset requested (holder=ADDR app=ADDR)",
+  "done: 1",
+  "close menu 1",
+  "== after the import: 2 saves, note: 2 named saves. Pick a save to view switch options.",
+  "   Backup-TIME",
+  "   My current save [in use]",
+  "SaveFiles: native backup dispatched slot=Before the switch",
+  "second backup: 1",
+  "SaveFiles: helper exited code=0 live=0 cancelled=0 native=1 {\"saved\": \"Before the switch\", \"files\": 5, \"real_root\": true}",
+  "done: 1",
+  "SaveFiles: native backup dispatched slot=Before the switch",
+  "same name again: 1",
+  "SaveFiles: helper exited code=1 live=0 cancelled=0 native=1 Slot exists; never overwrite",
+  "done: 1 note: Refused; nothing overwritten: Slot exists; never overwrite",
+  "SaveFiles: native live import dispatched slot=Before the switch",
+  "switch: 1",
+  "SaveFiles: helper exited code=0 live=1 cancelled=0 native=1 {\"state\": \"imported\", \"slot\": \"Before the switch\", \"loaded\": false, \"target\": \"TEMP/WORK\\\\WORK\\\\KoeiTecmo\\\\NIOH3\\\\Savedata\\\\76561190000000123\\\\SAVEDATA02\", \"backup\": \"TEMP/WORK\\\\WORK\\\\Nioh3SaveManager\\\\library\\\\transactions\\\\live-ID\\\\backup\", \"stage\": \"TEMP/WORK\\\\WORK\\\\KoeiTecmo\\\\NIOH3.live-incoming-ID\", \"metadata\": {\"savedAt\": UNIXTIME, \"sha256\": \"aa0efec7d14a963ce78a2e9442627587053ecca0e32b4ea4b17204ba1bbb0ea4\", \"source_slot\": \"SAVEDATA01\", \"restamped\": true}, \"instruction\": \"Choose Load Game and select SAVEDATA02; Continue selects newest timestamp.\", \"gate_after\": \"idle\"}",
+  "SaveFiles: live soft reset requested (holder=ADDR app=ADDR)",
+  "done: 1",
+  "== after the switch: 3 saves, note: 3 named saves. Pick a save to view switch options.",
+  "   Backup-TIME",
+  "   Before the switch [in use]",
+  "   My current save",
+  "SaveFiles: native live import dispatched slot=My current save",
+  "cancelled import: 1",
+  "pending 0 note: Queued save operation cancelled.",
+  "SaveFiles: helper exited code=1 live=1 cancelled=1 native=1 Cancelled",
+  "done: 1 note: Cancelled: Cancelled",
+  "SaveFiles: native backup dispatched slot=Cancelled",
+  "cancelled backup: 1",
+  "SaveFiles: helper exited code=1 live=0 cancelled=1 native=1 Cancelled",
+  "done: 1",
+  "SaveFiles: native live import dispatched slot=My current save",
+  "import: 1",
+  "SaveFiles: helper exited code=1 live=1 cancelled=0 native=1 TITLE LEFT",
+  "left the title: note: Refused; nothing overwritten: TITLE LEFT",
+  "not at the title: 0 0 0",
+  "back: 1",
+  "SaveFiles: native live import dispatched slot=My current save",
+  "damaged copy: 1",
+  "SaveFiles: helper exited code=1 live=1 cancelled=0 native=1 Slot checksum/account mismatch",
+  "done: 1 note: Refused; nothing overwritten: Slot checksum/account mismatch",
+  "== end: 3 saves, note: 3 named saves. Pick a save to view switch options.",
+  "   Backup-TIME",
+  "   Before the switch [in use]",
+  "   My current save"
+ ],
+ "files": {
+  "KoeiTecmo/NIOH3/Savedata/76561190000000123/SAVEDATA00/BACKUP.BIN": [
+   "05200b7f45ff718530bce4fd2a58b07b4393d79aa44ea16d26067d7614272046"
+  ],
+  "KoeiTecmo/NIOH3/Savedata/76561190000000123/SAVEDATA00/SAVEDATA.BIN": [
+   "05200b7f45ff718530bce4fd2a58b07b4393d79aa44ea16d26067d7614272046"
+  ],
+  "KoeiTecmo/NIOH3/Savedata/76561190000000123/SAVEDATA01/BACKUP.BIN": [
+   "aa0efec7d14a963ce78a2e9442627587053ecca0e32b4ea4b17204ba1bbb0ea4"
+  ],
+  "KoeiTecmo/NIOH3/Savedata/76561190000000123/SAVEDATA01/SAVEDATA.BIN": [
+   "aa0efec7d14a963ce78a2e9442627587053ecca0e32b4ea4b17204ba1bbb0ea4"
+  ],
+  "KoeiTecmo/NIOH3/Savedata/76561190000000123/SAVEDATA02/BACKUP.BIN": [
+   "785a73a29dd2c9b1cab61f0bdc2471a2d7ed3b5ed096db2b7914be237f76dc87"
+  ],
+  "KoeiTecmo/NIOH3/Savedata/76561190000000123/SAVEDATA02/SAVEDATA.BIN": [
+   "785a73a29dd2c9b1cab61f0bdc2471a2d7ed3b5ed096db2b7914be237f76dc87"
+  ],
+  "KoeiTecmo/NIOH3/Savedata/76561190000000123/SYSTEMSAVEDATA00/SAVEDATA.BIN": [
+   "87da4c7c2a4ad53fa7cf3271faba03318cdd67c2a56f66e1308bfd9dade9d0f5"
+  ],
+  "Nioh3SaveManager/library/active.txt": [
+   "b77337e2f356125ccc4abf82025eec7dbff65d8843c4616aa6fc8b8f26381222"
+  ],
+  "Nioh3SaveManager/library/backups/initial/Savedata/76561190000000123/SAVEDATA00/BACKUP.BIN": [
+   "05200b7f45ff718530bce4fd2a58b07b4393d79aa44ea16d26067d7614272046"
+  ],
+  "Nioh3SaveManager/library/backups/initial/Savedata/76561190000000123/SAVEDATA00/SAVEDATA.BIN": [
+   "05200b7f45ff718530bce4fd2a58b07b4393d79aa44ea16d26067d7614272046"
+  ],
+  "Nioh3SaveManager/library/backups/initial/Savedata/76561190000000123/SYSTEMSAVEDATA00/SAVEDATA.BIN": [
+   "87da4c7c2a4ad53fa7cf3271faba03318cdd67c2a56f66e1308bfd9dade9d0f5"
+  ],
+  "Nioh3SaveManager/library/bootstrap.json": [
+   "d18ff575265a72ae396cbd289604e6a41d7679cbfa976f2503e018c030465bf0"
+  ],
+  "Nioh3SaveManager/library/cancel-bk-ID": [
+   "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  ],
+  "Nioh3SaveManager/library/cancel-live-ID": [
+   "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  ],
+  "Nioh3SaveManager/library/current/Savedata/76561190000000123/SAVEDATA00/BACKUP.BIN": [
+   "05200b7f45ff718530bce4fd2a58b07b4393d79aa44ea16d26067d7614272046"
+  ],
+  "Nioh3SaveManager/library/current/Savedata/76561190000000123/SAVEDATA00/SAVEDATA.BIN": [
+   "05200b7f45ff718530bce4fd2a58b07b4393d79aa44ea16d26067d7614272046"
+  ],
+  "Nioh3SaveManager/library/current/Savedata/76561190000000123/SYSTEMSAVEDATA00/SAVEDATA.BIN": [
+   "87da4c7c2a4ad53fa7cf3271faba03318cdd67c2a56f66e1308bfd9dade9d0f5"
+  ],
+  "Nioh3SaveManager/library/request-live-ID/receipt.json": [
+   "40649cd5d7143d4a24e5d7bf7f9525a7dfd4a83cf21012213e07aa7d334f7c5d",
+   "4ca675c2729e931ba0dc6f53812f79becb6fa652b5660d76d0ecbf346a8c4b81",
+   "5f96d04b4019a05acd233e1cfefce3822f24e3dd87a393fbaf13343b44daf7be",
+   "83cb7883c8a9596bf77038ef925caf135daa32e17daf731b4cd89a8e86750a65",
+   "9ff52baf976d585b7b5775397ca1f0aa3105d17f3484622fbfa360d8e53cb55e"
+  ],
+  "Nioh3SaveManager/library/sandbox.json": [
+   "1409815eb5d475c49405671e4b89a795253bdb43d88915e869328204cfa3b0d7"
+  ],
+  "Nioh3SaveManager/library/slots/Backup-TIME/data/Savedata/76561190000000123/SAVEDATA00/BACKUP.BIN": [
+   "05200b7f45ff718530bce4fd2a58b07b4393d79aa44ea16d26067d7614272046"
+  ],
+  "Nioh3SaveManager/library/slots/Backup-TIME/data/Savedata/76561190000000123/SAVEDATA00/SAVEDATA.BIN": [
+   "05200b7f45ff718530bce4fd2a58b07b4393d79aa44ea16d26067d7614272046"
+  ],
+  "Nioh3SaveManager/library/slots/Backup-TIME/data/Savedata/76561190000000123/SYSTEMSAVEDATA00/SAVEDATA.BIN": [
+   "87da4c7c2a4ad53fa7cf3271faba03318cdd67c2a56f66e1308bfd9dade9d0f5"
+  ],
+  "Nioh3SaveManager/library/slots/Backup-TIME/manifest.json": [
+   "d396b8cb305a51cec2fb8b1ea85ed7a20bc7c835f116a1d52d2efe37e8315d6d"
+  ],
+  "Nioh3SaveManager/library/slots/Before the switch/data/Savedata/76561190000000123/SAVEDATA00/BACKUP.BIN": [
+   "05200b7f45ff718530bce4fd2a58b07b4393d79aa44ea16d26067d7614272046"
+  ],
+  "Nioh3SaveManager/library/slots/Before the switch/data/Savedata/76561190000000123/SAVEDATA00/SAVEDATA.BIN": [
+   "05200b7f45ff718530bce4fd2a58b07b4393d79aa44ea16d26067d7614272046"
+  ],
+  "Nioh3SaveManager/library/slots/Before the switch/data/Savedata/76561190000000123/SAVEDATA01/BACKUP.BIN": [
+   "aa0efec7d14a963ce78a2e9442627587053ecca0e32b4ea4b17204ba1bbb0ea4"
+  ],
+  "Nioh3SaveManager/library/slots/Before the switch/data/Savedata/76561190000000123/SAVEDATA01/SAVEDATA.BIN": [
+   "aa0efec7d14a963ce78a2e9442627587053ecca0e32b4ea4b17204ba1bbb0ea4"
+  ],
+  "Nioh3SaveManager/library/slots/Before the switch/data/Savedata/76561190000000123/SYSTEMSAVEDATA00/SAVEDATA.BIN": [
+   "87da4c7c2a4ad53fa7cf3271faba03318cdd67c2a56f66e1308bfd9dade9d0f5"
+  ],
+  "Nioh3SaveManager/library/slots/Before the switch/manifest.json": [
+   "4474f30a2c4c26be22d74dedb1b4e2c6662400cb3c952fe6c8f61debe786b7a4"
+  ],
+  "Nioh3SaveManager/library/slots/My current save/data/Savedata/76561190000000123/SAVEDATA00/BACKUP.BIN": [
+   "05200b7f45ff718530bce4fd2a58b07b4393d79aa44ea16d26067d7614272046"
+  ],
+  "Nioh3SaveManager/library/slots/My current save/data/Savedata/76561190000000123/SAVEDATA00/SAVEDATA.BIN": [
+   "15ade3f2a66ff93aff0edf98b323ef59ba0eee2ea0ca1de06031d788064a1c87"
+  ],
+  "Nioh3SaveManager/library/slots/My current save/data/Savedata/76561190000000123/SYSTEMSAVEDATA00/SAVEDATA.BIN": [
+   "87da4c7c2a4ad53fa7cf3271faba03318cdd67c2a56f66e1308bfd9dade9d0f5"
+  ],
+  "Nioh3SaveManager/library/slots/My current save/manifest.json": [
+   "d396b8cb305a51cec2fb8b1ea85ed7a20bc7c835f116a1d52d2efe37e8315d6d"
+  ],
+  "Nioh3SaveManager/library/transactions/live-ID/backup/Savedata/76561190000000123/SAVEDATA00/BACKUP.BIN": [
+   "05200b7f45ff718530bce4fd2a58b07b4393d79aa44ea16d26067d7614272046",
+   "05200b7f45ff718530bce4fd2a58b07b4393d79aa44ea16d26067d7614272046"
+  ],
+  "Nioh3SaveManager/library/transactions/live-ID/backup/Savedata/76561190000000123/SAVEDATA00/SAVEDATA.BIN": [
+   "05200b7f45ff718530bce4fd2a58b07b4393d79aa44ea16d26067d7614272046",
+   "05200b7f45ff718530bce4fd2a58b07b4393d79aa44ea16d26067d7614272046"
+  ],
+  "Nioh3SaveManager/library/transactions/live-ID/backup/Savedata/76561190000000123/SYSTEMSAVEDATA00/SAVEDATA.BIN": [
+   "87da4c7c2a4ad53fa7cf3271faba03318cdd67c2a56f66e1308bfd9dade9d0f5",
+   "87da4c7c2a4ad53fa7cf3271faba03318cdd67c2a56f66e1308bfd9dade9d0f5"
+  ],
+  "Nioh3SaveManager/library/transactions/live-ID/backup.json": [
+   "a54a1b967d153ce86707476fb2851fd4c3f37fb11b10bbc4bc317d3d9b0027b2",
+   "f65f1801505a7ed63cdd53c6d747dbbc44bb792d85c2458f685ccf386a8b442b"
+  ],
+  "Nioh3SaveManager/library/transactions/live-ID/receipt.json": [
+   "5f96d04b4019a05acd233e1cfefce3822f24e3dd87a393fbaf13343b44daf7be",
+   "9ff52baf976d585b7b5775397ca1f0aa3105d17f3484622fbfa360d8e53cb55e"
+  ],
+  "Nioh3SaveManager/library/transactions/live-ID/backup/Savedata/76561190000000123/SAVEDATA01/BACKUP.BIN": [
+   "aa0efec7d14a963ce78a2e9442627587053ecca0e32b4ea4b17204ba1bbb0ea4"
+  ],
+  "Nioh3SaveManager/library/transactions/live-ID/backup/Savedata/76561190000000123/SAVEDATA01/SAVEDATA.BIN": [
+   "aa0efec7d14a963ce78a2e9442627587053ecca0e32b4ea4b17204ba1bbb0ea4"
+  ]
+ }
+}

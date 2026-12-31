@@ -32,6 +32,7 @@ using EclFn = void(__stdcall*)(ID3D12CommandQueue*, unsigned, ID3D12CommandList*
 
 void Configure(void (*log)(const char*, ...), int mode, int copyQueue);   // mode: [Patches] CBF (0 / 1 / 2)
 bool Installed();
+void Stop();                         // no more submissions come to OnEcl: the ring bases go back at the next table call
 bool WantsEclHook();                 // osd installs its ExecuteCommandLists hook for us
 volatile uint32_t* Switch();         // live on / off
 volatile uint32_t* QueueSwitch();    // live 0 = DIRECT prologue, 1 = COPY queue

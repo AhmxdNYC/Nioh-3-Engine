@@ -1,6 +1,6 @@
 // rushhud_calc.h - Boss Rush HUD, the user's pick (D:\uo-scratch\brhud-mock: mid-run V2 = mock_r4.py, end screen Design B = mock_sm.py):
 // the texts built from an N3RushHud snapshot and where each piece goes on a W x H back buffer. Pure (no Windows, no D3D): the drawing
-// (osd/rushhud.h) measures each text with GDI and passes the sizes in; Nioh3EngineFix/tests/rushhud_test.cpp checks texts and places.
+// (osd/rushhud.h) measures each text with GDI and passes the sizes in; tools/menu/tests/rushhud_test.cpp checks texts and places.
 //   Mid-run (V2): top-right, no box / panel / backing. Right edge x = 1890, top y = 186 at 1920 x 1080, everything scaled by H / 1080
 //   (as the Style Meter scales), right edge kept 30 px (scaled) from the screen's right edge on any width. From the right: a 32 px count
 //   (bosses left, red -> gold Ethereal ramp; between bosses the countdown seconds, white) with a small "left" / "sec" under it; to its
@@ -28,6 +28,9 @@ constexpr int kEndTagPx = 14, kEndTagTrack = 6, kEndTitlePx = 84, kEndStatsPx = 
 constexpr float kEndTagDy = -104.0f, kEndTitleBaseDy = 1.0f, kEndStatsDy = 46.0f, kEndBarDy = 82.0f, kEndBarW = 280.0f, kEndBarH = 5.0f;
 constexpr int kEndNotePx = 14;
 constexpr float kEndNoteDy = 92.0f;                            // "New best!": its cell top, just under the bar, inside the band
+constexpr int kEndStylePx = 16;                                // 2.0.28 the Style line (N3RushHud.style, version 4): the stats look, smaller
+constexpr float kEndStyleDy = 92.0f, kEndStyleShift = 24.0f;   // ... in the note's place under the bar; the note and the band's bottom move
+                                                               // down kEndStyleShift when it is there (nothing moves without it)
 // the title's baseline: the mock draws it 'mm' at cy - 18 with Palatino Linotype BI 84 px (FreeType ascent 62, descent 24) -> baseline
 // cy - 18 + (62 - 24) / 2 = cy + 1. Placed by baseline because GDI's cell metrics for Palatino differ (cell-centred sat 14 px low).
 constexpr float kBandUp = 120.0f, kBandDown = 110.0f;          // the soft band: centre line -120 .. +110
@@ -78,10 +81,13 @@ struct RunText {
     char label[8] = "";
     bool ramp = false;     // the count in the Ethereal ramp (fight); else flat white (countdown)
 };
+// the sender's own word for the run; an older or silent sender keeps "BOSS RUSH"
+template <size_t N> inline void TagText(const N3RushHud& h, char (&t)[N]) { if (h.version >= 6 && h.tag[0]) snprintf(t, N, "%.*s", (int)sizeof h.tag - 1, h.tag); }
 // false = nothing to draw (not a run snapshot)
 inline bool BuildRunText(const N3RushHud& h, RunText& t) {
     t = RunText{};
     if (h.mode != N3HUD_RUN) return false;
+    TagText(h, t.tag);
     const char* boss = h.boss[0] ? h.boss : "?";
     if (h.nextSecs > 0) {           // between bosses: "Next: <boss>", the seconds, "sec"
         snprintf(t.name, sizeof t.name, "Next: %s", boss);
@@ -142,14 +148,57 @@ inline RunLayout PlaceRun(unsigned W, unsigned H, const Meas* m, const RunPlace&
     return L;
 }
 
+// ---- mid-run, version 5: the run's cards (Boss Rush "Run picks"), small lines under the HUD, right edges on the HUD's right edge; the first (the
+// score) in gold. No room below (a HUD placed at the bottom): above it. ----
+constexpr int kPickLines = 14, kPickPx = 14;
+constexpr float kPickDy = 60.0f, kPickGap = 6.0f;  // the first line's cell top below the HUD's top; the gap above the HUD otherwise
+struct PickText { char s[kPickLines][48] = {}; int n = 0; };
+inline PickText BuildPickText(const N3RushHud& h) {
+    PickText t;
+    if (h.version < 5 || h.mode != N3HUD_RUN) return t;
+    int lines = 0;
+    for (int i = 0; i < (int)sizeof h.picks && h.picks[i];) {  // not terminated: cut
+        int e = i;
+        while (e < (int)sizeof h.picks && h.picks[e] && h.picks[e] != '\n') ++e;
+        if (lines < kPickLines) snprintf(t.s[lines], sizeof t.s[0], "%.*s", e - i, h.picks + i);
+        ++lines;
+        i = e < (int)sizeof h.picks && h.picks[e] ? e + 1 : e;
+    }
+    t.n = lines > kPickLines ? kPickLines : lines;
+    if (lines > kPickLines) snprintf(t.s[kPickLines - 1], sizeof t.s[0], "and %d more", lines - kPickLines + 1);
+    return t;
+}
+// places the lines (m: their sizes) into e and makes the run HUD's bitmap big enough for them
+inline void PlacePicks(RunLayout& L, unsigned W, unsigned H, const Meas* m, int n, Elem* e, const RunPlace& p = RunPlace{}) {
+    int all = 0, wide = 0;
+    for (int i = 0; i < n; ++i) { all += m[i].h; if (m[i].w > wide) wide = m[i].w; }
+    if (!all || L.bw <= 0) return;
+    const int rx = RunRight(W, H, p);
+    int y = RunTop(H, p) + Px(kPickDy, L.u);
+    if (y < L.by + L.bh) y = L.by + L.bh;
+    if (y + all + L.shadow > (int)H && L.by - Px(kPickGap, L.u) - all >= 0) y = L.by - Px(kPickGap, L.u) - all;
+    int x0 = rx - wide - 2, y0 = y - 2, x1 = rx + L.shadow + 2, y1 = y + all + L.shadow + 2;
+    for (int i = 0; i < n; ++i) { e[i] = {rx - m[i].w, y, m[i].w, m[i].h, m[i].w > 0}; y += m[i].h; }
+    if (L.bx < x0) x0 = L.bx;
+    if (L.by < y0) y0 = L.by;
+    if (L.bx + L.bw > x1) x1 = L.bx + L.bw;
+    if (L.by + L.bh > y1) y1 = L.by + L.bh;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > (int)W) x1 = (int)W;
+    if (y1 > (int)H) y1 = (int)H;
+    L.bx = x0; L.by = y0; L.bw = x1 - x0; L.bh = y1 - y0;
+}
+
 // ---- end screen (Design B) ----
-enum { kETag = 0, kETitle, kEStats, kENote, kEndElems };
+enum { kETag = 0, kETitle, kEStats, kENote, kEStyle, kEndElems };
 enum { kSegPending = 0, kSegCleared = 1, kSegDied = 2 };
 struct EndText {
     char tag[16] = "BOSS RUSH";
     char title[32] = "";
     char stats[128] = "";
     char note[32] = "";      // "" = no line
+    char style[96] = "";     // the Style line ("" = no line; a version < 4 sender: none)
     int segs = 0;
     int seg[kMaxSegs] = {};
 };
@@ -157,6 +206,7 @@ struct EndText {
 inline bool BuildEndText(const N3RushHud& h, EndText& t) {
     t = EndText{};
     if (h.mode != N3HUD_SUMMARY) return false;
+    TagText(h, t.tag);
     if (h.outcome == N3HUD_OUT_CLEARED) snprintf(t.title, sizeof t.title, "Cleared!");
     else if (h.outcome == N3HUD_OUT_DIED) snprintf(t.title, sizeof t.title, "Defeated");
     else snprintf(t.title, sizeof t.title, "%s", h.outcomeText[0] ? h.outcomeText : "Run ended");
@@ -171,6 +221,7 @@ inline bool BuildEndText(const N3RushHud& h, EndText& t) {
     const char* inf = (h.infHp & N3HUD_INFHP_ON) ? "   \xC2\xB7   infinite health" : (h.infHp & N3HUD_INFHP_CANTDIE) ? "   \xC2\xB7   can't die" : "";
     snprintf(t.stats, sizeof t.stats, "%d/%d bosses   \xC2\xB7   %s   \xC2\xB7   %s%s", h.cleared, h.total, tm, d, inf);
     snprintf(t.note, sizeof t.note, "%.*s", (int)sizeof h.note - 1, h.note);  // an older sender's snapshot reaches here with it zeroed (RushHudSet)
+    if (h.version >= 4) snprintf(t.style, sizeof t.style, "%.*s", (int)sizeof h.style - 1, h.style);  // likewise (zeroed); not terminated: cut
     t.segs = h.total < 0 ? 0 : h.total > kMaxSegs ? kMaxSegs : h.total;
     for (int i = 0; i < t.segs; ++i)
         t.seg[i] = i < n && h.split[i].state == N3HUD_SPLIT_CLEARED ? kSegCleared : i < n && h.split[i].state == N3HUD_SPLIT_DIED ? kSegDied : kSegPending;
@@ -201,10 +252,12 @@ inline EndLayout PlaceEnd(unsigned W, unsigned H, const Meas* m) {
     if (m[kETag].w > 0) L.e[kETag] = {cx - m[kETag].w / 2, cy + Px(kEndTagDy, u), m[kETag].w, m[kETag].h, true};
     if (m[kETitle].w > 0) L.e[kETitle] = {cx - m[kETitle].w / 2, cy + Px(kEndTitleBaseDy, u) - m[kETitle].asc, m[kETitle].w, m[kETitle].h, true};
     if (m[kEStats].w > 0) L.e[kEStats] = {cx - m[kEStats].w / 2, cy + Px(kEndStatsDy, u), m[kEStats].w, m[kEStats].h, true};
-    if (m[kENote].w > 0) L.e[kENote] = {cx - m[kENote].w / 2, cy + Px(kEndNoteDy, u), m[kENote].w, m[kENote].h, true};
+    const float styleDy = m[kEStyle].w > 0 ? kEndStyleShift : 0.0f;  // the Style line takes the place under the bar, the note goes under it
+    if (m[kEStyle].w > 0) L.e[kEStyle] = {cx - m[kEStyle].w / 2, cy + Px(kEndStyleDy, u), m[kEStyle].w, m[kEStyle].h, true};
+    if (m[kENote].w > 0) L.e[kENote] = {cx - m[kENote].w / 2, cy + Px(kEndNoteDy + styleDy, u), m[kENote].w, m[kENote].h, true};
     L.barW = Px(kEndBarW, u); L.barH = Px(kEndBarH, u); if (L.barH < 2) L.barH = 2;
     L.barX = cx - L.barW / 2; L.barY = cy + Px(kEndBarDy, u);
-    L.bandY0 = cy - Px(kBandUp, u); L.bandY1 = cy + Px(kBandDown, u);
+    L.bandY0 = cy - Px(kBandUp, u); L.bandY1 = cy + Px(kBandDown + styleDy, u);
     int y0 = L.bandY0, y1 = L.bandY1;
     for (const Elem& e : L.e) if (e.on) { if (e.y - L.blur < y0) y0 = e.y - L.blur; if (e.y + e.h + L.blur > y1) y1 = e.y + e.h + L.blur; }
     if (L.barY + L.barH + 2 > y1) y1 = L.barY + L.barH + 2;
@@ -237,9 +290,10 @@ inline uint64_t Key(const N3RushHud& h, unsigned W, unsigned H) {
         RunText t; BuildRunText(h, t);
         const RunPlace p = PlaceOf(h); mix(&p, sizeof p);
         mix(t.tag, sizeof t.tag); mix(t.name, sizeof t.name); mix(t.num, sizeof t.num); mix(t.label, sizeof t.label); const uint8_t r = t.ramp; mix(&r, 1);
+        const PickText pk = BuildPickText(h); mix(pk.s, sizeof pk.s);
     } else if (h.mode == N3HUD_SUMMARY) {
         EndText t; BuildEndText(h, t);
-        mix(t.tag, sizeof t.tag); mix(t.title, sizeof t.title); mix(t.stats, sizeof t.stats); mix(t.note, sizeof t.note); mix(&t.segs, sizeof t.segs); mix(t.seg, sizeof t.seg);
+        mix(t.tag, sizeof t.tag); mix(t.title, sizeof t.title); mix(t.stats, sizeof t.stats); mix(t.note, sizeof t.note); mix(t.style, sizeof t.style); mix(&t.segs, sizeof t.segs); mix(t.seg, sizeof t.seg);
     }
     mix(&h.mode, sizeof h.mode); mix(&W, sizeof W); mix(&H, sizeof H);
     return k;

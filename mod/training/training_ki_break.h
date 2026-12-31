@@ -47,9 +47,8 @@ static void AlDump(void) {
     for (int i = 0; i < g_al_n; ++i) fprintf(f, "%u\t0x%X\t%u\t%u\t%lu\r\n", g_al[i].chr, g_al[i].id, g_al[i].entries, g_al[i].samples, (unsigned long)g_al[i].ms);
     fclose(f);
 }
-#include "move_states_game.h"  // user 2026-12-23 Pick a move to repeat - move states ([Summon] MoveStates, default 0)
-#include "../boss_moves.h"
-#include "../move_catalog.h"  // pc2 #23907: live move catalogue (runtime game data over the optional hand tables)
+#include "../common/boss_moves.h"
+#include "../common/move_catalog.h"  // pc2 #23907: live move catalogue (runtime game data over the optional hand tables)
 static int g_cfg_handmoves = 1;  // [Debug] HandMoves: 1 = seed the catalogue with the hand tables (fallback), 0 = nothing by hand
 // user #13786: one MOVE line per finished boss action of a catalogued boss (not capped like ACTLOG): what the boss actually did, its kind
 // (attack / wind-up / link / twitch / movement from boss_moves.h), how long it really ran and whether a Training REPEAT forced it.
@@ -93,7 +92,7 @@ static int AiDecRead(uint64_t actor, uint64_t algo, uint64_t ctrl, AiDecSnap* s)
         const int dlc2 = TrIsDlc2();
         const uint32_t d30 = dlc2 ? 0x30u : 0u;
         s->plan = *(volatile short*)(algo + (dlc2 ? 0x1436u : 0x1426u));
-        s->beh = *(volatile int*)(algo + (dlc2 ? 0x1AE8u : 0x1AA8u));
+        s->beh = AiBehaviour(algo);
         s->atk = *(volatile int*)(algo + (dlc2 ? 0xFB4u : 0xF9Cu));
         s->t1554 = *(volatile float*)(algo + 0x1554u + d30);
         s->t1930 = *(volatile float*)(algo + 0x1930u + d30);
@@ -136,7 +135,7 @@ static void AiDecTick(uint64_t actor, uint64_t algo, uint64_t ctrl, uint32_t chr
     char line[480]; AiDecFormat(line, sizeof line, nm, chr, &now);
     Log("%s", line);
 }
-static void MvPlanSeen(uint64_t a, uint32_t chr, uint64_t ai, uint32_t id, int started, DWORD now);  // moves/move_combo.h: plan -> action learning
+#include "moves/move_states_game.h"  // in which state a boss uses a move
 static __attribute__((noinline)) void ActLogTick(void) {
     if (!g_cfg_actlog) return;
     DWORD now = GetTickCount(); if (now - g_al_lastTick < 40) return; g_al_lastTick = now;
@@ -156,19 +155,17 @@ static __attribute__((noinline)) void ActLogTick(void) {
         if (g_alw[s].valid) {
             int b = AlSlot(chr, g_alw[s].id); if (b >= 0) { g_al[b].samples++; g_al[b].ms += now - g_alw[s].seen; }
         }
-        MvPlanSeen(a, chr, ai, id, g_alw[s].valid && g_alw[s].id != id, now);  // user 2026-12-25 16:2x: which plan started which action
         if (!g_alw[s].valid || g_alw[s].id != id) {
             int b = AlSlot(chr, id); if (b >= 0) g_al[b].entries++;
             if (g_alw[s].valid) MoveDoneLog(chr, g_alw[s].id, id, now - g_alw[s].t);
-            MsTrChange(s, a, chr, g_alw[s].valid, g_alw[s].id, id, g_alw[s].valid ? now - g_alw[s].t : 0);  // user 2026-12-23 move states (off: returns)
             if (InterlockedIncrement(&g_al_lines) < 3000) Log("ACTLOG boss %p chr %u: action 0x%X (prev 0x%X, ran %lu ms)", (void*)a, chr, id, g_alw[s].valid ? g_alw[s].id : 0xFFFFFFFF, g_alw[s].valid ? now - g_alw[s].t : 0UL);
             g_alw[s].id = id; g_alw[s].t = now; g_al_dirty = 1;
+            MstSee(s, a, chr, id);
         }
         g_alw[s].valid = 1; g_alw[s].seen = now;
         { uint64_t algo = 0; if (!Rd64(ai + 0x50, &algo)) algo = 0; AiDecTick(a, algo, ctrl, chr); }  // #177453 / #177454, not the ACTLOG line above
     }
     if (g_al_dirty && now - g_al_lastDump > 10000) { g_al_lastDump = now; g_al_dirty = 0; AlDump(); }
-    MsTrTick(now);
 }
 // Boss-specific Training menu preferences, selection veto and commit backstop.
 #define MV_CHASE_MAX (N3T_SLOTS + 1)  // user #14309: one chase entry per Training boss
@@ -198,25 +195,20 @@ static void AgDrillFace(uint64_t a);  // aggro.h, user #14147: Stand still + agg
 #define DR_HAND(chr, id, cur) MvHandFlow(chr, id, cur)  // human #122193: Stand still Flow
 #define DR_SEQ(chr) Nioh3Training_GetMoveRepeatSeq(chr)  // user #14546: a sequence repeat is forced by MvRepTick, not the drill
 #include "drill.h"  // user #13529: move drill in the Stand still stance
-#include "pl_access.h"  // human #122228 Player log ([Record] PlayerLog): Nioh3PlayerLog.dll (TASK #197465)
-// Boss aggro / Reset boss position live in Nioh3EnemyAI.dll (TASK #195909). Wrappers are in ea_access.h.
+// human #122228 Player log ([Record] PlayerLog): mod/playerlog (batch F: it ticks itself from Core, Training has no part in it)
+// Boss aggro / Reset boss position: training/aggro.h (declared in aggro_decl.h).
 static int IhIdleStance(void) { return InterlockedCompareExchange(&g_ih_idle_stance, 0, 0) != 0; }
 static int TrActive(void) { return g_tr.active; }
-static int SlotIdleDefault(void) { return g_tr.active && g_tr.practice; }
+static int TrMatchHeld(void) {  // a boss match that runs as its own mission (GameState v3 broker)
+    const N3GameStateApi* gs = (const N3GameStateApi*)N3SvcGet(N3ToolCore(), N3_GAMESTATE_SVC, 3);
+    return gs && N3_SVC_HAS(gs, N3GameStateApi, match_held_on) && gs->match_held_on && gs->match_held_on();
+}
+static int SlotIdleDefault(void) { return BvDummy(g_tr.active, g_tr.practice, TrMatchHeld()); }  // a boss put there now is a training dummy
 static volatile LONG g_st_due, g_st_idle, g_st_armed, g_st_bmgen;
 static void BossMatchDefaults(void) {
-    if (g_tr.practice) { BossMatchRestore("Practice session"); return; }
+    if (g_tr.practice) return;
     InterlockedExchange(&g_st_armed, 0); // discard an old Training timer, never replay it after a match
     InterlockedIncrement(&g_bm_gen);  // #59523: blocks / repeats / timer set from now on apply to this match
-    if (!g_bmd_on) { g_bmd_on = 1; g_bmd_loot = g_cfg_loot; g_bmd_nofin = g_cfg_nofin; }
-    Log("BOSS MATCH defaults (#38077): boss CPU-controlled, BossLoot %d -> 0, KiBreakNoFinisher %d -> 0 (restored when the match ends)", g_cfg_loot, g_cfg_nofin);
-    g_cfg_loot = 0; g_cfg_nofin = 0;
-}
-// #38077: back to the user's own BossLoot / KiBreakNoFinisher after a Boss Match (an explicit menu change updates only its own stashed preference).
-static void BossMatchRestore(const char* why) {
-    if (!g_bmd_on) return;
-    g_bmd_on = 0; g_cfg_loot = g_bmd_loot; g_cfg_nofin = g_bmd_nofin;
-    Log("BOSS MATCH defaults restored (%s): BossLoot %d, KiBreakNoFinisher %d", why, g_cfg_loot, g_cfg_nofin);
 }
 // user #14304 (log 20:07:16 'IDLEHOLD stop new summon ... owned 1' -> the session boss got its AI back and attacked with the new one): a summon
 // during a Training session hands the Stand-still session boss to the slot hold (SPH_TRAINING) instead of IhStop giving its AI back.

@@ -8,7 +8,7 @@ setup = next((p for p in (REPO / "tools/msvc/setup_x64.bat", pathlib.Path(r"D:/n
 srcs = " ".join(f'"{ROOT / s}"' for s in ("tests/fgstamp3_harness.cpp", "../perf/fgstamp.cpp"))
 exe = OUT / "fgstamp3_harness.exe"
 batch = OUT / "fgstamp3_build.cmd"
-batch.write_text('@echo off\n' + (f'call "{setup}" >nul\nif errorlevel 1 exit /b 1\n' if setup else '') +
+batch.write_text('@echo off\n' + (f'call "{setup}" >nul || exit /b 1\n' if setup else '') +
     f'cl /nologo /O2 /MT /EHsc /std:c++17 /W4 /permissive- /DUNICODE /D_UNICODE {srcs} /Fo"{OUT}\\\\" /Fe"{exe}" /link d3d12.lib kernel32.lib\nexit /b %errorlevel%\n')
 r = subprocess.run(["cmd.exe", "/d", "/c", str(batch)], capture_output=True, text=True)
 if r.returncode:

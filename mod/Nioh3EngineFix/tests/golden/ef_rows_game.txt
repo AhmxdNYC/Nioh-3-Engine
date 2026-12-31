@@ -1,0 +1,192 @@
+== start
+Real speed below the frame cap||ON|B0D98A|R|1
+Normal length of slow moments in moves||ON|B0D98A|R|1
+Max queued frames (input lag vs FPS)||game (?)|98A3AA|SR|0
+Frame Warp (Beta)||OFF|98A3AA|R|0
+Limit CPU worker threads (handhelds)||off|98A3AA|SR|0
+Add extra worker threads (<=12-thread CPUs)||OFF|98A3AA|R|0
+== help
+When the PC cannot reach the frame cap, the game keeps its real speed instead of running slower.|Changes timing, not the picture. Applies now. Off while online.
+Below the frame cap, the slow part of some moves (jumps, many enemy moves) lasts its normal time instead of too long.|Only while 'Real speed below the frame cap' is on. Changes timing, not the picture. Applies now.
+How many finished frames may queue before display (game default: 1). Higher values can smooth FPS when GPU-limited, at the cost of extra input lag.|Same visuals. Applies now (Linux/Proton: after a restart). No measured FPS gain.
+Re-projects generated frames using your latest camera movement to reduce input lag. Screen edges and fast-moving objects may show minor artifacts.|Experimental. Only works with FSR frame generation. Off by default. Applies now.
+Caps how many worker threads the game starts (try 10, then 8) to leave more power for integrated graphics on handhelds.|Experimental. Same visuals. Applies at next launch. No measured FPS gain.
+Keeps three additional worker threads active on processors with 12 threads or fewer.|Experimental. Same visuals. Applies at next launch. No measured FPS gain.
+== press VRR
+0: Real speed below the frame cap||OFF|98A3AA|R|0
+0: Real speed below the frame cap||ON|B0D98A|R|1
+1: Real speed below the frame cap||OFF|98A3AA|R|0
+1: Real speed below the frame cap||ON|B0D98A|R|1
+1: Real speed below the frame cap||OFF|98A3AA|R|0
+1: Real speed below the frame cap||ON|B0D98A|R|1
+-1: Real speed below the frame cap||OFF|98A3AA|R|0
+-1: Real speed below the frame cap||ON|B0D98A|R|1
+-1: Real speed below the frame cap||OFF|98A3AA|R|0
+-1: Real speed below the frame cap||ON|B0D98A|R|1
+-1: Real speed below the frame cap||OFF|98A3AA|R|0
+0: Real speed below the frame cap||ON|B0D98A|R|1
+== press HitStopFix
+0: Normal length of slow moments in moves||OFF|98A3AA|R|0
+0: Normal length of slow moments in moves||ON|B0D98A|R|1
+1: Normal length of slow moments in moves||OFF|98A3AA|R|0
+1: Normal length of slow moments in moves||ON|B0D98A|R|1
+1: Normal length of slow moments in moves||OFF|98A3AA|R|0
+1: Normal length of slow moments in moves||ON|B0D98A|R|1
+-1: Normal length of slow moments in moves||OFF|98A3AA|R|0
+-1: Normal length of slow moments in moves||ON|B0D98A|R|1
+-1: Normal length of slow moments in moves||OFF|98A3AA|R|0
+-1: Normal length of slow moments in moves||ON|B0D98A|R|1
+-1: Normal length of slow moments in moves||OFF|98A3AA|R|0
+0: Normal length of slow moments in moves||ON|B0D98A|R|1
+== press Latency
+0: Max queued frames (input lag vs FPS)||game (?)|98A3AA|SR|1
+0: Max queued frames (input lag vs FPS)||game (?)|98A3AA|SR|0
+1: Max queued frames (input lag vs FPS)||game (?)|98A3AA|SR|1
+1: Max queued frames (input lag vs FPS)||game (?)|98A3AA|SR|2
+1: Max queued frames (input lag vs FPS)||game (?)|98A3AA|SR|3
+1: Max queued frames (input lag vs FPS)||game (?)|98A3AA|SR|0
+-1: Max queued frames (input lag vs FPS)||game (?)|98A3AA|SR|3
+-1: Max queued frames (input lag vs FPS)||game (?)|98A3AA|SR|2
+-1: Max queued frames (input lag vs FPS)||game (?)|98A3AA|SR|1
+-1: Max queued frames (input lag vs FPS)||game (?)|98A3AA|SR|0
+-1: Max queued frames (input lag vs FPS)||game (?)|98A3AA|SR|3
+0: Max queued frames (input lag vs FPS)||game (?)|98A3AA|SR|0
+== press FrameWarp
+0: Frame Warp (Beta)||ON (needs FSR frame generation)|67B5E5|R|1
+0: Frame Warp (Beta)||OFF|98A3AA|R|0
+1: Frame Warp (Beta)||ON (needs FSR frame generation)|67B5E5|R|1
+1: Frame Warp (Beta)||OFF|98A3AA|R|0
+1: Frame Warp (Beta)||ON (needs FSR frame generation)|67B5E5|R|1
+1: Frame Warp (Beta)||OFF|98A3AA|R|0
+-1: Frame Warp (Beta)||ON (needs FSR frame generation)|67B5E5|R|1
+-1: Frame Warp (Beta)||OFF|98A3AA|R|0
+-1: Frame Warp (Beta)||ON (needs FSR frame generation)|67B5E5|R|1
+-1: Frame Warp (Beta)||OFF|98A3AA|R|0
+-1: Frame Warp (Beta)||ON (needs FSR frame generation)|67B5E5|R|1
+0: Frame Warp (Beta)||OFF|98A3AA|R|0
+== press WorkerCap
+0: Limit CPU worker threads (handhelds)||10 threads  * restart|67B5E5|SR|10
+0: Limit CPU worker threads (handhelds)||off|98A3AA|SR|0
+1: Limit CPU worker threads (handhelds)||6 threads  * restart|67B5E5|SR|6
+1: Limit CPU worker threads (handhelds)||7 threads  * restart|67B5E5|SR|7
+1: Limit CPU worker threads (handhelds)||8 threads  * restart|67B5E5|SR|8
+1: Limit CPU worker threads (handhelds)||9 threads  * restart|67B5E5|SR|9
+-1: Limit CPU worker threads (handhelds)||8 threads  * restart|67B5E5|SR|8
+-1: Limit CPU worker threads (handhelds)||7 threads  * restart|67B5E5|SR|7
+-1: Limit CPU worker threads (handhelds)||6 threads  * restart|67B5E5|SR|6
+-1: Limit CPU worker threads (handhelds)||off|98A3AA|SR|0
+-1: Limit CPU worker threads (handhelds)||off|98A3AA|SR|0
+0: Limit CPU worker threads (handhelds)||10 threads  * restart|67B5E5|SR|10
+== press P12
+0: Add extra worker threads (<=12-thread CPUs)||ON  * restart|67B5E5|R|1
+0: Add extra worker threads (<=12-thread CPUs)||OFF|98A3AA|R|0
+1: Add extra worker threads (<=12-thread CPUs)||ON  * restart|67B5E5|R|1
+1: Add extra worker threads (<=12-thread CPUs)||OFF|98A3AA|R|0
+1: Add extra worker threads (<=12-thread CPUs)||ON  * restart|67B5E5|R|1
+1: Add extra worker threads (<=12-thread CPUs)||OFF|98A3AA|R|0
+-1: Add extra worker threads (<=12-thread CPUs)||ON  * restart|67B5E5|R|1
+-1: Add extra worker threads (<=12-thread CPUs)||OFF|98A3AA|R|0
+-1: Add extra worker threads (<=12-thread CPUs)||ON  * restart|67B5E5|R|1
+-1: Add extra worker threads (<=12-thread CPUs)||OFF|98A3AA|R|0
+-1: Add extra worker threads (<=12-thread CPUs)||ON  * restart|67B5E5|R|1
+0: Add extra worker threads (<=12-thread CPUs)||OFF|98A3AA|R|0
+== saved
+[Patches] VRR = 1
+[VRR] HitStopFix = 1
+[Latency] MaxFrameLatency = -1
+[Latency] FrameWarp = 0
+[Patches] WorkerCap = 10
+[Patches] P12 = 0
+
+== remote
+0: Real speed below the frame cap||OFF|98A3AA|R|0
+1: Real speed below the frame cap||ON|B0D98A|R|1
+2: Real speed below the frame cap||ON|B0D98A|R|1
+5: Real speed below the frame cap||ON|B0D98A|R|1
+12: Real speed below the frame cap||ON|B0D98A|R|1
+40: Real speed below the frame cap||ON|B0D98A|R|1
+-1: Real speed below the frame cap||ON|B0D98A|R|1
+0: Normal length of slow moments in moves||OFF|98A3AA|R|0
+1: Normal length of slow moments in moves||ON|B0D98A|R|1
+2: Normal length of slow moments in moves||ON|B0D98A|R|1
+5: Normal length of slow moments in moves||ON|B0D98A|R|1
+12: Normal length of slow moments in moves||ON|B0D98A|R|1
+40: Normal length of slow moments in moves||ON|B0D98A|R|1
+-1: Normal length of slow moments in moves||ON|B0D98A|R|1
+0: Max queued frames (input lag vs FPS)||game (?)|98A3AA|SR|0
+1: Max queued frames (input lag vs FPS)||game (?)|98A3AA|SR|1
+2: Max queued frames (input lag vs FPS)||game (?)|98A3AA|SR|2
+5: Max queued frames (input lag vs FPS)||game (?)|98A3AA|SR|3
+12: Max queued frames (input lag vs FPS)||game (?)|98A3AA|SR|3
+40: Max queued frames (input lag vs FPS)||game (?)|98A3AA|SR|3
+-1: Max queued frames (input lag vs FPS)||game (?)|98A3AA|SR|0
+0: Frame Warp (Beta)||OFF|98A3AA|R|0
+1: Frame Warp (Beta)||ON (needs FSR frame generation)|67B5E5|R|1
+2: Frame Warp (Beta)||ON (diagnostic)|67B5E5|R|2
+5: Frame Warp (Beta)||ON (diagnostic)|67B5E5|R|2
+12: Frame Warp (Beta)||ON (diagnostic)|67B5E5|R|2
+40: Frame Warp (Beta)||ON (diagnostic)|67B5E5|R|2
+-1: Frame Warp (Beta)||OFF|98A3AA|R|0
+0: Limit CPU worker threads (handhelds)||off|98A3AA|SR|0
+1: Limit CPU worker threads (handhelds)||6 threads  * restart|67B5E5|SR|6
+2: Limit CPU worker threads (handhelds)||6 threads  * restart|67B5E5|SR|6
+5: Limit CPU worker threads (handhelds)||6 threads  * restart|67B5E5|SR|6
+12: Limit CPU worker threads (handhelds)||12 threads  * restart|67B5E5|SR|12
+40: Limit CPU worker threads (handhelds)||31 threads  * restart|67B5E5|SR|31
+-1: Limit CPU worker threads (handhelds)||off|98A3AA|SR|0
+0: Add extra worker threads (<=12-thread CPUs)||OFF|98A3AA|R|0
+1: Add extra worker threads (<=12-thread CPUs)||ON  * restart|67B5E5|R|1
+2: Add extra worker threads (<=12-thread CPUs)||ON  * restart|67B5E5|R|1
+5: Add extra worker threads (<=12-thread CPUs)||ON  * restart|67B5E5|R|1
+12: Add extra worker threads (<=12-thread CPUs)||ON  * restart|67B5E5|R|1
+40: Add extra worker threads (<=12-thread CPUs)||ON  * restart|67B5E5|R|1
+-1: Add extra worker threads (<=12-thread CPUs)||ON  * restart|67B5E5|R|1
+== saved
+[Patches] VRR = 1
+[VRR] HitStopFix = 1
+[Latency] MaxFrameLatency = -1
+[Latency] FrameWarp = 0
+[Patches] WorkerCap = 0
+[Patches] P12 = 1
+
+== online
+Real speed below the frame cap||ON|B0D98A|R|1
+Normal length of slow moments in moves||ON|B0D98A|R|1
+Max queued frames (input lag vs FPS)||game (?)|98A3AA|SR|0
+Frame Warp (Beta)||OFF|98A3AA|R|0
+Limit CPU worker threads (handhelds)||off|98A3AA|SR|0
+Add extra worker threads (<=12-thread CPUs)||ON  * restart|67B5E5|R|1
+Real speed below the frame cap||ON|B0D98A|R|1 active 0
+Max queued frames (input lag vs FPS)||game (?)|98A3AA|SR|0
+Max queued frames (input lag vs FPS)||2 (game ?)|B0D98A|SR|0
+Max queued frames (input lag vs FPS)||game (1)|98A3AA|SR|0
+Max queued frames (input lag vs FPS)||2 (game 1)|B0D98A|SR|0
+Max queued frames (input lag vs FPS)||game (n/a: unsupported)|7A848A|SR|0
+Max queued frames (input lag vs FPS)||2 (n/a: unsupported)|7A848A|SR|0
+Frame Warp (Beta)||OFF|98A3AA|R|0
+Frame Warp (Beta)||OFF|98A3AA|R|0
+Frame Warp (Beta)||OFF|98A3AA|R|0
+Frame Warp (Beta)||OFF|98A3AA|R|0
+Frame Warp (Beta)||ON (needs FSR frame generation)|67B5E5|R|1
+Frame Warp (Beta)||failed - see the log|7A848A|R|1
+Frame Warp (Beta)||ON|B0D98A|R|1
+Frame Warp (Beta)||failed - see the log|7A848A|R|1
+Frame Warp (Beta)||ON (diagnostic)|67B5E5|R|2
+Frame Warp (Beta)||failed - see the log|7A848A|R|2
+Frame Warp (Beta)||ON (diagnostic)|67B5E5|R|2
+Frame Warp (Beta)||failed - see the log|7A848A|R|2
+== reset
+Real speed below the frame cap||ON|B0D98A|R|1
+Normal length of slow moments in moves||ON|B0D98A|R|1
+Max queued frames (input lag vs FPS)||game (?)|98A3AA|SR|0
+Frame Warp (Beta)||OFF|98A3AA|R|0
+Limit CPU worker threads (handhelds)||off|98A3AA|SR|0
+Add extra worker threads (<=12-thread CPUs)||OFF|98A3AA|R|0
+== saved
+[Patches] VRR = 1
+[VRR] HitStopFix = 1
+[Latency] MaxFrameLatency = -1
+[Latency] FrameWarp = 0
+[Patches] WorkerCap = 0
+[Patches] P12 = 0
+

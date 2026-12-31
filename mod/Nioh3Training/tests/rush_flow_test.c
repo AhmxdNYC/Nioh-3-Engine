@@ -11,15 +11,6 @@
 static int checks, fails;
 #define CHECK(c) do { ++checks; if (!(c)) { ++fails; printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
 
-// the old owner_wait rule (2.0.16-test2, training_arena.h): noBoss released whenever no duplicate, the hold was ignored
-static int OldRelease(int noBoss, int duplicate, int holding, int spawned, uint32_t sinceSpawnMs) {
-    (void)holding;
-    if (noBoss && !duplicate) return 1;
-    return spawned && sinceSpawnMs >= 200;
-}
-// One ArenaTick sample of the trip: ms after 23:06:39.663 (ARENA start), the arena cells / load cover clear (XArenaClear), spawned.
-typedef struct { uint32_t ms; int clear; } Sample;
-
 static char* Slurp(const char* path) {  // source-contract checks (run from mod/Nioh3Training)
     FILE* f = fopen(path, "rb"); if (!f) return 0;
     fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
@@ -32,40 +23,7 @@ static const char* Body(const char* src, const char* head) {  // the function bo
     memcpy(out, a, n); out[n] = 0; return out;
 }
 int main(void) {
-    // ---- the release rule ----
-    CHECK(!RushArenaRelease(1, 0, 1, 0, 0));           // no boss, hold running: held (the 23:06:39.972 bug)
-    CHECK(RushArenaRelease(1, 0, 0, 0, 0));            // no boss, hold over: released
-    CHECK(!RushArenaRelease(1, 1, 0, 0, 0));           // no boss, the arena's native boss still being deleted: held
-    CHECK(!RushArenaRelease(0, 0, 1, 0, 5000));        // a boss, hold running: held
-    CHECK(!RushArenaRelease(0, 0, 0, 1, 199) && RushArenaRelease(0, 0, 0, 1, 200) && !RushArenaRelease(0, 0, 0, 0, 5000));
-    CHECK(OldRelease(1, 0, 1, 0, 0));                  // the old rule did release inside the hold
-
-    // ---- replay of the test2 trip: ArenaTick from ready (+313 ms) every ~16 ms; the arena (cells + GAMESTATE[2]) clear at +7821 ms
-    // (23:06:47.484 GAMESTATE bytes 0 0 0) - AreaWaitCrossMs 15000 is not reached ----
-    {
-        const uint32_t ready = 313, clearAt = 47484 - 39663, waitX = 15000;
-        uint32_t oldRel = 0, newRel = 0;
-        for (uint32_t ms = ready; ms < 20000 && (!oldRel || !newRel); ms += 16) {
-            const int clear = ms >= clearAt, holding = !clear && ms - ready < waitX;
-            if (!oldRel && OldRelease(1, 0, holding, 0, 0)) oldRel = ms;
-            if (!newRel && RushArenaRelease(1, 0, holding, 0, 0)) newRel = ms;
-        }
-        CHECK(oldRel == ready);                          // log: 'CONTROL: player released' +313 ms, same ms as 'holding'
-        CHECK(newRel >= clearAt && newRel < clearAt + 16);  // now: released once the game's load cover is gone
-        // the fade waits for the release (FadeBaseReady: g_ar.active && !g_ar.released): it could no longer come in at +818 ms (40.481)
-        CHECK(newRel > 40481 - 39663);
-        // a hold that never clears still ends at AreaWaitCrossMs (no endless black)
-        uint32_t toRel = 0;
-        for (uint32_t ms = ready; ms < 30000 && !toRel; ms += 16) { const int holding = ms - ready < waitX; if (RushArenaRelease(1, 0, holding, 0, 0)) toRel = ms; }
-        CHECK(toRel >= ready + waitX && toRel < ready + waitX + 16);
-    }
-
-    // ---- arrival: what FightNowImpl places for the pending travel ----
-    CHECK(RushTravelArrive(0xEA75, 0x1CBC, 0xEA75, 0xB1, 0xB1) == RUSH_ARRIVE_WITH_BOSS);   // test3: REA75 with Yamagata Masakage
-    CHECK(RushTravelArrive(0xEA75, 0, 0xEA75, 0xB1, 0xB1) == RUSH_ARRIVE_ARENA_ONLY);       // test2 (old Boss Rematch): arena only
-    CHECK(RushTravelArrive(0xEA75, 0x1CBC, 0xEA75, 0xE0, 0xB1) == RUSH_ARRIVE_NONE);        // still in the old world (cross-world pending)
-    CHECK(RushTravelArrive(0, 0x1CBC, 0xEA75, 0xB1, 0xB1) == RUSH_ARRIVE_NONE && RushTravelArrive(0xEA75, 0x1CBC, 0x1CBC, 0xB1, 0xB1) == RUSH_ARRIVE_NONE);
-
+    // C2: the release rule, the test2 replay and the arrival checks moved to tools/trips/tests/trips_calc_test.c (Trips' TpArenaRelease / TpTravelArrive)
     // ---- covers: test2 showed two (trip 23:06:34.233 on -> 40.481 off, fight 58.085 on -> 59.380 off); the re-armed 'on' at 39.663
     // inside the first cover is not a second one. test3: one (the boss is placed inside the trip's cover) ----
     {
@@ -118,25 +76,23 @@ int main(void) {
     CHECK(RushTracePhaseName(RT_HOLD)[0] == 'h' && RushTracePhaseName(RT_RELEASED)[0] == 'c' && RushTracePhaseName(RT_COUNT)[0] == '?' && RushTracePhaseName(-1)[0] == '?');
     // 2.0.16-test10 (user 01:41): a cleared run stays in the arena with the Boss Match / Training Return object
     CHECK(RCR_GATE != RCR_WAIT && RCR_GATE != RCR_DROP);
-    CHECK(RushGateSwallow(1, 0xB1, 0xB1, 100.0f) && RushGateSwallow(1, 0xB1, 0xB1, 599.0f));  // a rush fight at a left-over object: no mission end
-    CHECK(!RushGateSwallow(0, 0xB1, 0xB1, 100.0f));                                          // after the clear (session over): the gate page handles it
-    CHECK(!RushGateSwallow(1, 0, 0xB1, 100.0f) && !RushGateSwallow(1, 0xB1, 0xE0, 100.0f));   // no object / another world (a load removed it)
-    CHECK(!RushGateSwallow(1, 0xB1, 0xB1, 600.0f) && !RushGateSwallow(1, 0xB1, 0xB1, -1.0f)); // far away / position unreadable: as before
+    // (its button, its boxes and a rush fight at a left-over object: tools/trips/tests/trips_gate_test.c)
     {
-        char* fl = Slurp("../training/training_rush_flow.h"); char* gt = Slurp("../training/training_gate.h"); char* dl = Slurp("../training/training_dialogs.h");
-        CHECK(fl && gt && dl);
+        char* fl = Slurp("../training/training_rush_flow.h"); char* gt = Slurp("../training/training_gate.h");
+        CHECK(fl && gt);
         const char* tick = Body(fl, "static void RushClearTick(DWORD now) {");
-        CHECK(strstr(tick, "GateRushCleared(now)") != 0);          // the Return object ...
+        CHECK(strstr(tick, "g_rf.over = 1;") != 0);          // the Return object ...
         CHECK(strstr(tick, "&g_rh.want") == 0 && strstr(tick, "g_rh_quiet") == 0);  // ... and no return home (test7's is gone)
         CHECK(strstr(tick, "g_rf.session = 0") != 0 && strstr(tick, "g_tr.tWin = 0") != 0);  // run over, no respawn on win
         CHECK(strstr(tick, "Summon") == 0 && strstr(tick, "TrainRetry") == 0 && strstr(tick, "Warp") == 0 && strstr(tick, "g_practice") == 0);  // no boss / teleport / practice
-        const char* gate = Body(gt, "static int GateRushCleared(DWORD now) {");
-        CHECK(strstr(gate, "GateSpawn(\"Boss Rush cleared\")") != 0 && strstr(gate, "g_gate.session = 1") != 0);  // Boss Match's own spawn, this session's gate
-        CHECK(strstr(gt, "if (g_tr.active && g_rf.session) return;") != 0);  // GateTick: rush fights still have none
-        CHECK(strstr(dl, "RushGateSwallow(g_tr.active && g_rf.session") != 0);
+        CHECK(strstr(gt, "return g_tr.active && !g_rf.session && (g_rf.over || GateIdle());") != 0);  // what the Trips tool waits for
+        CHECK(strstr(fl, "g_rf.sessionNext = 0; g_rf.over = 0;") != 0);                // the next run starts without it
+        { char* se = Slurp("../training/training_session.h"); CHECK(se != 0);  // Fight again is the Trips tool's: one way in, two halves, and the refill is not here
+          const char* again = Body(se, "static void TrainRetry(const char* why) {"); const char* ask = strstr(again, "if (!g_rf.session && TripsFightAgain(\"Training\", why)) return;");
+          CHECK(ask && strstr(again, "TrainAgainClose(why); TrainAgainStart(why);") > ask && strstr(se, "TripsRefill") == 0); }
         const char* dt = Body(fl, "static void RushDefeatTick(DWORD now) {");  // test10 (user 01:46): a death keeps the player in the arena
         CHECK(strstr(dt, "&g_rh.want") == 0 && strstr(dt, "g_rh_quiet") == 0);                       // no return home
-        CHECK(strstr(dt, "TrainLost();") != 0 && strstr(dt, "GateRushCleared(now)") != 0);           // Boss Match's loss + the Return object
+        CHECK(strstr(dt, "TrainLost();") != 0 && strstr(dt, "g_rf.over = 1;") != 0);           // Boss Match's loss + the Return object
         CHECK(strstr(dt, "PlayerRecoverFull();") != 0 && strstr(dt, "RDA_CLEANUP") != 0);             // healed and cleaned up at black
         CHECK(strstr(dt, "g_rf.session = 0;") != 0 && strstr(dt, "FadeWant(0,") != 0);
         char* ss = Slurp("../training/training_session.h");
@@ -144,9 +100,14 @@ int main(void) {
         CHECK(strstr(lost, "TrainClear2(\"player beaten\", 1)") != 0 && strstr(lost, "PlayerRecoverFull()") != 0 && strstr(lost, "g_tr.lost = 1") != 0);  // boss removed, healed
         CHECK(strstr(lost, "TrainRetry") == 0 && strstr(lost, "FallbackSpawn") == 0);                // no respawn
         free(ss);
-        const char* end = Body(fl, "N3T_API void Nioh3Training_RushFlowEnd(const char* why) {");
-        CHECK(strstr(end, "g_rf.clearAt = GetTickCount() | 1") != 0);
-        free(fl); free(gt); free(dl);
+        const char* end = Body(fl, "static void RushFlowEndHost(const char* b) {");  // C1 slice 2: the session part of RushFlowEnd (the trip part is the Trips tool's)
+        CHECK(strstr(end, "g_rf.clearAt = GetTickCount() | 1") != 0 && strstr(end, "g_rf.endAt = GetTickCount() | 1") != 0);
+        // End run, a boss that could not start, a death the game played: the boss goes; never while a trip runs, never a second time
+        CHECK(RushEndStep(0, 5000, 1, 0, 0, 0, 1) == REN_WAIT && RushEndStep(1000, 1000, 1, 0, 0, 0, 1) == REN_FADE && RushEndStep(1000, 1000, 1, 0, 0, 0, 0) == REN_STOP);
+        CHECK(RushEndStep(1000, 1100, 1, 1, 0, 0, 1) == REN_DROP && RushEndStep(1000, 1100, 1, 0, 1, 0, 1) == REN_DROP);   // the defeat / a return does it
+        CHECK(RushEndStep(1000, 60000, 1, 0, 0, 1, 1) == REN_WAIT && RushEndStep(1000, 60016, 1, 0, 0, 0, 1) == REN_FADE);  // ended during the trip: once it is there
+        CHECK(RushEndStep(1000, 3999, 0, 0, 0, 0, 1) == REN_WAIT && RushEndStep(1000, 4000, 0, 0, 0, 0, 1) == REN_DROP && RushEndStep(1000, 181000, 0, 0, 0, 1, 1) == REN_DROP);
+        free(fl); free(gt);
     }
     printf("rush flow: %d checks, %d failed\n", checks, fails);
     return fails ? 1 : 0;

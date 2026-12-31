@@ -11,6 +11,7 @@
 #pragma once
 #include <stdint.h>
 #include <stdio.h>
+#include "../common/player_read_calc.h"  // Ki window / pulse rules and the I-FR flag bits (shared with the Style Meter)
 #define FM_CELLS 360    // 6 s at 60 fps (0x4E6E is 333 frames)
 #define FM_MAXW 8       // merged windows (hits) kept per run; more are merged into the last one
 #define FM_TOL_MS 17.0  // one 60 fps frame
@@ -130,12 +131,6 @@ static inline int64_t FmViewStart(const FmMeter* m) {
     if (FmLiveRun(m) && m->lastCell - m->c0 < FM_CELLS && m->c0 >= m->lastCell - (FM_CELLS - 1)) return m->c0;
     return m->lastCell - (FM_CELLS - 1);
 }
-// KiTick K+0x74 counts down from about 30. Closed at 0 and below, and a stuck high timer is not the window.
-static inline int FmKiWindowOpen(float kt74) { return kt74 == kt74 && kt74 > 0.05f && kt74 <= 31.f; }
-// #36095: the game's perfect flag is on while this same timer is in (0, 4]. Same floor as the open window.
-static inline int FmKiPerfect(float kt74) { return kt74 == kt74 && kt74 > 0.05f && kt74 <= 4.f; }
-// Cyan is the press, not the timer. A swing with no R1 still counts through 4 (#36404).
-static inline int FmKiPressPerfect(int open, int r1Edge, float kt74) { return open && r1Edge && FmKiPerfect(kt74); }
 // 0 off, 1 a Practice session, 2 the player row with no boss. KiWindow or PlayerFrameMeter is enough for the field row.
 static inline int FmScope(int wantB, int wantP, int live) {
     if (live && (wantB || wantP)) return 1;
@@ -210,38 +205,6 @@ static inline int FmKiPulseStep(FmPulseArm* a, float kt, float ki) {
     } else if (a->have && ++a->age > 45) a->have = 0;
     return hit;
 }
-// v2 (pc/ki-pulse-success). The old rule above matched log #2231 (probe-1332 t+290906): action 0x6248 -> 0x6249, motion
-// 4100 -> 4110, Ki 1019.5 -> 921.1. Ki went DOWN by 98: that is the second hit of the combo, not a pulse, so the old check
-// only lit on a second attack press. A pulse gives Ki back. In the vpad misses (#2301) the window K+0x74 counts down from
-// about 30 to 0 and the pool K+0x5C drains into Ki by at most about 3.5 Ki per sample (~10 ms) near the end; Ki never
-// jumps. Landed = while the window still had time left (previous K+0x74 above 3), either Ki jumps up by at least 15 and
-// by at least 60 % of the pool in one sample, or the window closes early (K+0x74 <= 0) with Ki going up.
-// Ki going down in the same sample (a new attack) is never a land. Unproven in game: no real pulse is logged yet.
-typedef struct { int have; float t74, pool, ki; } FmPulseWatch;
-static inline int FmKiPulseLanded2(float pt74, float t74, float ppool, float pki, float ki) {
-    float rise;
-    if (!(pt74 == pt74 && t74 == t74 && ppool == ppool && pki == pki && ki == ki)) return 0;
-    if (pt74 <= 3.f || pt74 > 31.f) return 0;
-    rise = ki - pki;
-    if (rise <= 0.f) return 0;
-    if (rise >= 15.f && rise >= 0.6f * ppool) return 1;
-    return t74 <= 0.05f && rise >= 5.f;
-}
-static inline int FmKiPulseStep2(FmPulseWatch* w, float t74, float pool, float ki) {
-    int hit = w->have && FmKiPulseLanded2(w->t74, t74, w->pool, w->ki, ki);
-    w->have = 1; w->t74 = t74; w->pool = pool; w->ki = ki;
-    return hit;
-}
-// #36086 idle refill: the window is already closed and the after-time is 0, so a Ki rise to the cap is not a press.
-// 0 = not a press, 1 = full window, 2 = perfect (previous timer <= 4).
-static inline int FmKiPulseGrade(float pt74, float t74, float pki, float ki, float slop, float pt7c) {
-    if (!(pt74 == pt74 && t74 == t74 && pki == pki && ki == ki)) return 0;
-    if (pt74 < 0.f || pt74 > 31.f) return 0;
-    if (t74 > -0.5f || t74 < -1.5f) return 0;
-    if (ki - pki < (pt74 > 0.f ? 1.f : 8.f)) return 0;
-    if (pt74 <= 0.f && !(pt7c > 0.f)) return 0;
-    return pt74 <= 4.f + slop ? 2 : 1;
-}
 static inline int FmKiPulseRecent(const FmMeter* m, int64_t g, int span) {
     int64_t k, from;
     if (!m || g < 0 || span < 1) return 0;
@@ -279,7 +242,6 @@ static inline uint8_t FmViewCell(const FmMeter* m, int i) {
 }
 // #35176: stamp the game's no-hit / no-damage state (i-frames) on the current cell and the cells filled across a hitch.
 // Call after FmSampleEx for the same t. Counts the run's i-frame cells (m->nd) so a dodge without hits is shown.
-enum { FMF_NODMG = 1, FMF_EAA = 2, FMF_GUARD = 4, FMF_EA7 = 8 };  // human #37361: special-move flags on the I-FR row
 static inline void FmMarkNoDmg(FmMeter* m, double t, int on) {
     if (m->lastCell < 0) return;
     const int64_t g = FmCellOf(t);

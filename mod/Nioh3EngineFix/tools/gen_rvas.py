@@ -2,12 +2,13 @@ r"""gen_rvas.py - the pattern table behind Grva() (src/gamerva.h): rvas.json -> 
 
     py tools/gen_rvas.py DUMP          # add patterns for every new fixed RVA the sources use (needs capstone + numpy)
     py tools/gen_rvas.py DUMP --all    # re-derive every entry
-    py -I tools/gen_rvas.py --check    # exit 1 if rvas_gen.h is stale or a fixed RVA of EngineFix is not in rvas.json
-    py -I tools/gen_rvas.py            # rvas.json -> src/rvas_gen.h only
+    py tools/gen_rvas.py --older 2.02 DUMP RVA[=PLACE]...   # add that version's own pattern to these rows ("older"), DUMP = its image
+    py -I tools/gen_rvas.py --check    # exit 1 if rvas_gen.h is stale, a fixed RVA of EngineFix is not in rvas.json or a row has no user
+    py -I tools/gen_rvas.py            # drop rows no source uses, rvas.json -> src/rvas_gen.h
 
 DUMP = decrypted image of the running game (file offset == RVA; the on-disk exe keeps .text encrypted). The RVA list comes
 from tools/check_fixed_rvas.py (every base + fixed RVA in mod/Nioh3EngineFix/src, Grva-wrapped or not); profiling label
-tables (replayprof_names.h) are left out. Patterns follow mod/Nioh3BossRematch/tools/derive_sites.py (via tools/aob_audit.py):
+tables (replayprof_names.h) are left out. Patterns follow mod/bossrush/tools/derive_sites.py (via tools/aob_audit.py):
 unique in the executable sections, rip-relative displacements and branch targets wildcarded.
 """
 import json
@@ -19,17 +20,24 @@ MOD = pathlib.Path(__file__).resolve().parent.parent
 ROOT = MOD.parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
 import check_fixed_rvas  # noqa: E402
+import rva_rows  # noqa: E402
 
 MODNAME = MOD.name  # Nioh3EngineFix; mod/Nioh3Training/tools/gen_rvas.py reuses this module with MOD/JSON/HDR/MODNAME/render replaced
 JSON = MOD / "rvas.json"
 HDR = MOD / "src" / "rvas_gen.h"
 SKIP = ("replayprof_names.h",)
+# #anybuild: the table carries kUses (gamerva::SitesOk per source file). Every mod that reuses this module gets it; Training (a C table) turns it off.
+PER_FILE = True
+
+
+def folder():
+    return MOD.relative_to(ROOT / "mod").as_posix()
 
 
 def wanted(keys=()):
     uses, _ = check_fixed_rvas.scan()
     out = {}
-    if MODNAME == "Nioh3EngineFix":  # #anybuild: plus every rvas.json RVA a live source names (gamerva::SitesOk per file)
+    if PER_FILE:  # #anybuild: plus every rvas.json RVA a live source names (gamerva::SitesOk per file)
         for f, rs in check_fixed_rvas.mentions(MODNAME, set(keys)).items():
             if f not in SKIP:
                 for r in rs:
@@ -38,7 +46,7 @@ def wanted(keys=()):
         where = u.get("used_at", "%s:%d" % (u["file"], u["line"]))
         if u["kind"] == "bound" or any(s in u["file"] for s in SKIP):
             continue
-        if MODNAME == "Nioh3EngineFix":  # #anybuild: the compiled feature folders (perf, loading, ...) count, keyed by file name
+        if PER_FILE:  # #anybuild: the compiled feature folders (perf, loading, ...) count, keyed by file name
             if check_fixed_rvas.owner(where) != MODNAME:
                 continue
             out.setdefault(u["rva"], set()).add(where.rsplit(":", 1)[0].rsplit("/", 1)[-1])
@@ -51,7 +59,7 @@ def wanted(keys=()):
 
 def uses_table(doc):
     """#anybuild: (source file, RVA) for every entry, from used_in - gamerva::SitesOk(file) checks a feature's own addresses"""
-    if MODNAME != "Nioh3EngineFix":
+    if not PER_FILE:
         return []
     rows = sorted((f, int(e["rva"], 16)) for e in doc["rvas"] for f in e.get("used_in", []))
     return [
@@ -62,6 +70,24 @@ def uses_table(doc):
         "};",
         "constexpr int kUseCount = (int)(sizeof(kUses) / sizeof(kUses[0]));",
     ]
+
+
+def older_rows(doc, kinds):
+    """Rows with a pattern of an older game version, as table lines. The code uses one only when the row's own pattern has no match."""
+    rows = []
+    for e in doc["rvas"]:
+        for o in e.get("older", []):
+            if e["kind"] not in ("code", "global"):
+                raise SystemExit("%s: a row of kind %s has no pattern, so no older one either" % (e["rva"], e["kind"]))
+            rows.append('    {0x%X, %s, %s, %d, 0x%X, %d, %d, %d, ""},  // %s' % (
+                int(e["rva"], 16), kinds[e["kind"]], json.dumps(o["pattern"]), o.get("offset", 0), int(o.get("anchor", "0x0"), 16),
+                o.get("disp_off", 0), o.get("insn_len", 0), o.get("addend", 0), o["build"]))
+    return rows
+
+
+def older_table(doc, kinds):  # nothing at all for a mod without such rows
+    rows = older_rows(doc, kinds)
+    return ["#define GAMERVA_HAS_OLDER 1", "constexpr Def kOlder[] = {  // the same code as an older game version has it (rvas.json \"older\")"] + rows + ["};"] if rows else []
 
 
 def render(doc):
@@ -93,7 +119,7 @@ def render(doc):
     ] + rows + [
         "};",
         "constexpr int kCount = (int)(sizeof(kDefs) / sizeof(kDefs[0]));",
-    ] + uses_table(doc) + [
+    ] + older_table(doc, kinds) + uses_table(doc) + [
         "}  // namespace gamerva::rvas",
         "",
     ])
@@ -131,8 +157,28 @@ def derive(dump, todo, doc):
     return out
 
 
+def add_older(build, dump, keys):
+    """RVA, or RVA=PLACE for a row named after its address in a newer version: PLACE = where that code is in this dump (kept as "rva" of the
+    older entry). derive() refuses a dump that is not v2.02."""
+    doc = json.loads(JSON.read_text())
+    have = {int(e["rva"], 16): e for e in doc["rvas"]}
+    place = {int(k.split("=")[-1], 16): int(k.split("=")[0], 16) for k in keys}
+    for at, new in derive(dump, sorted(place), doc).items():
+        r = place[at]
+        e = have[r]
+        if at != r:
+            new = dict({"rva": "0x%X" % at}, **new)
+        if new["kind"] != e["kind"]:
+            raise SystemExit("%X: no unique pattern of kind %s in that dump (%s)" % (r, e["kind"], new.get("why", new["kind"])))
+        e["older"] = [o for o in e.get("older", []) if o["build"] != build] + [dict({"build": build}, **{k: v for k, v in new.items() if k != "kind"})]
+    JSON.write_text(json.dumps(doc, indent=1) + "\n")
+
+
 def main():
     a = sys.argv[1:]
+    if a[:1] == ["--older"]:
+        add_older(a[1], a[2], a[3:])
+        a = []
     args = [x for x in a if not x.startswith("--")]
     doc = json.loads(JSON.read_text()) if JSON.exists() else {
         "_comment": "GENERATED by tools/gen_rvas.py (patterns from a decrypted dump); src/rvas_gen.h is generated from this file.",
@@ -145,6 +191,7 @@ def main():
         if missing:
             print("NOT in rvas.json (run tools/gen_rvas.py DUMP): " + " ".join("%X" % r for r in missing))
             bad = 1
+        bad |= rva_rows.report(folder(), have)
         if not HDR.exists() or HDR.read_text() != render(doc):
             print("src/rvas_gen.h is out of date (run tools/gen_rvas.py)")
             bad = 1
@@ -153,12 +200,13 @@ def main():
     if args:
         todo = sorted(want) if "--all" in a else sorted(set(want) - set(have))
         for r, e in derive(args[0], todo, doc).items():
-            have[r] = dict({"rva": "0x%X" % r}, **e)
+            kept = {k: v for k, v in have.get(r, {}).items() if k == "older"}
+            have[r] = dict({"rva": "0x%X" % r}, **e, **kept)
+    left, _ = rva_rows.unused(folder(), have)  # their code moved to another mod
+    have = {r: e for r, e in have.items() if r not in left}
     for r, e in have.items():
         if r in want:
             e["used_in"] = sorted(want[r])
-        elif MODNAME == "Nioh3EngineFix":
-            e.pop("used_in", None)  # #anybuild: no live source uses it any more (kUses must not name a file for it)
     doc["rvas"] = [have[r] for r in sorted(have)]
     JSON.write_text(json.dumps(doc, indent=1) + "\n")
     HDR.write_text(render(doc))

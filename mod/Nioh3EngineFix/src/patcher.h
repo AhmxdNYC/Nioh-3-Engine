@@ -58,6 +58,7 @@ struct Item {
     const gen::Site* s = nullptr;
     uint8_t* addr = nullptr;
     bool found = false;
+    std::vector<uint8_t> seen;  // the site's bytes when it was found; checked again right before the write
     std::vector<uint8_t> repl;
     // #292: the original callee (E8/E9 sites with "callee") / pointer target (VPtr) on THIS build; 0 = not known here.
     // Known build: base + expectRva. Other build: the group's dep at expectRva or the site's calleePattern (E8/E9), the
@@ -82,15 +83,5 @@ void PrecheckDeps(uint8_t* base, bool known, bool (*wanted)(const char* group, v
 // original code a group's caves reproduce or rely on (patches.json "deps"): known build = fixed RVA + exact bytes / hash
 // (unchanged); other builds (#330) = the dep's unique pattern (or its anchor + exact bytes for a data dep)
 bool DepsOk(uint8_t* base, const char* group, bool known, LogFn log);
-
-// The decrypt-wait sentinels: sites W1, P1, L1, P3g spread over .text (in site-table order; a missing id leaves its slot
-// null). pat = the first one's pattern for the unknown-build scan; patOk false when there is no first sentinel or its
-// pattern does not parse (logged once; the unknown-build wait can then only time out).
-struct Sentinels {
-    const gen::Site* site[4] = {};
-    Pattern pat;
-    bool patOk = false;
-};
-Sentinels DecryptSentinels(const gen::Site* sites, int n, LogFn log);
 
 }  // namespace patcher

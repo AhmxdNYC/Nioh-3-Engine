@@ -25,10 +25,8 @@ jobs:
         run: |
           ml64 /nologo /c /W3 /Fobuild_caves.obj src\caves.asm || exit /b 1
           cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild_dllmain.obj src\dllmain.cpp || exit /b 1
-          cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild_osd.obj ..\osd\osd.cpp || exit /b 1
-          cl /nologo /c /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE /Fobuild_menu.obj src\menu.cpp || exit /b 1
           mkdir bin
-          link /nologo /DLL /OUT:bin\Nioh3EngineFix.asi /OPT:REF /OPT:ICF /DYNAMICBASE /NXCOMPAT /MACHINE:X64 build_dllmain.obj build_osd.obj build_menu.obj build_caves.obj kernel32.lib user32.lib || exit /b 1
+          link /nologo /DLL /OUT:bin\Nioh3EngineFix.asi /OPT:REF /OPT:ICF /DYNAMICBASE /NXCOMPAT /MACHINE:X64 build_dllmain.obj build_caves.obj kernel32.lib user32.lib || exit /b 1
           copy Nioh3EngineFix.ini bin\
           copy README.md bin\
           dumpbin /nologo /dependents bin\Nioh3EngineFix.asi

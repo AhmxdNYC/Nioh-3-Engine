@@ -110,7 +110,21 @@ Offline proof (`input_live.fsx offline`, all passed):
 Behaviour change: a newly plugged-in pad can become the **active** pad only after the next 2 s probe marks it
 connected. Before X1, the scan saw it on its first frame. Unplugging takes effect at once, as before: the per-frame poll
 clears the byte. Connected pads go through exactly the same calls as before, so **input latency does not change**.
-The active-slot call (435BD7) is left stock, so a pad also works during the first 2 s after boot.
+The active-slot call (435BD7) was left stock at first.
+
+**2026-12-24, 3.00.02:** the active-slot call (912B30) is patched too (`X1A`, same cave). With no pad it asks the empty slot 0 every
+frame, so it alone kept the device search alive. Profiles of 3.00.02 (main PC, 900 samples/s): about every 1.07 s the logic thread waits
+5-9 ms in `InputWorkerJoin` (5A9110) while the input thread is in cfgmgr32 / DeviceIoControl under this scan. That was behind 10 of the
+11 frames more than 3 ms over their neighbours while standing, and 2 of 3 in a fight. A pad now works from the game's next 2 s search on,
+also right after boot. Proof on the game's own code: `mod/Nioh3EngineFix/tests/run_padscan_harness.py`.
+
+**2026-12-24, later: X1 on by default.** The catch in the audit ("a pad plugged in later is not seen") was not real: the probe in
+`PadPollDevices` (31EAA7) kept asking all four slots every 2 s. But the probe is the same search on the same thread, so X1 only made the wait
+rarer, and with no pad the mod menu's hook got no calls any more and the menu asked the empty slots itself on the render thread (`OwnPolling`), as
+did the Input tool. Now the probe's call (31EABD, `X1P`) goes through the hook too, `mod/common/pad_search.h` finds new pads on a thread of its own
+(once a second while there is no pad, else on Windows' HID / XUSB device reports for 15 s and every 10 s), and a pad it finds sets the probe's
+timer (PadMgr+698A0) so that the game's own probe takes it in on the next frame. The cave became `hookPadRead` in `mod/perf/padslots.cpp`.
+Stock calls: the first 10 s, Proton / Wine, a foreign hook in the import slot, no device reports, no answer from the thread for 5 s.
 
 Expected saving:
 - **Windows desktop:** with 1 pad, 3 of the 5 calls per frame no longer enumerate. With no pad (keyboard and mouse), 4

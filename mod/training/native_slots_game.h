@@ -13,17 +13,7 @@ static int NativeSlotNoRecOk(uint64_t actor, uint32_t handle) {
     if (!w || !actor || actor == PlayerChar() || InSp(actor) || !Rd64(w, &w0) || w0 != actor || !Rd64(w + 0x18, &rec) || rec) return 0;
     return ActorByHandle(handle) == actor;
 }
-// 2026-12-19: the character id of a boss with no spawn record, from the actor itself. The game's own behaviour-tree setup
-// (v3.00.02 0x156E00..0x156E1F, the caller of the 'purpose' function boss_tree.h hooks at 71F1B0) passes chr = [actor+0] (u32) >> 4,
-// the id its resource lookup 21D2D4 takes; [actor+4] is the handle. Same id space as the spawn record's chr (rec+4) and the arena / roster
-// chr (Nue 311642). Checked against the record on every recorded boss admit (log 'actor chr .. record ..'). 0 = unreadable / implausible.
-static uint32_t NativeSlotActorChr(uint64_t actor) {
-    uint32_t v = 0;
-    if (!actor) return 0;
-    __try { v = *(volatile uint32_t*)actor; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
-    v >>= 4;
-    return v && v < 0x1000000u ? v : 0;
-}
+// NativeSlotActorChr: common/boss_hud_read.h (shared with the Combat tool)
 static uint32_t NativeSlotCharacter(uint64_t actor, uint32_t handle) {
     uint64_t w = FindWrapper(handle), rec = 0; uint32_t chr = 0;
     __try {

@@ -1,5 +1,5 @@
 {
-  "_doc": "Shared Shrine file rules. The Linux launcher (linux/shrine_lib.py) reads this file; Library.cs uses the same values. Change both readers when a value changes.",
+  "_doc": "Shared Shrine file rules. The Linux launcher (linux/shrine_lib.py) reads this file; Library.cs uses the same values. Change both readers when a value changes. \"names\" is read by both.",
   "game_exe": "Nioh3.exe",
   "mod_ext": ".asi",
   "parked_suffix": ".shrine-off",
@@ -14,5 +14,382 @@
   "manifest_file": "manifest.ini",
   "layout_file": "shrine-layout.json",
   "zip_one_mod_only": true,
-  "case_insensitive_names": true
+  "case_insensitive_names": true,
+  "names": {
+    "_doc": "Every name of a mod, a group, an old file or somebody else's tool that Mod Forge needs. The code asks for them by what they are for (ForgeNames.cs, NAMES in linux/mod_catalog.py); launcher/shrine/tests/test_setting_names.py refuses a name in the code. What a mod's own manifest says always comes first.",
+    "_roles": "The modules Mod Forge does something with: name = the folder and [Mods] key, stem = its file name, shown = as a sentence calls it.",
+    "main": {"name": "EngineFix", "stem": "Nioh3EngineFix", "shown": "Engine Fix", "dir": "Performance/EngineFix"},
+    "menu": {"name": "Menu", "stem": "Nioh3Menu", "shown": "Mod Menu", "dir": "Mods/Tools/Menu"},
+    "reports": {"name": "Reports", "stem": "Nioh3Reports", "shown": "Reports", "dir": "Mods/Tools/Reports"},
+    "trials": {"name": "ComboTrials", "stem": "Nioh3ComboTrials", "shown": "Combo Trials", "dir": "Mods/ComboTrials"},
+    "outfits": {"name": "Outfits", "stem": "Nioh3Outfits", "shown": "Outfits", "dir": "Mods/Outfits"},
+    "shaders": {"name": "FpsShaders", "stem": "Nioh3FpsShaders", "shown": "Shader Optimizer", "dir": "Performance/FpsShaders"},
+    "combos": {"name": "ModCombos", "stem": "Nioh3ModCombos", "shown": "Mod Combos", "dir": "Mods/ModCombos"},
+    "sections": {"name": "Training", "stem": "Nioh3Training", "shown": "Training", "dir": "Mods/Training"},
+    "skillMod": {"name": "Nioh3SkillMod", "stem": "Nioh3SkillMod", "shown": "Nioh 3 Skill Mod", "dir": "Nioh3SkillMod", "settings": "SkillMod"},
+    "groups": {
+      "_doc": "Stable ids and icon groups for built-in headings. Heading order (Groups=), renames (OldGroups=) and share codes (Codes=) come strictly from manifests.",
+      "ids": {"QoL & Visuals": "subpack:qol", "Overlays": "subpack:hud", "Combat & Gameplay": "subpack:combat"},
+      "icons": {"subpack:hud": 2, "subpack:qol": 3}
+    },
+    "packs": [
+      {
+        "name": "Nioh 3 Engine Fix",
+        "id": "pack:engine-fix",
+        "icon": "Gear",
+        "iconGroup": 2,
+        "help": "Makes Nioh 3 run better: fewer stutters, freezes and crashes, faster loading, and up to 120 FPS."
+      },
+      {
+        "name": "Engine Fix Side Mods",
+        "id": "pack:side-mods",
+        "icon": "Layers",
+        "iconGroup": 0,
+        "help": "Optional extras: boss rematch, training, damage and style meters, weather, camera and more. Turn on only what you want."
+      }
+    ],
+    "iconWords": {"boss": 4, "yokai": 1, "soul": 1},
+    "sameJob": {"cancel.asi": "CombatFlow"},
+    "_proxies": "Mods that came as a dinput8.dll of their own: found by their settings file or by these words in the DLL, and kept as <stem>.asi",
+    "standaloneProxies": [
+      {"stem": "cancel", "ini": "cancel.ini", "shown": "Cancel Mod", "says": ["cancel.ini", "CANCEL-MOD", "cancel_mod"]},
+      {"stem": "nioh3fps", "ini": "nioh3fps.ini", "shown": "nioh3fps", "says": ["nioh3fps"]}
+    ],
+    "startsOff": {"ini": "cancel.ini", "section": "cancel", "vk": 118},
+    "texts": {
+      "suite": "Nioh 3 Engine Fix & Mod Suite",
+      "modsFolder": "Gameplay mods (Boss Rush, Training, meters...). One subfolder per mod.",
+      "bosslab": "Enables Boss Rush, Training, Style Meter, Frame Meter, DPS Meter, and Auto-Continue loading skip.",
+      "perfonly": "Turns OFF gameplay/training/boss modules and runs strictly EngineFix + FramePacing + Streaming + Shaders + Diagnostics.",
+      "noSkillDrop": "That folder is not the Skill Mod loader drop."
+    },
+    "playerLog": "Nioh3PlayerLog.txt",
+    "shaderStore": "Nioh3Mod_shader_dx12",
+    "ownStems": [
+      "Nioh3Engine",
+      "Nioh3ModForge",
+      "Nioh3Updater",
+      "Nioh3ModEvents",
+      "Nioh3CrashReports",
+      "Nioh3Reports",
+      "Nioh3FightRecorder",
+      "Nioh3Mod",
+      "Nioh3-Mod-Forge",
+      "Nioh3-old-asi-backup",
+      "Nioh3-Emergency-Report",
+      "nioh3-update"
+    ],
+    "savesStem": "SaveSlots",
+    "ownFolders": ["Mods/TokoyamiWatch", "Mods/PlayerLog"],
+    "personalTop": "^(?:Nioh3Outfits\\.state|shrine-(?:names|icons|layout|defaults)\\.json|\\.shrine-packs\\.json|\\.shrine-pack-files\\.tsv|shrine-profiles|Backup)$",
+    "personalData": "^(?:(?!Nioh3Training_action_records\\.).*_(?:scores|records|lists|favorites|learned|flags|verified|bossrush)\\.(?:tsv|txt|ini)|Nioh3BossRematch_arenas\\.tsv)$",
+    "logOwner": "^(EngineFix|BossRematch|Training|CamKi\\w*|Nioh3\\w+)$",
+    "noChartFolders": ["Nioh3Training", "Nioh3BossRematch", "Nioh3CamKiProbe"],
+    "_old": "Before 2.0 the mods lay beside the game: where the player's files of then belong, which shipped files go, and what each old .asi became",
+    "oldPlayerFiles": {
+      "Nioh3EngineFix.ini": "Performance/EngineFix/Nioh3EngineFix.ini",
+      "Nioh3Training.ini": "Mods/Training/Nioh3Training.ini",
+      "Nioh3Training_learned.ini": "Mods/Training/Nioh3Training_learned.ini",
+      "Nioh3CamKiProbe.ini": "Mods/CamKi/Nioh3CamKiProbe.ini"
+    },
+    "oldShipped": [
+      "Nioh3EngineFix.asi",
+      "Nioh3BossRematch.asi",
+      "Nioh3Training.asi",
+      "Nioh3CamKiProbe.asi",
+      "Nioh3CamKiProbe.dll",
+      "Nioh3BossRematch_bosses.tsv",
+      "Nioh3Training_action_records.tsv",
+      "Nioh3Training_actionsets.tsv",
+      "Nioh3Training_arenas.tsv",
+      "Nioh3Training_bgm.tsv"
+    ],
+    "oldAsis": {
+      "Nioh3EngineFix.asi": "Performance/EngineFix/Nioh3EngineFix.dll",
+      "Nioh3Training.asi": "Mods/Training/Nioh3Training.dll",
+      "Nioh3CamKiProbe.asi": "Mods/CamKi/Nioh3CamKiProbe.dll"
+    },
+    "_guests": "Other people's tools and mods",
+    "shownNames": {"cancel": "Cancel Mod", "nioh3fps": "Nioh3fps", "OptiScaler": "OptiScaler", "ReShade": "ReShade"},
+    "graphicsInis": ["ReShade", "OptiScaler"],
+    "reportFiles": ["OptiScaler.ini", "OptiScaler.log", "ReShade.ini", "nioh3fps.ini"],
+    "notSettings": [
+      "dinput8.ini",
+      "winmm.ini",
+      "version.ini",
+      "dxgi.ini",
+      "Nioh3Engine.ini",
+      "desktop.ini",
+      "steam_emu.ini",
+      "steam_appid.ini",
+      "ReShadePreset.ini",
+      "DefaultPreset.ini",
+      "global.ini",
+      "manifest.ini"
+    ],
+    "notHotkeys": [
+      "dinput8.ini",
+      "winmm.ini",
+      "version.ini",
+      "dxgi.ini",
+      "Nioh3Engine.ini",
+      "desktop.ini",
+      "steam_emu.ini",
+      "steam_appid.ini",
+      "ReShadePreset.ini",
+      "DefaultPreset.ini"
+    ],
+    "proxies": [
+      "dinput8.dll",
+      "dxgi.dll",
+      "d3d12.dll",
+      "d3d11.dll",
+      "d3d9.dll",
+      "version.dll",
+      "winmm.dll",
+      "winhttp.dll",
+      "wininet.dll",
+      "dbghelp.dll",
+      "dsound.dll",
+      "xinput1_3.dll",
+      "xinput1_4.dll",
+      "xinput9_1_0.dll",
+      "dinput.dll",
+      "msacm32.dll",
+      "msvfw32.dll"
+    ],
+    "worksOnAnyPatch": ["cancel", "cancelmod", "cancel_mod", "nioh3-cancel-mod"],
+    "overlayStems": ["dxgi", "d3d12", "d3d11", "d3d9", "reshade", "reshade64", "optiscaler", "specialk", "specialk64"],
+    "_keyTables": "Shortcuts of other people's tools. on: it runs when one of these files is there (or by its mod file's switch, mod); switch: the setting that has them off; {Key} in a help text = that setting's value. skillMod: its own reader stands here",
+    "keyTables": [
+      {
+        "id": "OptiScaler",
+        "ini": "OptiScaler.ini",
+        "modKey": "OptiScaler",
+        "shown": "OptiScaler",
+        "on": ["dxgi.dll", "OptiScaler.dll", "winmm.dll", "version.dll", "OptiScaler.asi"],
+        "switch": {"key": "OverlayMenu", "default": "auto", "off": "false"},
+        "priority": 5,
+        "section": "Menu",
+        "format": "VkHexOrAuto",
+        "rows": [
+          {"key": "ShortcutKey", "default": "auto", "label": "OptiScaler overlay menu", "help": "OptiScaler shortcut key (auto = Insert).", "auto": "Insert"},
+          {"key": "FpsShortcutKey", "default": "auto", "label": "OptiScaler FPS overlay", "help": "OptiScaler shortcut key (auto = PageUp).", "auto": "PageUp"},
+          {"key": "FpsCycleShortcutKey", "default": "auto", "label": "OptiScaler FPS cycle", "help": "OptiScaler shortcut key (auto = PageDown).", "auto": "PageDown"},
+          {"key": "FGShortcutKey", "default": "auto", "label": "OptiScaler Frame Gen toggle", "help": "OptiScaler shortcut key (auto = Home).", "auto": "Home"}
+        ]
+      },
+      {
+        "id": "ReShade",
+        "ini": "ReShade.ini",
+        "modKey": "ReShade",
+        "shown": "ReShade",
+        "on": ["dxgi.dll", "d3d12.dll", "ReShade64.dll", "ReShade.asi"],
+        "priority": 5,
+        "section": "INPUT",
+        "format": "ReshadeTuple",
+        "modifiers": true,
+        "rows": [
+          {"key": "KeyOverlay", "default": "36,0,0,0", "label": "ReShade overlay menu", "help": "Opens the ReShade shader overlay (default Home = 36,0,0,0)."},
+          {"key": "KeyEffects", "default": "0,0,0,0", "label": "ReShade toggle effects", "help": "Toggles all active ReShade effects on/off."},
+          {"key": "KeyScreenshot", "default": "44,0,0,0", "label": "ReShade screenshot", "help": "Captures a ReShade screenshot (default PrintScreen = 44,0,0,0)."}
+        ]
+      },
+      {"skillMod": true},
+      {
+        "id": "YokaiMorphRevival",
+        "ini": "plugins/YokaiMorphRevival.ini",
+        "mod": "plugins/YokaiMorphRevival.dll",
+        "modKey": "plugins/YokaiMorphRevival.dll",
+        "shown": "Yokai Morph Revival",
+        "switch": {"key": "Enabled", "default": "1", "off": "0"},
+        "priority": 4,
+        "section": "General",
+        "format": "KeyName",
+        "mouse": true,
+        "rows": [
+          {"key": "KbmYokaiModKey", "default": "LAlt", "label": "Yokai Ability modifier key", "help": "Held with Slot 1/2/3, Burst, and Ult GS keys on KB/M."},
+          {"key": "KbmSlot1Key", "default": "Q", "label": "Yokai Ability Slot 1 (with modifier)", "help": "Used as {KbmYokaiModKey} + key on keyboard/mouse."},
+          {"key": "KbmSlot2Key", "default": "E", "label": "Yokai Ability Slot 2 (with modifier)", "help": "Used as {KbmYokaiModKey} + key on keyboard/mouse."},
+          {"key": "KbmSlot3Key", "default": "M4", "label": "Yokai Ability Slot 3 (with modifier)", "help": "Used as {KbmYokaiModKey} + key on keyboard/mouse."},
+          {"key": "KbmBurstKey", "default": "F", "label": "Yokai Burst Counter (with modifier)", "help": "Used as {KbmYokaiModKey} + key on keyboard/mouse."},
+          {"key": "KbmUltGsKey", "default": "M5", "label": "Ame-no-Mitori Ultimate GS (with modifier)", "help": "Used as {KbmYokaiModKey} + key on keyboard/mouse."},
+          {"key": "KbmShrineMenuKey", "default": "L", "label": "Yokai Shrine Attunement menu", "help": "Standalone KB/M hotkey to open the Yokai Morph attunement menu."}
+        ]
+      },
+      {
+        "id": "Nioh3fps",
+        "ini": "nioh3fps.ini",
+        "modKey": "nioh3fps.ini",
+        "shown": "Nioh3fps",
+        "on": ["dinput8.dll", "nioh3fps.asi"],
+        "switch": {"key": "Enabled", "default": "1", "off": "0"},
+        "priority": 5,
+        "section": "nioh3fps",
+        "format": "KeyName",
+        "modifiers": true,
+        "rows": [
+          {"key": "ToggleKey", "default": "F10", "label": "Nioh3fps toggle smoothing", "help": "Shortcut from nioh3fps.ini (supports Ctrl+/Shift+/Alt+ combinations)."},
+          {"key": "DumpKey", "default": "Ctrl+F10", "label": "Nioh3fps log dump", "help": "Shortcut from nioh3fps.ini (supports Ctrl+/Shift+/Alt+ combinations)."},
+          {"key": "MarkerKey", "default": "F9", "label": "Nioh3fps log marker", "help": "Shortcut from nioh3fps.ini (supports Ctrl+/Shift+/Alt+ combinations)."}
+        ]
+      }
+    ],
+    "_report": "How a report sorts log lines (ReportIndex.cs, linux/area_rules.py); what the mods declare themselves is in mod/settings/catalog.json",
+    "areas": {
+      "stream": "Asset streaming / pop-in ({says}, loader/request stats)",
+      "fps": "FPS / stutter / frame pacing / 120 fps timers",
+      "load": "Load times, boot, stalls",
+      "crash": "Crashes and crash reports",
+      "meters": "Style / DPS / Frame meters",
+      "rush": "Boss Rush / Boss Rematch / soul core forms",
+      "training": "Training, practice, Ki break",
+      "outfit": "Outfits / skins / body masks",
+      "menu": "Mod menu, settings, input, overlay",
+      "update": "Install / update / mod loader / old files",
+      "core": "Everything else (Engine Fix core, diagnostics)"
+    },
+    "modArea": {
+      "loading": "load",
+      "fpsshader": "fps",
+      "fps120": "fps",
+      "meterhost": "meters",
+      "negkimeter": "meters",
+      "practice": "training",
+      "skins": "outfit",
+      "bodypartmask": "outfit",
+      "loader": "update",
+      "modforge": "update",
+      "updater": "update"
+    },
+    "tagRules": {
+      "crash": "\\b(CRASHREPORT|CRASHUPLOAD|ACCESS_VIOLATION|unhandled exception|EXCEPTION_\\w+|0xC0000005|crash(?:ed)?\\b)",
+      "load": "^(STALL|LOADTIME|LOAD|BOOT|TITLEGATE|SaveFilesGate|loading|PSO\\w*)\\b|\\bSTALL\\b",
+      "stream": "^(StreamAhead|ASSETS|ASSETLOG|zinflate|POOLOPT|ResRequest|TSQ|TSM|UTM|MLM|FPW|stats/s TSQ|stats/s TSM|stats/s UTM|stats/s MLM|stats FPW|OBJN|LRL|OPF)\\b|\\bstreaming\\b|\\bpop-?in\\b",
+      "fps": "^(FPS|CLOCK|FULLRATE120|AITIMER120|AICLOCK120|AISTEPREAL|GROUPTIMER120|GROUPTHINK120|GPUOPT|GPUUP|DXB|VRS|VRR|HITCH|FRAMEPROBE|DS|F1|TG|WG|GF|NS|stats/s|stats|VFX|EXTRA|PCM|CBU)\\b|\\bframe ?gen\\b|\\bfps\\b",
+      "rush": "^(BossRush|RUSH\\w*|Rematch|REMATCH|BOSS\\w*|SOULCORE|Form\\w+|SealCover|ARENA\\w*|JUMPSCARE|DARKREALM|FIGHT|KeepGear|FastSummon)\\b",
+      "training": "^(TRAIN\\w*|Practice|PRACTICE|KISTART|KIBRK|KIBREAK|KiBreak\\w*|TOKOYAMI\\w*|AGGR\\w*|DEATHBLOW|GOLDKI|ACTLOG|MOVE|MOVES|ActionLog|ACTIONRECORD|STONE|ARTS|PLAYERLOG)\\b",
+      "meters": "^(STYLE|DPS|FRAMEMETER|METER\\w*|OSD)\\b",
+      "outfit": "^(SKIN\\w*|OUTFIT\\w*|BODYMASK|BodyPartMask|RDB|LOOK|Look)\\b",
+      "menu": "^(MENU|Menu|OVERLAY|Overlay|HOTKEY|PAD\\w*|INPUT|HOLDKEYGAP|HOLDPRESS|TABS?)\\b",
+      "update": "^(INSTALL|UPDATE\\w*|Loader|manifest)\\b|\\bold \\S+\\.asi\\b|Nioh3-old-asi-backup|\\bdelete it\\b"
+    },
+    "modAliases": {
+      "soulcores": "\\bsoul ?cores?\\b",
+      "stylemeter": "\\bstyle ?meter\\b|\\bstyle rank\\b",
+      "dpsmeter": "\\bdps ?meter\\b|\\bdps\\b",
+      "framemeter": "\\bframe ?meter\\b|\\bframe data\\b",
+      "jumpscare": "\\bjump ?scares?\\b",
+      "weather": "\\bweather\\b",
+      "colorfilters": "\\bcolou?r ?filters?\\b",
+      "bossrematch": "\\bboss ?rematch\\b|\\brematch\\b",
+      "bossrush": "\\bboss ?rush\\b",
+      "carnage": "\\bcarnage\\b",
+      "bossinsert": "\\bboss ?insert\\b",
+      "training": "\\btraining\\b|\\bpractice\\b",
+      "tokoyamiwatch": "\\btokoyami\\b",
+      "artsproficiency": "\\barts? proficiency\\b",
+      "playerlog": "\\bplayer ?log\\b",
+      "camki": "\\bcam ?ki\\b",
+      "framepacing": "\\bframe ?pacing\\b",
+      "streaming": "\\bstreaming\\b",
+      "fpsshaders": "\\bfps ?shaders?\\b",
+      "enginefix": "\\bengine ?fix\\b"
+    },
+    "firstParty": ["nioh3engine", "nioh3meterhost", "core", "dinput8"],
+    "_linux": "Only the older Linux app reads these: the shortcuts of our own mods, which the other app takes from their manifests and catalog.json",
+    "linux": {
+      "ownPages": ["Look", "CamKi"],
+      "lookStem": "Nioh3ColorFilters",
+      "cameraStem": "Nioh3CamKiProbe",
+      "camera": {"id": "CamKi:Camera", "source": "CamKi", "shown": "Camera (CamKi)", "group": "Camera & Look", "section": "CamKiProbe"},
+      "notSettings": ["dinput8.ini", "global.ini", "nioh3engine.ini", "nioh3updater.ini", "manifest.ini"],
+      "coveredInis": {"Nioh3BossRush": "BossRush"},
+      "ownInis": ["Nioh3FrameMeter"],
+      "keyTables": [
+        {
+          "id": "Training",
+          "stem": "Nioh3Training",
+          "mod": "Nioh3Training.asi",
+          "modName": "Training",
+          "modKey": "Training",
+          "shown": "Training",
+          "priority": 3,
+          "format": "VkDecimal",
+          "section": "Debug",
+          "switch": {"key": "Hotkeys", "default": "1", "off": "0"},
+          "rows": [
+            {"key": "FreezeKey", "default": "120", "label": "Practice Freeze toggle", "help": "Freezes the fight and logs boss action state + screenshot."},
+            {"key": "BugKey", "default": "119", "label": "Diagnostic bug mark", "help": "Writes a BUG HERE marker and screenshot for debugging."}
+          ]
+        },
+        {
+          "id": "Training",
+          "stem": "Nioh3Training",
+          "mod": "Nioh3Training.asi",
+          "modName": "Training",
+          "modKey": "Training",
+          "shown": "Training",
+          "priority": 3,
+          "format": "VkDecimal",
+          "section": "Practice",
+          "switch": {"key": "BossHotkeys", "default": "1", "off": "0"},
+          "shift": {"key": "BossHotkeysShift", "default": "1", "off": "0", "help": "Practice hotkey (requires Shift while BossHotkeysShift=1)."},
+          "rows": [
+            {"key": "BossKeyStill", "default": "49", "label": "Boss stand still", "help": "Practice hotkey."},
+            {"key": "BossKeyRepeat", "default": "50", "label": "Boss repeat current move", "help": "Practice hotkey."},
+            {"key": "BossKeyThirdHp", "default": "51", "label": "Set boss to 1/3 HP", "help": "Practice hotkey."},
+            {"key": "BossKeyKiBreak", "default": "52", "label": "Break boss Ki", "help": "Practice hotkey."},
+            {"key": "BossKeyInfHp", "default": "53", "label": "Boss infinite HP", "help": "Practice hotkey."},
+            {"key": "BossKeyInfKi", "default": "54", "label": "Boss infinite Ki", "help": "Practice hotkey."},
+            {"key": "BossKeyDarkNow", "default": "55", "label": "Trigger Dark Realm now", "help": "Practice hotkey."},
+            {"key": "BossKeyDarkKeep", "default": "56", "label": "Keep Dark Realm active", "help": "Practice hotkey."},
+            {"key": "PlayerKeyCantDie", "default": "57", "label": "Player cannot die", "help": "Practice hotkey."},
+            {"key": "BossKeyKill", "default": "48", "label": "Kill active boss", "help": "Practice hotkey."}
+          ]
+        },
+        {
+          "id": "Training",
+          "stem": "Nioh3Training",
+          "mod": "Nioh3Training.asi",
+          "modName": "Training",
+          "modKey": "Training",
+          "shown": "Training",
+          "priority": 3,
+          "format": "Gamepad",
+          "section": "Return",
+          "fixed": true,
+          "rows": [
+            {
+              "key": "ReturnGateOpenButtons",
+              "default": "4096",
+              "label": "Return Gate open button",
+              "help": "Gamepad XInput button bitmask used at the arena Return Gate."
+            }
+          ]
+        }
+      ],
+      "lateKeyTables": [
+        {
+          "id": "CancelMod",
+          "ini": "cancel.ini",
+          "file": "cancel.asi",
+          "modKey": "cancel.asi",
+          "shown": "Cancel Mod",
+          "onLikeProxy": true,
+          "priority": 5,
+          "section": "cancel",
+          "format": "VkDecimal",
+          "rows": [
+            {
+              "key": "hotkey_vk",
+              "default": "118",
+              "label": "Toggle cancels",
+              "help": "In-game hotkey from cancel.ini (Windows virtual-key code; default 118 = F7, 0 = always on)."
+            }
+          ]
+        }
+      ]
+    }
+  }
 }

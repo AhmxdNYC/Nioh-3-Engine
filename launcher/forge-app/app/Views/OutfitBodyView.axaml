@@ -1,0 +1,64 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:s="using:Shrine" xmlns:app="using:Forge.App" xmlns:v="using:Forge.App.Views" x:Class="Forge.App.Views.OutfitBodyView" x:DataType="s:OutfitBody" FontSize="{StaticResource fontSmall}">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.part"><Setter Property="Foreground" Value="{StaticResource text}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="TextBlock.part.auto"><Setter Property="Foreground" Value="{StaticResource textSoft}"/><Setter Property="FontWeight" Value="Normal"/></Style>
+  </UserControl.Styles>
+  <StackPanel>
+    <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,4">
+      <TextBlock Text="{Binding Note}" Foreground="{StaticResource textDim}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+      <Button Grid.Column="1" Content="Reset all to mod default" Command="{Binding ResetAll, Converter={x:Static app:Look.Run}}" IsEnabled="{Binding CanResetAll}" Padding="10,3" FontSize="{StaticResource fontSmall}" VerticalAlignment="Top" Margin="12,0,0,0"
+              ToolTip.Tip="{Binding ResetAllTip}"/>
+    </Grid>
+    <TextBlock Text="{Binding Warning}" IsVisible="{Binding Warning, Converter={x:Static ObjectConverters.IsNotNull}}" Foreground="{StaticResource warnText}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+    <ItemsControl ItemsSource="{Binding Groups}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="s:OutfitBodyGroup">
+          <StackPanel>
+            <TextBlock Text="{Binding Title}" IsVisible="{Binding !Advanced}" Foreground="{StaticResource textMuted}" FontSize="{StaticResource fontNote}" FontWeight="SemiBold" Margin="0,4,0,2"/>
+            <ToggleButton Name="Flip" Theme="{StaticResource WarnButton}" IsVisible="{Binding Advanced}" IsChecked="{Binding StartsOpen, Mode=OneTime}" Loaded="FlipLoaded" Click="Flipped" HorizontalAlignment="Left" Margin="0,4,0,2" AutomationProperties.Name="{Binding Title}"
+                    ToolTip.Tip="{Binding Tip}">
+              <StackPanel Orientation="Horizontal">
+                <Panel Width="10" VerticalAlignment="Center" Margin="0,0,5,0">
+                  <Path IsVisible="{Binding #Flip.IsChecked}" Data="M0,0 L4,4 L8,0" Stroke="{StaticResource textMuted}" StrokeThickness="1.5"/>
+                  <Path IsVisible="{Binding !#Flip.IsChecked}" Data="M0,0 L4,4 L0,8" Stroke="{StaticResource textMuted}" StrokeThickness="1.5"/>
+                </Panel>
+                <TextBlock Text="{Binding Title}" Foreground="{StaticResource textMuted}" FontSize="{StaticResource fontNote}" FontWeight="SemiBold"/>
+              </StackPanel>
+            </ToggleButton>
+            <ItemsControl ItemsSource="{Binding Parts}" IsVisible="{Binding #Flip.IsChecked}" Margin="0,0,0,4">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="s:OutfitBodyPart">
+                  <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,2,14,2" ToolTip.Tip="{Binding Tip}">
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Classes="part" Classes.auto="{Binding !CanReset}" Text="{Binding Name}"
+                                 FontSize="{StaticResource fontNote}" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock Text="{Binding ActionText}" Foreground="{StaticResource textDim}" FontSize="{StaticResource fontMicro}"/>
+                    </StackPanel>
+                    <Border Grid.Column="1" Classes="tabs" VerticalAlignment="Center">
+                      <StackPanel Orientation="Horizontal">
+                        <Button Theme="{StaticResource TabButton}" Content="{Binding Modes[0]}" MinWidth="44" Click="Pick" Tag="{x:Static v:OutfitBodyView.Auto}" ToolTip.Tip="{Binding ModeTips[0]}" AutomationProperties.Name="{Binding Name, StringFormat='{}{0}: Auto'}"
+                                Classes.on="{Binding Selected, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static v:OutfitBodyView.Auto}}"/>
+                        <Button Theme="{StaticResource TabButton}" Content="{Binding Modes[1]}" MinWidth="44" Click="Pick" Tag="{x:Static v:OutfitBodyView.Hide}" ToolTip.Tip="{Binding ModeTips[1]}" AutomationProperties.Name="{Binding Name, StringFormat='{}{0}: Hide'}"
+                                Classes.on="{Binding Selected, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static v:OutfitBodyView.Hide}}"/>
+                        <Button Theme="{StaticResource TabButton}" Content="{Binding Modes[2]}" MinWidth="44" Click="Pick" Tag="{x:Static v:OutfitBodyView.Show}" ToolTip.Tip="{Binding ModeTips[2]}" AutomationProperties.Name="{Binding Name, StringFormat='{}{0}: Show'}"
+                                Classes.on="{Binding Selected, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static v:OutfitBodyView.Show}}"/>
+                      </StackPanel>
+                    </Border>
+                    <!-- Keeps its place while it is not needed, so the row does not jump. -->
+                    <Panel Grid.Column="2" Width="28" Margin="4,0,0,0">
+                      <Button Command="{Binding Reset}" v:Clicks.Says="Reset" Padding="6,4" VerticalAlignment="Center" ToolTip.Tip="{Binding ResetTip}" AutomationProperties.Name="{Binding Name, StringFormat='{}{0}: Reset'}"
+                              IsVisible="{Binding CanReset}">
+                        <Path Data="M2.2,3 A5,5 0 1 1 1,7 M2,0 V3.4 H5.4" Stroke="{StaticResource text}" StrokeThickness="1.3" Width="12" Height="13" Stretch="Uniform"/>
+                      </Button>
+                    </Panel>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

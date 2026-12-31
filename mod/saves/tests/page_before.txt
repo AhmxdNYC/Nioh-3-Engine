@@ -1,0 +1,193 @@
+; What Engine Fix's own Save files page showed for tests/page_script.h, before the Saves mod (feat/perf-split 0fffb153d).
+; Recorded by playing the script on Engine Fix's src/menu.cpp with fake_savefiles.h in place of the save code.
+; row: label | right column | label and value color. help: what the row does | how it applies. call: what the page asked the save code to do.
+# opened
+title: Save files
+row: > [ ] Backup-20261221-101112-123 | A: switch to this save | DEE9EF B8C4CE
+row:   [x] My current save in use | A: switch to this save | DEE9EF B8C4CE
+row:   [ ] Yoritomo Practice | A: switch to this save | DEE9EF B8C4CE
+row:   Back up current save | A: select | DEE9EF B8C4CE
+row:   Refresh saved slots | A: select | DEE9EF B8C4CE
+row:   Open saves folder | A: select | DEE9EF B8C4CE
+note: Choose save data  ([x] = in use) | B8C4CE
+help: 3 named saves. Pick a save to view switch options. | Live import refreshes the title now. Switch after Quit waits for normal exit.
+call: refresh
+# first press on a backup
+title: Save files
+row: > [ ] Backup-20261221-101112-123 | A: switch to this save | DEE9EF B8C4CE
+row:   [x] My current save in use | A: switch to this save | DEE9EF B8C4CE
+row:   [ ] Yoritomo Practice | A: switch to this save | DEE9EF B8C4CE
+row:   Back up current save | A: select | DEE9EF B8C4CE
+row:   Refresh saved slots | A: select | DEE9EF B8C4CE
+row:   Open saves folder | A: select | DEE9EF B8C4CE
+note: Choose save data  ([x] = in use) | B8C4CE
+help: 3 named saves. Pick a save to view switch options. | Press again to confirm. Then close this menu and Quit the game normally.
+# left on a save
+title: Save files
+row: > [ ] Backup-20261221-101112-123 | A: switch to this save | DEE9EF B8C4CE
+row:   [x] My current save in use | A: switch to this save | DEE9EF B8C4CE
+row:   [ ] Yoritomo Practice | A: switch to this save | DEE9EF B8C4CE
+row:   Back up current save | A: select | DEE9EF B8C4CE
+row:   Refresh saved slots | A: select | DEE9EF B8C4CE
+row:   Open saves folder | A: select | DEE9EF B8C4CE
+note: Choose save data  ([x] = in use) | B8C4CE
+help: 3 named saves. Pick a save to view switch options. | Press again to confirm. Then close this menu and Quit the game normally.
+# press on the save in use
+title: Save files
+row:   [ ] Backup-20261221-101112-123 | A: switch to this save | DEE9EF B8C4CE
+row: > [x] My current save in use | A: switch to this save | DEE9EF B8C4CE
+row:   [ ] Yoritomo Practice | A: switch to this save | DEE9EF B8C4CE
+row:   Back up current save | A: select | DEE9EF B8C4CE
+row:   Refresh saved slots | A: select | DEE9EF B8C4CE
+row:   Open saves folder | A: select | DEE9EF B8C4CE
+note: Choose save data  ([x] = in use) | B8C4CE
+help: 3 named saves. Pick a save to view switch options. | Press again to confirm. Then close this menu and Quit the game normally.
+# second press imports
+title: Save files
+row:   [ ] Backup-20261221-101112-123 | A: switch to this save | DEE9EF B8C4CE
+row:   [x] My current save in use | A: switch to this save | DEE9EF B8C4CE
+row: > [ ] Yoritomo Practice | A: switch to this save | DEE9EF B8C4CE
+row:   Back up current save | A: select | DEE9EF B8C4CE
+row:   Refresh saved slots | A: select | DEE9EF B8C4CE
+row:   Open saves folder | A: select | DEE9EF B8C4CE
+note: Choose save data  ([x] = in use) | B8C4CE
+help: 3 named saves. Pick a save to view switch options. | Live import refreshes the title now. Switch after Quit waits for normal exit.
+call: import Yoritomo Practice
+# import runs
+title: Save files
+row: > Cancel queued save | A: select | DEE9EF B8C4CE
+note: Choose save data  ([x] = in use) | B8C4CE
+note: Switching save: [########------------] 40% | B0D98A
+note: Step 1/3: copying the save in (Yoritomo Practice) | B8C4CE
+note: Importing Yoritomo Practice at the title... | B8C4CE
+note: Applies live: the title reloads on its own, no quit needed. | DEE9EF
+help: Cancel stops the pending save operation. | Live import refreshes the title now. Switch after Quit waits for normal exit.
+# title reloads
+title: Save files
+row: > [ ] Backup-20261221-101112-123 | A: switch to this save | DEE9EF B8C4CE
+row:   [x] My current save in use | A: switch to this save | DEE9EF B8C4CE
+row:   [ ] Yoritomo Practice | A: switch to this save | DEE9EF B8C4CE
+row:   Back up current save | A: select | DEE9EF B8C4CE
+row:   Refresh saved slots | A: select | DEE9EF B8C4CE
+row:   Open saves folder | A: select | DEE9EF B8C4CE
+note: Choose save data  ([x] = in use) | B8C4CE
+note: Switching save: [#################---] 85% | B0D98A
+note: Step 3/3: reloading the title with your save | B8C4CE
+help: Imported; title reloading with the newest save. | Live import refreshes the title now. Switch after Quit waits for normal exit.
+call: refresh
+# first press on Back up
+title: Save files
+row:   [ ] Backup-20261221-101112-123 | A: switch to this save | DEE9EF B8C4CE
+row:   [x] My current save in use | A: switch to this save | DEE9EF B8C4CE
+row:   [ ] Yoritomo Practice | A: switch to this save | DEE9EF B8C4CE
+row: > Back up current save | A: select | DEE9EF B8C4CE
+row:   Refresh saved slots | A: select | DEE9EF B8C4CE
+row:   Open saves folder | A: select | DEE9EF B8C4CE
+note: Choose save data  ([x] = in use) | B8C4CE
+help: Imported; title reloading with the newest save. | Press again to confirm. Then close this menu and Quit the game normally.
+# right takes it back
+title: Save files
+row:   [ ] Backup-20261221-101112-123 | A: switch to this save | DEE9EF B8C4CE
+row:   [x] My current save in use | A: switch to this save | DEE9EF B8C4CE
+row:   [ ] Yoritomo Practice | A: switch to this save | DEE9EF B8C4CE
+row: > Back up current save | A: select | DEE9EF B8C4CE
+row:   Refresh saved slots | A: select | DEE9EF B8C4CE
+row:   Open saves folder | A: select | DEE9EF B8C4CE
+note: Choose save data  ([x] = in use) | B8C4CE
+help: Imported; title reloading with the newest save. | Live import refreshes the title now. Switch after Quit waits for normal exit.
+# second press backs up
+title: Save files
+row:   [ ] Backup-20261221-101112-123 | A: switch to this save | DEE9EF B8C4CE
+row:   [x] My current save in use | A: switch to this save | DEE9EF B8C4CE
+row:   [ ] Yoritomo Practice | A: switch to this save | DEE9EF B8C4CE
+row: > Back up current save | A: select | DEE9EF B8C4CE
+row:   Refresh saved slots | A: select | DEE9EF B8C4CE
+row:   Open saves folder | A: select | DEE9EF B8C4CE
+note: Choose save data  ([x] = in use) | B8C4CE
+help: Imported; title reloading with the newest save. | Live import refreshes the title now. Switch after Quit waits for normal exit.
+call: new backup
+# backup runs
+title: Save files
+row: > Cancel queued save | A: select | DEE9EF B8C4CE
+note: Choose save data  ([x] = in use) | B8C4CE
+note: Backing up your saves as Backup-20261221-111213-456... | B8C4CE
+note: Runs now at the title; no quit needed. | DEE9EF
+help: Cancel stops the pending save operation. | Live import refreshes the title now. Switch after Quit waits for normal exit.
+# cancelled
+title: Save files
+row: > [ ] Backup-20261221-101112-123 | A: switch to this save | DEE9EF B8C4CE
+row:   [x] My current save in use | A: switch to this save | DEE9EF B8C4CE
+row:   [ ] Yoritomo Practice | A: switch to this save | DEE9EF B8C4CE
+row:   Back up current save | A: select | DEE9EF B8C4CE
+row:   Refresh saved slots | A: select | DEE9EF B8C4CE
+row:   Open saves folder | A: select | DEE9EF B8C4CE
+note: Choose save data  ([x] = in use) | B8C4CE
+help: Backing up your saves as Backup-20261221-111213-456... | Live import refreshes the title now. Switch after Quit waits for normal exit.
+call: cancel
+# refresh
+title: Save files
+row:   [ ] Backup-20261221-101112-123 | A: switch to this save | DEE9EF B8C4CE
+row:   [x] My current save in use | A: switch to this save | DEE9EF B8C4CE
+row:   [ ] Yoritomo Practice | A: switch to this save | DEE9EF B8C4CE
+row:   Back up current save | A: select | DEE9EF B8C4CE
+row: > Refresh saved slots | A: select | DEE9EF B8C4CE
+row:   Open saves folder | A: select | DEE9EF B8C4CE
+note: Choose save data  ([x] = in use) | B8C4CE
+help: Backing up your saves as Backup-20261221-111213-456... | Live import refreshes the title now. Switch after Quit waits for normal exit.
+call: refresh
+call: refresh
+# open folder
+title: Save files
+row:   [ ] Backup-20261221-101112-123 | A: switch to this save | DEE9EF B8C4CE
+row:   [x] My current save in use | A: switch to this save | DEE9EF B8C4CE
+row:   [ ] Yoritomo Practice | A: switch to this save | DEE9EF B8C4CE
+row:   Back up current save | A: select | DEE9EF B8C4CE
+row:   Refresh saved slots | A: select | DEE9EF B8C4CE
+row: > Open saves folder | A: select | DEE9EF B8C4CE
+note: Choose save data  ([x] = in use) | B8C4CE
+help: Backing up your saves as Backup-20261221-111213-456... | Live import refreshes the title now. Switch after Quit waits for normal exit.
+call: open folder
+# Selected save
+title: Selected save
+row: > Switch after Quit | A: select | DEE9EF B8C4CE
+row:   Back | B | 98A3AA B8C4CE
+note: Backup-20261221-101112-123 | B8C4CE
+help: Backing up your saves as Backup-20261221-111213-456... | Live import refreshes the title now. Switch after Quit waits for normal exit.
+call: refresh
+# first press on Switch after Quit
+title: Selected save
+row: > Switch after Quit | A: select | DEE9EF B8C4CE
+row:   Back | B | 98A3AA B8C4CE
+note: Backup-20261221-101112-123 | B8C4CE
+help: Backing up your saves as Backup-20261221-111213-456... | Press again to confirm. Then close this menu and Quit the game normally.
+# second press queues the switch
+title: Selected save
+row: > Switch after Quit | A: select | DEE9EF B8C4CE
+row:   Back | B | 98A3AA B8C4CE
+note: Backup-20261221-101112-123 | B8C4CE
+help: Backing up your saves as Backup-20261221-111213-456... | Live import refreshes the title now. Switch after Quit waits for normal exit.
+call: switch Backup-20261221-101112-123
+# Back row
+title: Selected save
+row:   Switch after Quit | A: select | DEE9EF B8C4CE
+row: > Back | B | DEE9EF B8C4CE
+note: Backup-20261221-101112-123 | B8C4CE
+help: Return to the parent menu. | Settings keep their current values when you change pages.
+# waits for the game to close
+title: Save files
+row: > Cancel queued save | A: select | DEE9EF B8C4CE
+note: Choose save data  ([x] = in use) | B8C4CE
+note: Switch queued: Backup-20261221-101112-123. | B8C4CE
+note: Applies after you quit the game. | DEE9EF
+help: Cancel stops the pending save operation. | Live import refreshes the title now. Switch after Quit waits for normal exit.
+# long result
+title: Save files
+row: > [ ] Backup-20261221-101112-123 | A: switch to this save | DEE9EF B8C4CE
+row:   [x] My current save in use | A: switch to this save | DEE9EF B8C4CE
+row:   [ ] Yoritomo Practice | A: switch to this save | DEE9EF B8C4CE
+row:   Back up current save | A: select | DEE9EF B8C4CE
+row:   Refresh saved slots | A: select | DEE9EF B8C4CE
+row:   Open saves folder | A: select | DEE9EF B8C4CE
+note: Choose save data  ([x] = in use) | B8C4CE
+help: Refused; nothing overwritten: Refused with a reason that is a good deal longer than one line of the help text, because the save library names the file, the folder and what it expected to find in there instead | Live import refreshes the title now. Switch after Quit waits for normal exit.
+call: refresh

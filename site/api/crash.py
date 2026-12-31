@@ -40,7 +40,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-REPO = "AhmxdNYC/Nioh-3-Engine"
+REPO = "AhmxdNYC/Nioh-3-Engine-Mod-Forge"
 MAX_BODY = 64 * 1024
 MAX_STR = 400
 TOP_KEYS = {
@@ -75,7 +75,19 @@ _USER_PATH = re.compile(r"(?:[A-Za-z]:)?[\\/](?:users|home)[\\/][^\\/\"'\r\n]*",
 _STEAM_ID = re.compile(r"(?<!\d)7656119\d{10}(?!\d)")
 
 
+# Issues are public: keys and mail addresses that a client let through (the clients take them out first; ForgeReport.cs has the rules).
+_SECRET_SHAPE = re.compile(r'''(?:https?://)?(?:[a-z0-9.\-]*discord(?:app)?\.com/api/webhooks|hooks\.slack\.com)/[^\s'<>`,;]+|\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9\-]{10,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{5,})''', re.I)
+_SECRET_AFTER = re.compile(r'''(?:(\bbearer[ \t]+)[A-Za-z0-9._~+/=\-]{16,}|([a-z]://)[^/\s:@'<>]+:[^/\s@'<>]+(?=@)|([?&](?:key|token|api_?key|access_token|auth|sig|signature|password)=)[^&\s'<>]+|(\b(?:password|passwd|api_?key|access_token|auth_token|client_secret)[ \t]*[=:][ \t]*)(?!\(removed\)|<)[^\s,;]+)''', re.I)
+_MAIL = re.compile(r"[A-Za-z0-9._%+\-]+@(?:[A-Za-z0-9\-]+\.)+[A-Za-z]{2,}")
+
+
+def secrets_out(s: str) -> str:
+    s = _SECRET_AFTER.sub(lambda m: (m[1] or m[2] or m[3] or m[4]) + "<secret>", _SECRET_SHAPE.sub("<secret>", s))
+    return _MAIL.sub("<mail>", s) if "@" in s else s
+
+
 def scrub(s: str) -> str:
+    s = secrets_out(s)
     s = _USER_PATH.sub("<user>", s)
     return _STEAM_ID.sub("<steamid>", s)
 

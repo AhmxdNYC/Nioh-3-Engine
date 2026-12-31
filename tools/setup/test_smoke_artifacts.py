@@ -18,7 +18,8 @@ def pyz(path, with_updater=True, payload=True):
     with zipfile.ZipFile(path, "w") as z:
         z.write(HERE / "setup.py", "setup.py")
         z.writestr("__main__.py", "import sys, setup\nsys.exit(setup.main())\n")
-        z.write(ROOT / "release/install_mod.py", "install_mod.py")
+        for name in ("install_mod.py", "engine_layout.py", "clean_install.py"):
+            z.write(ROOT / "release" / name, name)
         if with_updater:
             z.write(ROOT / "tools/updater/updater.py", "updater.py")
         if payload:
@@ -62,7 +63,7 @@ class Gate(unittest.TestCase):
         # v1.8.89-v1.8.97: setup.py passed fresh_ok= to an install_mod.install() without it; --help passed, installs failed.
         f = self.dir / "Nioh3-Setup-Linux.pyz"
         pyz(f)
-        old = (ROOT / "release/install_mod.py").read_text(encoding="utf-8").replace(", fresh_ok=False)", ")")
+        old = (ROOT / "release/install_mod.py").read_text(encoding="utf-8").replace(", fresh_ok=False, layout=None)", ", layout=None)")
         with zipfile.ZipFile(f, "a") as z:
             z.writestr("install_mod.py", old)  # later entry wins on import
         ok, line = smoke_artifacts.check(f)

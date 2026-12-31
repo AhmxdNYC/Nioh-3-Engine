@@ -5,30 +5,47 @@
 //   Step   : the call to the stop latch at 5AD64A (FrameDtSetup) is chained (E8 rel32 -> near stub -> h_fzlatch, installed on the game thread the
 //            first time the freeze is used). During an open step G+0x58B is cleared right after the latch, so the whole frame runs at the normal
 //            game time scale; afterwards the flag is put back to the counter's truth (never 1 with the counter at 0).
-//   Clock  : the frame meter's game clock g_fm_clock when the meter runs (so each step = exactly +1 meter cell), else the same game-time sum here.
-//   Pump   : FzTick (h_pump, after FpTick): requests, safety release, step accounting, log lines.
-//   Keys   : own thread FzKeyThread (game window in front, Practice live): [Practice] FreezeKey (default 120 = F9, the same key as the debug
-//            freeze: while Practice is live F9 drives this freeze), StepKey (default 117 = F6; hold = repeat after 350 ms, every 80 ms).
-//            The same thread is the watchdog: the hold is dropped if the game-thread pump has not ticked for 2 s.
+//   Clock  : the game-time sum here (g_fz_own; the Frame Meter is its own mod and steps its own clock by the same game time: training.step).
+//   Pump   : FzTick (h_pump, after TrMeterLinkTick): requests, safety release, step accounting, log lines.
+//   Keys   : the Input tool (FzKeys, every pump tick; Practice live): [Debug] FreezeKey (F9, the one freeze key: while Practice is live it
+//            drives this freeze, else the debug freeze in training_debug.h), [Practice] StepKey (F6; hold = repeat after 350 ms, every 80 ms).
+//            The pump ticks while the game is frozen: the stop request sets the time scale to 0 and logic and render go on (FzTick itself,
+//            which carries out the unfreeze and the steps, always ran there). A pump that stands could not act on a key either.
+//   Watch  : own thread FzWatchThread: the hold is dropped if the pump has not ticked for 2 s.
+#include "../common/stop_request.h"
 static FzState g_fz;
 static volatile LONG g_fz_hold, g_fz_over, g_fz_frames, g_fz_steps, g_fz_rq_op, g_fz_rq_steps, g_fz_off, g_fz_lines;
-static int g_fz_vk_freeze = 0x78, g_fz_vk_step = 0x75;
+static N3Key g_fz_kFreeze, g_fz_kStep;  // game thread
 static int g_fz_latch_hooked;  // 0 not tried, 1 on, 2 failed
 typedef void (*FzLatchFn)(uint64_t);
 static FzLatchFn o_fzlatch;
 static uint64_t g_fz_boss[N3T_SLOTS], g_fz_player; static DWORD g_fz_t0; static double g_fz_own; static uint32_t g_fz_610; static int g_fz_610ok, g_fz_src = -1;
 static void FzLog(const char* fmt, ...) { if (InterlockedIncrement(&g_fz_lines) > 4000) return; char m[600]; va_list ap; va_start(ap, fmt); vsnprintf(m, sizeof m, fmt, ap); va_end(ap); Log("%s", m); }
-static const char* FzKeyName(int vk, char* b, int n) { if (vk >= 0x70 && vk <= 0x87) snprintf(b, n, "F%d", vk - 0x6F); else if (vk) snprintf(b, n, "key 0x%X", vk); else snprintf(b, n, "none"); return b; }
 static void FzLoadIni(const char* ini) {
-    g_fz_vk_freeze = (int)GetPrivateProfileIntA("Practice", "FreezeKey", 0x78, ini); g_fz_vk_step = (int)GetPrivateProfileIntA("Practice", "StepKey", 0x75, ini);
-    char a[16], b[16]; Log("PRACTICE FREEZE (#22589): [Practice] FreezeKey %s, StepKey %s (freeze + frame advance; default OFF, never saved)", FzKeyName(g_fz_vk_freeze, a, sizeof a), FzKeyName(g_fz_vk_step, b, sizeof b));
+    const N3InputApi* t = N3InputGet();
+    if (t) { t->bind("Training", "Debug", "FreezeKey"); t->bind("Training", "Practice", "StepKey"); }  // here on the worker: it reads the manifest and the ini
+    char old[32], now[32];  // [Practice] FreezeKey was a second setting for the same key
+    GetPrivateProfileStringA("Practice", "FreezeKey", "", old, sizeof old, ini); GetPrivateProfileStringA("Debug", "FreezeKey", "120", now, sizeof now, ini);
+    if (old[0] && _stricmp(old, now)) Log("PRACTICE FREEZE: [Practice] FreezeKey = %s is not used any more. The freeze key is [Debug] FreezeKey = %s everywhere; change it on the Hotkeys page", old, now);
+}
+// Every pump tick, frozen or not. A press outside Practice is not kept for later.
+static void FzKeys(void) {
+    static DWORD down, last; static int held;
+    const DWORD now = GetTickCount();
+    const uint32_t f = N3KeyPressed(&g_fz_kFreeze, "Training", "Debug", "FreezeKey"), s = N3KeyPressed(&g_fz_kStep, "Training", "Practice", "StepKey");
+    { const char* w = N3InputWhy(); if (w) Log("KEYS: %s", w); }
+    if (!g_pst_live || g_fz_off) { held = 0; return; }
+    if (f) { InterlockedExchange(&g_fz_rq_op, 3); FzLog("PRACTICE FREEZE key: toggle (now %s)", g_fz_hold ? "frozen -> run" : "running -> freeze"); }
+    if (s) { InterlockedExchangeAdd(&g_fz_rq_steps, (LONG)s); held = 1; down = last = now; }
+    else if (held && !(N3KeyState(&g_fz_kStep) & N3IN_KEY_DOWN)) held = 0;
+    else if (held && now - down >= 350 && now - last >= 80) { if (!g_fz.queued && !g_fz.open && !g_fz_rq_steps) InterlockedIncrement(&g_fz_rq_steps); last = now; }  // hold = repeat
 }
 // Our stop request, thread-safe and idempotent (CAS on g_fz_hold): only the holder's own +1 is ever taken back.
 static __attribute__((noinline)) int FzHoldSet(int on, const char* why) {
     volatile LONG* c = DbgStopCounter(); if (!c) { if (on) FzLog("PRACTICE FREEZE: no frame manager, not frozen"); return 0; }
     __try {
-        if (on) { if (InterlockedCompareExchange(&g_fz_hold, 1, 0) != 0) return 1; g_fz_t0 = GetTickCount(); InterlockedIncrement(c); }
-        else { if (InterlockedCompareExchange(&g_fz_hold, 0, 1) != 1) return 1; LONG v; do { v = *c; if (v <= 0) break; } while (InterlockedCompareExchange(c, v - 1, v) != v); }
+        if (on) { if (InterlockedCompareExchange(&g_fz_hold, 1, 0) != 0) return 1; g_fz_t0 = GetTickCount(); N3StopAdd(c); }
+        else { if (InterlockedCompareExchange(&g_fz_hold, 0, 1) != 1) return 1; N3StopTake(c); }
     } __except (EXCEPTION_EXECUTE_HANDLER) { Log("PRACTICE FREEZE: stop counter write faulted"); InterlockedExchange(&g_fz_hold, 0); return 0; }
     FzLog("PRACTICE FREEZE %s (%s; stop counter #3 now %ld, time scale %.3f)", on ? "ON" : "OFF", why, *c, DbgTimeScale());
     return 1;
@@ -59,9 +76,10 @@ static int FzLatchInstall(void) {
     stub[0] = 0x48; stub[1] = 0xB8; *(uint64_t*)(stub + 2) = (uint64_t)h_fzlatch; stub[10] = 0xFF; stub[11] = 0xE0;
     o_fzlatch = (FzLatchFn)prev;
     const int32_t rel = (int32_t)((intptr_t)stub - (intptr_t)(site + 5));
-    DWORD old; VirtualProtect(site, 5, PAGE_EXECUTE_READWRITE, &old);
+    N3Page pg;
+    if (!N3PageOpen(&pg, site, 5, PAGE_EXECUTE_READWRITE)) { Log("PRACTICE FREEZE: latch call page not writable, frame step OFF"); return 0; }
     InterlockedExchange((volatile LONG*)(site + 1), rel);
-    VirtualProtect(site, 5, old, &old); FlushInstructionCache(GetCurrentProcess(), site, 5);
+    N3PageClose(&pg); FlushInstructionCache(GetCurrentProcess(), site, 5);
     g_fz_latch_hooked = 1;
     Log("PRACTICE FREEZE: latch call 5AD64A chained (previous target rva %llX), frame step ready", (unsigned long long)(prev - B));
     return 1;
@@ -81,6 +99,7 @@ static __attribute__((noinline)) double FzGameDt(float* tsOut, int* fpsOut) {
 }
 static __attribute__((noinline)) int FzBossDead(uint64_t a) { uint64_t st = 0; int dead = 0; if (!Rd64(a + 0x3A0, &st) || !st) return 0; uint32_t v = 0; if (GameRead32(st + 0x48, &v)) dead = (int32_t)v == 1; return dead; }
 static void FzTick(void) {
+    FzKeys();
     float ts; int fps; const double d = FzGameDt(&ts, &fps);
     g_fz_own += d;
     if (g_fz_hold && !g_fz.held) FzHoldSet(0, "state mismatch");  // never keep a hold the state machine does not know
@@ -95,8 +114,8 @@ static void FzTick(void) {
     for (int s = 0; s < N3T_SLOTS; ++s) { const uint64_t a = BvActor(s); if (a) live = 1; if (g_fz.held && g_fz_boss[s]) { if (a != g_fz_boss[s]) bossSame = 0; else if (FzBossDead(a)) bossDead = 1; } }
     const uint64_t me = PlayerChar();
     const int reason = g_fz_off ? FZR_BUSY : FzSafeReason(live, MenuPauseBusy(), bossSame, bossDead, !g_fz.held || me == g_fz_player, g_fz.held ? GetTickCount() - g_fz_t0 : 0);
-    const int src = g_fp_hooked == 1 && (g_pst.v[PS_FRAME_METER] || g_pst.v[PS_PLAYER_METER] || g_pst.v[PS_KI_WINDOW]) && g_pst_live;  // 1 = the meter's clock
-    const double clk = src ? g_fm_clock : g_fz_own;
+    const int src = 0;  // tools batch B: always Training's own clock (the Frame Meter's clock is not Training's to read)
+    const double clk = g_fz_own;
     if (g_fz.held && src != g_fz_src) { const int64_t c = FzCell(clk); g_fz.cell0 += c - g_fz.cell; g_fz.target += c - g_fz.cell; g_fz.cell = c; }
     g_fz_src = src;
     const int wasOpen = g_fz.open, q = g_fz.queued; int done = 0;
@@ -117,20 +136,14 @@ static void FzTick(void) {
     InterlockedExchange(&g_fz_frames, FzFrames(&g_fz)); InterlockedExchange(&g_fz_steps, g_fz.steps);
 }
 static void FzFail(void) { InterlockedExchange(&g_fz_off, 1); FzHoldSet(0, "exception"); g_fz.held = g_fz.want = g_fz.open = g_fz.queued = 0; Log("PRACTICE FREEZE tick exception: released, freeze OFF until restart"); }
-static DWORD WINAPI FzKeyThread(LPVOID p) {
-    (void)p; int fWas = 1, sWas = 1; DWORD sDown = 0, sLast = 0; LONG lastTicks = -1; DWORD tickSeen = GetTickCount();
+// Fail closed, off the game thread: no game frame for 2 s while frozen = our stop request is taken back.
+static DWORD WINAPI FzWatchThread(LPVOID p) {
+    (void)p; LONG lastTicks = -1; DWORD tickSeen = GetTickCount();
     for (;;) {
-        Sleep(15);
+        Sleep(250);
         const DWORD now = GetTickCount();
         if (g_ticks != lastTicks) { lastTicks = g_ticks; tickSeen = now; }
         else if (g_fz_hold && now - tickSeen > 2000) { FzHoldSet(0, "watchdog: the game-thread pump stopped for 2 s"); FzLog("PRACTICE FREEZE auto-released: pump stopped (fail closed)"); }
-        HWND w = GetForegroundWindow(); DWORD pid = 0; if (w) GetWindowThreadProcessId(w, &pid);
-        const int ok = pid == GetCurrentProcessId() && g_pst_live && !g_fz_off;
-        const int f = ok && g_fz_vk_freeze && (GetAsyncKeyState(g_fz_vk_freeze) & 0x8000), s = ok && g_fz_vk_step && (GetAsyncKeyState(g_fz_vk_step) & 0x8000);
-        if (f && !fWas) { InterlockedExchange(&g_fz_rq_op, 3); FzLog("PRACTICE FREEZE key: toggle (now %s)", g_fz_hold ? "frozen -> run" : "running -> freeze"); }
-        if (s && !sWas) { InterlockedIncrement(&g_fz_rq_steps); sDown = sLast = now; }
-        else if (s && now - sDown >= 350 && now - sLast >= 80) { if (!g_fz.queued && !g_fz.open && !g_fz_rq_steps) InterlockedIncrement(&g_fz_rq_steps); sLast = now; }  // hold = repeat
-        fWas = f; sWas = s;
     }
     return 0;
 }
@@ -144,4 +157,5 @@ N3T_API int Nioh3Training_PracticeFreeze(int op) {
     const int want = op == 1 || (op == -1 ? !g_fz.want : op == 2 ? 1 : g_fz.want);
     return (g_fz_hold ? 1 : 0) | ((op == 0 ? 0 : want) ? 2 : 0) | (g_fz_latch_hooked != 2 ? 4 : 0) | ((int)g_fz_frames << 8);
 }
-N3T_API int Nioh3Training_PracticeFreezeKeys(void) { return (g_fz_vk_freeze & 0xFF) | ((g_fz_vk_step & 0xFF) << 8); }
+// The two keys as they are set now (0 = none), for the labels in the menu.
+N3T_API int Nioh3Training_PracticeFreezeKeys(void) { return (int)((N3KeyState(&g_fz_kFreeze) >> 8 & 0xFF) | (N3KeyState(&g_fz_kStep) >> 8 & 0xFF) << 8); }

@@ -10,6 +10,7 @@
 #include "charhelp_calc.h"
 #include "charhelp_sites.h"
 #include "../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
+#include "../shared/freeze_guard.h"
 
 namespace charhelp {
 namespace {
@@ -21,6 +22,7 @@ void (*g_log)(const char*, ...) = nullptr;
 JoinFn g_join = nullptr;
 HelpStepFn g_step = nullptr;
 uint8_t* g_page = nullptr;
+MgrFields g_mgr = kMgrNew;
 bool g_installed = false;
 uint32_t g_limitUs = 400;
 double g_ticksPerUs = 10.0;
@@ -33,8 +35,8 @@ bool Match(uintptr_t at, const uint16_t* pat, size_t n) { return MatchBytes((con
 // Called instead of 90CA90 at 39EE4B (Scheduler0 only: 39EE34 is its sole caller). Same arguments, same stock join after.
 void __fastcall HelpThenJoin(uint8_t* mgr, uint8_t* group) {
     InterlockedIncrement64(&g_joins);
-    if (mgr && group && *(volatile uint8_t*)(mgr + kKickedOff)) {
-        const volatile uint8_t* signalled = mgr + kEventOff + kSignalledOff;
+    if (mgr && group && *(volatile uint8_t*)(mgr + g_mgr.kicked)) {
+        const volatile uint8_t* signalled = mgr + g_mgr.event + kSignalledOff;
         void* pool = *(void* const volatile*)(group + 8);
         if (pool) {
             uint8_t flag = 1;  // JobGroupWait keeps one flag byte (1) across its steps
@@ -115,8 +117,8 @@ bool Retarget(uintptr_t site, uintptr_t to) {
     if (!fit8 && site + 5 > w16 + 16) return false;
     void* win = fit8 ? (void*)w8 : (void*)w16;
     const size_t wlen = fit8 ? 8 : 16;
-    DWORD old = 0;
-    if (!VirtualProtect(win, wlen, PAGE_EXECUTE_READWRITE, &old)) return false;
+    codepatch::PageUnlock page(win, wlen);
+    if (!page) return false;
     bool ok;
     if (fit8) {
         volatile LONG64* q = (volatile LONG64*)w8;
@@ -131,7 +133,7 @@ bool Retarget(uintptr_t site, uintptr_t to) {
         memcpy((uint8_t*)nw + (site - w16), nb, 5);
         ok = _InterlockedCompareExchange128(q, nw[1], nw[0], cur) != 0;
     }
-    VirtualProtect(win, wlen, old, &old);
+    page.Close();
     FlushInstructionCache(GetCurrentProcess(), win, wlen);
     return ok;
 }
@@ -179,8 +181,9 @@ void Start(const StartInfo& info) {
     bool ok = Grva(kCallerFn) && Grva(kJoin) && Grva(kEventWait) && Grva(kPhase5Join) &&
               Grva(kGroupWait) && Grva(kHelpStep);
     ok = ok && Match(caller, kCallerBytes, sizeof kCallerBytes / 2) && CallTarget(callAt) == join;
-    ok = ok && Match(join, kJoinBytes, sizeof kJoinBytes / 2) && CallTarget(join + kJoinCallOff) == ev;
-    ok = ok && Match(p5, kPhase5Bytes, sizeof kPhase5Bytes / 2) && CallTarget(p5 + kPhase5CallOff) == gw;
+    const MgrFields* mgr = ok ? MgrOf((const uint8_t*)join, (const uint8_t*)p5) : nullptr;
+    ok = ok && mgr && CallTarget(join + kJoinCallOff) == ev;
+    ok = ok && CallTarget(p5 + kPhase5CallOff) == gw;
     ok = ok && MatchGroupWait((const uint8_t*)gw) && CallTarget(gw + kGroupWaitCallOff) == step;
     ok = ok && Match(step, kHelpStepBytes, sizeof kHelpStepBytes / 2);
     if (!ok) {
@@ -203,6 +206,7 @@ void Start(const StartInfo& info) {
     g_page[10] = 0xFF;
     g_page[11] = 0xE0;
     FlushInstructionCache(GetCurrentProcess(), g_page, 12);
+    g_mgr = *mgr;
     g_join = (JoinFn)join;
     g_step = (HelpStepFn)step;
     if (!Retarget(callAt, (uintptr_t)g_page)) {

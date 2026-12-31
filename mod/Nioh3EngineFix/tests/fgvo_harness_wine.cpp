@@ -2,7 +2,7 @@
 // vo_harness.cpp - FGVO (#168806) install + call smoke on a fake image laid out like v2.02 (wrapper 6D7A68 bytes copied
 // from the real dump, a fake VideoOut with the real head that returns rcx+rdx+r8+r9+arg5).
 #include "../../perf/fgstamp.cpp"
-namespace psoswap { uint32_t PsoSetId(const void*) { return 0; } int DescribeSet(uint32_t, char* b, size_t n) { if (n) b[0] = 0; return 0; } bool Tracking() { return false; } }
+namespace psotool { uint32_t PsoSetId(const void*) { return 0; } int DescribeSet(uint32_t, char* b, size_t n) { if (n) b[0] = 0; return 0; } bool Tracking() { return false; } }
 #include <cstdarg>
 static char g_last[512];
 static bool g_inst = false, g_win = false;

@@ -1,7 +1,7 @@
 """padrec.py - input recorder: record a real pad session to JSONL, replay it through the VirtualPad pipe (notes\\virtual-input.md).
 
-Off by default: nothing records unless this tool is started. The mod has no recorder; the replay uses the VirtualPad pipe
-([Debug] VirtualPad = 1 or 2, default 0) and its 'pad' command (EngineFix with #105757: the whole pad state in one step).
+Off by default: nothing records unless this tool is started. The replay uses the VirtualPad pipe of TestKit (mod/tools/testkit, installed
+by hand; Nioh3TestKit.ini [Debug] VirtualPad = 1 or 2, default 0) and its 'pad' command (the whole pad state in one step).
 
     py -I padrec.py record OUT.jsonl [--sec N] [--slot 0] [--poll-ms 2] [--state-ms 250] [--pipe NAME]
         Polls the real controller with XInput from this process (the game is not touched; XInput needs no focus) and writes
@@ -12,9 +12,9 @@ Off by default: nothing records unless this tool is started. The mod has no reco
     py -I padrec.py replay IN.jsonl [--pipe NAME] [--speed 1.0] [--wait-state]
         Sends each recorded state as one 'pad' command at its recorded time (time.perf_counter schedule, the last 2 ms spun),
         then 'pad 0 0 0 0 0 0 0'. --wait-state: first wait until the game's state tag equals the first event's tag.
-        Exit 0 ok, 1 the mod answered err (an EngineFix without the 'pad' command says so), 2 no pipe.
+        Exit 0 ok, 1 the mod answered err (a pipe without the 'pad' command says so), 2 no pipe.
     py -I padrec.py info IN.jsonl        events, duration, tags, buttons seen
-Offline round trip: mod\\Nioh3EngineFix\\tests\\run_padrec_test.py (recorder on a scripted pad -> replay into the real
+Offline round trip: mod\\tools\\testkit\\tests\\run_padrec_test.py (recorder on a scripted pad -> replay into the real
 VirtualPad code with a fake 60 Hz game -> identical event stream within 1 frame).
 """
 import ctypes
@@ -227,7 +227,7 @@ def replay(path, pipe=vpad.PIPE, speed=1.0, wait_state=False, quiet=False, wait_
         c = vpad.Client(pipe)
     except vpad.NoPipe as e:
         if not quiet:
-            print("VPAD-NOPIPE: %s (game not running, or [Debug] VirtualPad = 0)" % e)
+            print("VPAD-NOPIPE: %s (game not running, TestKit not installed, or [Debug] VirtualPad = 0 in Nioh3TestKit.ini)" % e)
         return 2, info
     try:
         if wait_state and ev:
@@ -241,7 +241,7 @@ def replay(path, pipe=vpad.PIPE, speed=1.0, wait_state=False, quiet=False, wait_
         r = c.cmd(pad_cmd(NEUTRAL))
         if not r.startswith("ok"):
             if not quiet:
-                print("pad command refused: %s (needs EngineFix with the VirtualPad 'pad' command, #105757)" % r)
+                print("pad command refused: %s (needs TestKit's 'pad' command)" % r)
             return 1, info
         t0 = time.perf_counter() + 0.05
         info["t0"] = t0

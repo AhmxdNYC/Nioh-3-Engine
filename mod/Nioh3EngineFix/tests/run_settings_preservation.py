@@ -7,6 +7,7 @@ Full mode first builds in this checkout, then links the real menu + existing mod
 objects into a console harness. Requires MSVC/Windows SDK (same as build.bat).
 Fixtures are disposable; real game files, installed binaries and saves are unused.
 """
+import sys, pathlib; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import menu_src  # where the menu is
 import sys as _efs_sys, pathlib as _efs_pl; _efs_sys.path.insert(0, str(_efs_pl.Path(__file__).resolve().parents[1] / "tools")); from ef_src import EfSrc  # src/ + feature folders (TASK #186944)
 import argparse
 import hashlib
@@ -22,10 +23,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def source_checks():
-    sys.path.insert(0, str(ROOT / 'tools')); import unit_source  # menu.cpp + its src/menu/ parts (rewrite M4)
-    menu = unit_source.read(EfSrc(ROOT) / "menu.cpp")
+    menu = menu_src.unit()
     dll = (ROOT / 'src/dllmain.cpp').read_text()
-    header = (ROOT / 'src/menu.h').read_text()
+    header = (menu_src.DIR / 'menu.h').read_text()
     forbidden = ('WriteGameConfigFg', 'CallFgWrite', 'SetConfigDirty',
                  'ProtonFgEarly', 'ProtonFgExit', 'SetFgMarker', 'ChangeFg',
                  'GameConfigPath', 'gameCfg', 'fgValue', 'g_cfgXmlState',
@@ -34,23 +34,34 @@ def source_checks():
         assert name not in menu + dll + header, name
     for value in ('0x1FDDFCC', '0x45C6F80', '0x4B736F0', 'config.xml', '.fgmarker'):
         assert value.lower() not in (menu + dll).lower(), value
-    assert re.search(r'bool ReadOnly\(int id\).*id == kFg \|\|', menu)
+    rows = ''.join((ROOT / 'src' / n).read_text(encoding='utf-8') for n in ('ef_rows.cpp', 'ef_rows_fg.cpp'))
+    assert '{kFg, "FrameGen"}' in (menu_src.DIR / 'menu/sections.h').read_text(encoding='utf-8') and re.search(r'bool ReadOnly\(int id\).*!seccalc::Selectable', menu)  # a row of Engine Fix's section
+    # frame generation, VSync and the frame limit are switched by the game's own functions: nothing of ours writes a file for them
+    assert re.search(r'GameRow\(\{90, "FrameGen", [^{}]*N3SEC_KIND_NONE, true, false, 0, 0, 0\}, gameopt::kFrameGen, GameShown\)', rows)
+    assert 'r.section = r.key = "";' in rows and 'void NoSave(const Row&, Sink&) {}' in rows and 'r.save = NoSave;' in rows
+    game = re.sub(r'//.*', '', (ROOT / 'src/ef_gameopt.cpp').read_text(encoding='utf-8'))
+    assert not re.search(r'CreateFile|WriteFile|WritePrivateProfile|fopen|ofstream|\.xml', game, re.I)
+    assert rows.count('if (r->w.info) return N3SEC_BAD_ARG;') == 2  # no press and no value reaches it
     assert re.search(r'void Change\(int id, int dir\)\s*{(?:(?!\n}\n).)*?\n    if \(ReadOnly\(id\)\) return;', menu, re.S)
     assert 'FrameGenToggle' not in menu  # no legacy value can enable writes
-    assert 'job->ini = g_ini;' in menu
-    assert 'g_ini = h.iniPath ? h.iniPath : L"";' in menu
-    assert 'WritePrivateProfileStringW' in menu and 'osd::FrameGen()' in menu
-    assert 'expGroup("FGC", true' in dll
+    assert 'job->ini = g_menuIni;' in menu and 'g_menuIni = h.menuIniPath ? h.menuIniPath : L"";' in menu
+    assert not re.search(r'Nioh3EngineFix\.ini', re.sub(r'//.*', '', menu))  # Engine Fix's rows and its ini are Engine Fix's
+    assert 'WritePrivateProfileStringW' in menu and 'fgstate::Read(Host().base)' in rows
+    assert 'c.group("FGC", true' in (ROOT.parent / 'perf/fgopts.cpp').read_text(encoding='utf-8')
     assert {g["group"]: g["resolve"] for g in __import__("json").loads((ROOT / "patches.json").read_text(encoding="utf-8"))["groups"]}.get("FGP") == "false"  # M3 D-F1: group manifest
     # No direct file I/O remains in the menu; profile writes are mod-INI only.
     # Exception (#45507 'Reverse Mods' row): namespace reversemods renames the loader and .asi files to *.mod-off.
-    # It may use MoveFileExW without REPLACE_EXISTING, and only on kFiles, which must never name an ini/config/save (#97674).
+    # It may use MoveFileExW without REPLACE_EXISTING, and only on Files(), which must never name an ini/config/save (#97674).
     rm = re.search(r'\nnamespace reversemods \{\n.*?\n\}  // namespace reversemods\n', menu, re.S)
     assert rm, 'reversemods block not found'
     block = rm.group(0)
-    kfiles = re.search(r'kFiles\[\] = \{(.*?)\};', block, re.S)
-    assert kfiles, 'reversemods kFiles not found'
-    names = re.findall(r'L"([^"]+)"', kfiles.group(1))
+    files = re.search(r'Files\(bool off\) \{\n(.*?)\n\}\n', block, re.S)
+    assert files, 'reversemods Files not found'
+    # the loader, and names from shared/n3modlist.h only: every one of them a .dll path or its old .asi name
+    assert re.findall(r'f\.push_back\((.*)\);', files.group(1)) == ['legacy_asi_name(m.rel)', 'm.rel'], files.group(1)
+    modlist = (ROOT.parent / 'shared/n3modlist.h').read_text(encoding='utf-8')
+    names = re.findall(r'kLoader = L"([^"]+)"', block) + re.findall(r'^\s*\{L"\w+", L"([^"]+)"\}', modlist, re.M)
+    assert len(names) > 15, names
     assert names and all(n.lower().endswith(('.dll', '.asi')) for n in names), names
     for api in ('CreateFile', 'WriteFile', 'CopyFile', 'DeleteFile', 'fopen', 'MoveFileW(', 'MOVEFILE_REPLACE_EXISTING'):
         assert api not in block, 'reversemods ' + api
@@ -61,16 +72,16 @@ def source_checks():
 
 
 def dll_link_objects():
-    """The .obj inputs of build.bat's `link /DLL ... Nioh3EngineFix.asi` line, without menu.obj (the harness stubs it)."""
-    text = (ROOT / 'build.bat').read_text(errors='replace')
+    """The .obj inputs of the menu tool's `link /DLL ... Nioh3Menu.dll` line, without menu.obj (the harness stubs it), as full paths."""
+    text = (menu_src.DIR / 'build.bat').read_text(errors='replace')
     text = re.sub(r'\^[ \t]*\r?\n', ' ', text)  # join ^ continuation lines
     for line in text.splitlines():
         line = re.sub(r'^\s*%INC%\s+', '', line)  # #187093: build.bat runs link through the incremental wrapper
-        if line.lstrip().lower().startswith('link ') and '/DLL' in line and 'Nioh3EngineFix.asi' in line:
+        if line.lstrip().lower().startswith('link ') and '/DLL' in line and 'Nioh3Menu.dll' in line:
             objs = [t for t in line.split() if t.lower().endswith('.obj') and t.lower() != 'build\\menu.obj']
             if objs:
-                return objs
-    raise SystemExit('BUILD BLOCKED: build.bat has no `link /DLL ... Nioh3EngineFix.asi` line with objects')
+                return [f'"{menu_src.DIR / o}"' for o in objs]
+    raise SystemExit('BUILD BLOCKED: build.bat has no `link /DLL ... Nioh3Menu.dll` line with objects')
 
 
 def full_check(setup, skip_build=False):
@@ -79,9 +90,9 @@ def full_check(setup, skip_build=False):
     script = out / 'build-test.cmd'
     lines = ['@echo off', 'setlocal', f'cd /d "{ROOT}"']
     if setup:
-        lines += [f'call "{Path(setup).resolve()}"', 'if errorlevel 1 exit /b 1']
-    if not skip_build:
-        lines += [f'call "{ROOT / "build.bat"}"', 'if errorlevel 1 exit /b 1']  # full path: NoDefaultCurrentDirectoryInExePath=1 hides cwd
+        lines += [f'call "{Path(setup).resolve()}" || exit /b 1']
+    if not skip_build or not all(Path(o.strip('"')).is_file() for o in dll_link_objects()):  # a small run after a change in Engine Fix alone builds no menu
+        lines += [f'call "{menu_src.DIR / "build.bat"}" || exit /b 1']  # full path: NoDefaultCurrentDirectoryInExePath=1 hides cwd
     # build.bat uses setlocal; initialize the compiler again for this command.
     if setup:
         lines += [f'call "{Path(setup).resolve()}"']
@@ -92,9 +103,9 @@ def full_check(setup, skip_build=False):
         # #165770: link exactly the objects of build.bat's DLL link line (minus menu.obj, which the harness replaces),
         # not a build\*.obj glob: other harnesses leave their own objects (a main(), duplicate caves) in build\.
         'set "TEST_OBJECTS=' + ' '.join(dll_link_objects()) + '"',
-        'cl /nologo /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE '
+        'cl /nologo /O2 /MT /GS /Gy /Gw /EHsc /std:c++17 /W4 /permissive- /DNDEBUG /DUNICODE /D_UNICODE ' + menu_src.CL + ' '
         'tests\\settings_preservation_harness.cpp /Fobuild\\settings-preservation\\harness.obj '
-        '/Febuild\\settings-preservation\\harness.exe /link /OPT:REF /OPT:ICF %TEST_OBJECTS% kernel32.lib user32.lib winhttp.lib',
+        '/Febuild\\settings-preservation\\harness.exe /link /OPT:REF /OPT:ICF %TEST_OBJECTS% kernel32.lib user32.lib gdi32.lib shell32.lib winhttp.lib version.lib',
         'exit /b %errorlevel%',
     ]
     script.write_text('\n'.join(lines) + '\n')
@@ -117,7 +128,7 @@ def full_check(setup, skip_build=False):
             cfg.write_bytes(initial)
             (root / 'edited.xml').write_bytes(edited)
             ini = root / 'Nioh3EngineFix.ini'
-            ini.write_text(f'[Menu]\nFrameGenToggle={mode}\n[Overlay]\nEnabled=0\n')
+            ini.write_text(f'[Menu]\nFrameGenToggle={mode}\n')
             stale = root / 'Nioh3EngineFix.fgmarker'
             if marker:
                 stale.write_bytes(b'stale crash marker\r\n')

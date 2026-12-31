@@ -17,6 +17,7 @@
 #include <windows.h>
 #include <d3d12.h>
 #include <dxgi1_4.h>
+#include <tlhelp32.h>
 #include <d3dcompiler.h>
 #include <cstdarg>
 #include <cstdio>
@@ -25,18 +26,15 @@
 #include <vector>
 
 #include "../../perf/gpuopt.h"
-#include "../../perf/gpuprof.h"
-#include "../../overlay/memstats.h"
+#include "../../shared/codepatch.h"
+#include "../../shared/cmdlist_slots.h"
+#include "../../perf/gpu_uploadheap_live.h"
 
-namespace osd {  // skipfx.cpp XHALF half-rate reads the game frame count (osd.cpp is not part of this test; #165770)
-int64_t GameFrames() { return 0; }
-}  // namespace osd
-
-namespace memstats {  // VS bind census is outside this rewrite test.
-bool BindsWanted() { return false; }
-void OnBind(int, uintptr_t, uintptr_t, uintptr_t, uint16_t, uint32_t) {}
-}  // namespace memstats
-#include "../../perf/psoswap.h"
+namespace extraperf {  // particle levels (pso_ptcl.cpp; not part of this test)
+int PvisPct() { return 100; }
+bool PvisAvailable() { return false; }
+int PsizePct() { return 100; }
+}  // namespace extraperf
 
 static void Log(const char* fmt, ...) {
     char b[1024];
@@ -52,6 +50,16 @@ static void check(bool c, const char* m) {
     printf("%s %s\n", c ? "OK  " : "FAIL", m);
     g_fails += !c;
 }
+
+// the Pso tool in the middle of patching the same command-list slots
+static HANDLE g_held, g_letGo;
+static DWORD WINAPI HoldGuard(void*) {
+    const codepatch::FreezeGuard guard;
+    SetEvent(g_held);
+    WaitForSingleObject(g_letGo, INFINITE);
+    return 0;
+}
+static DWORD WINAPI Install(void*) { return gpuopt::InstallNow(); }
 
 constexpr UINT kN = 64 * 1024;          // buffer bytes
 constexpr int kFrames = 64;
@@ -151,7 +159,93 @@ struct Out {
     gpuopt::Stats d;   // counter deltas of the run
 };
 
-int main() {
+// World shading on, nothing else: only its own command-list methods are hooked. Batching switched on later hooks the rest.
+static int Shading() {
+    printf("=== gpuopt with only World shading on ===\n");
+    if (FAILED(D3D12CreateDevice(nullptr, D3D_FEATURE_LEVEL_11_0, __uuidof(ID3D12Device), (void**)&dev))) return 2;
+    ID3D12CommandAllocator* al = nullptr;
+    ID3D12GraphicsCommandList* cl = nullptr;
+    dev->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, __uuidof(ID3D12CommandAllocator), (void**)&al);
+    dev->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, al, nullptr, __uuidof(ID3D12GraphicsCommandList), (void**)&cl);
+    if (!cl) return 2;
+    cl->Close();
+    void** vt = *reinterpret_cast<void***>(cl);
+    std::vector<void*> stock(vt, vt + 60);
+    wchar_t ini[MAX_PATH];
+    GetTempPathW(MAX_PATH, ini);
+    wcscat_s(ini, L"r2_harness_vrs.ini");
+    DeleteFileW(ini);
+    WritePrivateProfileStringW(L"GpuOpt", L"Barriers", L"0", ini);
+    WritePrivateProfileStringW(L"GpuOpt", L"AnyCaller", L"1", ini);
+    WritePrivateProfileStringW(L"GpuOpt", L"DeferThreads", L"*", ini);
+    WritePrivateProfileStringW(L"GpuOpt", L"InstallDelaySec", L"600", ini);
+    WritePrivateProfileStringW(L"Perf", L"VrsCeiling", L"3", ini);
+    gpuopt::StartInfo gi;
+    gi.log = &Log;
+    gi.iniPath = ini;
+    gpuopt::Start(gi);
+    check(gpuopt::InstallNow() && !gpuopt::Batching(), "installed, batching off");
+    namespace s = cmdlist::slot;
+    const int wanted[] = {s::Release, s::Close, s::Reset, s::ClearState, s::DrawInstanced, s::DrawIndexedInstanced, s::SetPipelineState,
+                          s::ExecuteBundle, s::OMSetRenderTargets, s::ExecuteIndirect};
+    int hooked = 0, missing = 0;
+    for (int i = 0; i < 60; ++i) hooked += vt[i] != stock[i];
+    for (int i : wanted) missing += vt[i] == stock[i];
+    printf("  %d of the first 60 methods hooked\n", hooked);
+    check(!missing && hooked == (int)(sizeof wanted / sizeof wanted[0]), "exactly what World shading needs is hooked");
+    check(vt[s::ResourceBarrier] == stock[s::ResourceBarrier] && vt[s::SetGraphicsRootConstantBufferView] == stock[s::SetGraphicsRootConstantBufferView],
+          "barriers and constant buffers go straight to D3D12");
+    auto record = [&] {
+        const bool ok = SUCCEEDED(al->Reset()) && SUCCEEDED(cl->Reset(al, nullptr));
+        cl->OMSetRenderTargets(0, nullptr, FALSE, nullptr);
+        cl->ClearState(nullptr);
+        D3D12_RESOURCE_BARRIER b{};
+        b.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+        cl->ResourceBarrier(1, &b);
+        return ok && SUCCEEDED(cl->Close());
+    };
+    check(record(), "a list records");
+    const void* const ours = vt[s::DrawInstanced];
+    gpuopt::SetBatching(true);
+    for (int i = 0; i < 100 && vt[s::ResourceBarrier] == stock[s::ResourceBarrier]; ++i) Sleep(50);
+    int rest = 0;
+    for (int i = 0; i < 60; ++i) {
+        const auto k = cmdlist::kSlotInfo[i].kind;
+        rest += k != cmdlist::kSkip && vt[i] == stock[i];
+    }
+    check(!rest && vt[s::DrawInstanced] == ours, "batching switched on: every method is hooked, none twice");
+    gpuopt::Stats a, b;
+    gpuopt::GetStats(a);
+    check(record(), "a list records with batching");
+    gpuopt::GetStats(b);
+    check(b.deferred > a.deferred && b.emitBarriers > a.emitBarriers, "a barrier is held back and sent at the end of the list");
+    // the memory limit of the upload heaps counts what exists, not what was ever made
+    volatile LONG64 sum = 5;
+    D3D12_HEAP_DESC hd{};
+    hd.SizeInBytes = 65536;
+    hd.Properties.Type = D3D12_HEAP_TYPE_UPLOAD;
+    hd.Flags = D3D12_HEAP_FLAG_ALLOW_ONLY_BUFFERS;
+    ID3D12Heap* heap = nullptr;
+    dev->CreateHeap(&hd, __uuidof(ID3D12Heap), (void**)&heap);
+    ID3D12Resource* buf = MakeBuf(65536, D3D12_HEAP_TYPE_UPLOAD, D3D12_RESOURCE_FLAG_NONE, D3D12_RESOURCE_STATE_GENERIC_READ);
+    if (!heap || !buf) return 2;
+    gpu_uploadheap::CountWhileAlive(heap, &sum, 65536);
+    gpu_uploadheap::CountWhileAlive(buf, &sum, 1000);
+    check(sum == 5 + 65536 + 1000, "both counted");
+    heap->AddRef();
+    heap->Release();
+    check(sum == 5 + 65536 + 1000, "still counted while the game holds it");
+    heap->Release();
+    check(sum == 1005, "a freed heap is given back");
+    buf->Release();
+    check(sum == 5, "a freed buffer is given back");
+    printf(g_fails ? "%d FAILED\n" : "ALL OK\n", g_fails);
+    fflush(stdout);
+    ExitProcess(g_fails ? 1 : 0);
+}
+
+int main(int argc, char** argv) {
+    if (argc > 1 && !strcmp(argv[1], "shading")) return Shading();
     printf("=== gpuopt R2a / R2b / R1 on a real device ===\n");
     wchar_t ini[MAX_PATH];
     GetTempPathW(MAX_PATH, ini);
@@ -167,12 +261,20 @@ int main() {
     WritePrivateProfileStringW(L"GpuOpt", L"InstallDelaySec", L"600", ini);
     WritePrivateProfileStringW(L"GpuOpt", L"TraceRecords", L"3000", ini);
     WritePrivateProfileStringW(L"GpuOpt", L"TraceDelaySec", L"0", ini);
-    WritePrivateProfileStringW(L"ShaderSwap", L"Enabled", L"0", ini);
     gpuopt::StartInfo gi;
     gi.log = &Log;
     gi.iniPath = ini;
     gi.wine = "harness";   // the rewrites only run when a Wine version is given
     gpuopt::Start(gi);
+    g_held = CreateEventW(nullptr, TRUE, FALSE, nullptr), g_letGo = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    HANDLE other = CreateThread(nullptr, 0, HoldGuard, nullptr, 0, nullptr);
+    WaitForSingleObject(g_held, INFINITE);
+    HANDLE inst = CreateThread(nullptr, 0, Install, nullptr, 0, nullptr);
+    check(WaitForSingleObject(inst, 3000) == WAIT_TIMEOUT && gpuopt::GetState() == gpuopt::State::Waiting,
+          "gpuopt waits while another installer patches the command-list slots");
+    SetEvent(g_letGo);
+    WaitForSingleObject(other, INFINITE);
+    WaitForSingleObject(inst, INFINITE);
     check(gpuopt::InstallNow(), "gpuopt hooks installed (Barriers = 1)");
     check(gpuopt::Batching(), "batching on");
 

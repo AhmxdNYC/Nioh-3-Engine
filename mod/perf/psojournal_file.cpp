@@ -58,7 +58,8 @@ Header MakeHeader(const char* devClass) {
 }
 
 // device class: OS layer, UMA (APU) or not, highest shader model. One journal per class: a journal copied between
-// different machines only costs failed / useless prewarm creates, never a wrong PSO.
+// different machines only costs failed / useless prewarm creates, never a wrong PSO. The raw UMA flag, not gpuclass.h: it is part of
+// the file's name, and under Proton a handheld reads "dgpu" here; another answer would drop the journals players already have.
 void DevClass(ID3D12Device* d, char* out, size_t n) {
     D3D12_FEATURE_DATA_ARCHITECTURE a{};
     const bool uma = SUCCEEDED(d->CheckFeatureSupport(D3D12_FEATURE_ARCHITECTURE, &a, sizeof a)) && a.UMA;
@@ -97,10 +98,23 @@ void OpenJournal(ID3D12Device* dev) {
     LARGE_INTEGER sz{};
     GetFileSizeEx(g_file, &sz);
     Header have{};
-    bool fresh = (uint64_t)sz.QuadPart < kHeaderSize || !ReadAt(g_file, 0, &have, sizeof have) ||
-                 memcmp(&have, &want, sizeof have) != 0;
+    const bool read = (uint64_t)sz.QuadPart >= kHeaderSize && ReadAt(g_file, 0, &have, sizeof have);
+    // PJ_KeepOverUpdate: a game update changes only the exe fields. A record carries its own shader and root signature bytes
+    // and is matched by its full content, so one the new build no longer uses is created once per start and never handed over.
+    Header sameExe = have;
+    sameExe.exeStamp = want.exeStamp;
+    sameExe.exeSize = want.exeSize;
+    const bool updated = read && memcmp(&have, &want, sizeof have) != 0 && memcmp(&sameExe, &want, sizeof want) == 0;
+    // records of old builds are never removed one by one: over half of the size limit, a full file would learn nothing new
+    const bool roomLeft = (uint64_t)sz.QuadPart <= g_cfg.maxBytes / 2;
+    bool fresh = !read || (memcmp(&have, &want, sizeof have) != 0 && !(updated && g_cfg.keepOverUpdate && roomLeft));
+    if (updated && !fresh) {
+        LOG("the game was updated (exe %08X/%X -> %08X/%X): the learned pipelines are kept", have.exeStamp,
+            have.exeSize, want.exeStamp, want.exeSize);
+        if (!WriteAll(g_file, 0, &want, sizeof want)) LOG("the journal header could not be written: kept for this session only");
+    }
     if (fresh && sz.QuadPart)
-        LOG("%ls belongs to another game build or device class (exe %08X/%X, class %.32s) - starting a new journal",
+        LOG("%ls does not fit this game build, device class or format, or is over half full (exe %08X/%X, class %.32s) - starting a new journal",
             g_path.c_str(), have.exeStamp, have.exeSize, have.devClass);
     uint64_t off = kHeaderSize, end = (uint64_t)sz.QuadPart;
     uint32_t recs = 0, nSh = 0, nRs = 0, bad = 0;

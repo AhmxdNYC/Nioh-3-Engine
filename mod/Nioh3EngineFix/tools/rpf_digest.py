@@ -21,7 +21,7 @@ ap.add_argument("--api", type=int, default=25)
 ap.add_argument("--md")
 a = ap.parse_args()
 
-TS = re.compile(r"^\[(\d\d):(\d\d):(\d\d)\.(\d+)\] (.*)$")
+TS = re.compile(r"^\[(\d\d):(\d\d):(\d\d)\.(\d+)\] (?:\[[^\]\[\s]{1,24}\]){0,3}\s*(.*)$")  # 2.0.28: [mod][level][area] tags skipped
 HDR = re.compile(r"RPF: ([\d.]+) s, (\d+) frames \(([\d.]+)/s by token 95\); replay thread ms/frame: wall ([\d.]+) = handlers ([\d.]+) "
                  r"\[self CPU ([-\d.]+), D3D12 ([\d.]+), waits ([\d.]+)\] \+ outside handlers ([-\d.]+) \[D3D12 ([\d.]+), waits ([\d.]+)\] "
                  r"\+ idle \(waiting for kicks\) ([\d.]+) in ([\d.]+) waits; (\d+) tokens/f, (\d+) D3D12 calls/f; est. probe cost ([\d.]+) ms/f")

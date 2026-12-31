@@ -1,0 +1,63 @@
+// Training side of the Combat tool (tools/combat, Nioh3Combat.dll, service "combat"). Included once from training.c after aggro_decl.h.
+// The fight hooks (HP damage 329890, Ki damage 329E9D, attacker getter 325F40, ComputeMotionSpeed 134E68, boss Ki bar 1D220C1 / 1CD7CD)
+// and the Boss Rush modifiers moved there; Training registers its users (TrRegisterCombat, training_pump.h) and asks for the hooks it
+// needs (TcbWant). Without the tool every Training feature that rode on those hooks logs one line and stays off; nothing else changes.
+#ifndef N3_TR_COMBAT_ACCESS_H
+#define N3_TR_COMBAT_ACCESS_H
+#include "../n3engine/src/core_api.h"
+#include "../shared/abi/n3svc.h"
+#include "../shared/abi/combat_abi.h"
+#include "../shared/n3modules.h"
+
+static const Nioh3CoreApi* g_tcb_core;
+static const N3CombatApi* volatile g_tcb;
+static void TrRegisterCombat(const N3CombatApi* t);  // training_pump.h: Training's users, once at the bind
+static volatile LONG g_tcb_acq, g_tcb_miss;
+static const Nioh3CoreApi* TcbCore(void) {
+    if (g_tcb_core) return g_tcb_core;
+    HMODULE c = GetModuleHandleW(L"Core.dll");
+    Nioh3Core_GetApi_t get = c ? (Nioh3Core_GetApi_t)GetProcAddress(c, "Nioh3Core_GetApi") : NULL;
+    const Nioh3CoreApi* a = get ? get(NIOH3_CORE_API_VERSION) : NULL;
+    if (NIOH3_CORE_HAS_V4(a)) g_tcb_core = a;
+    return g_tcb_core;
+}
+#define TCB_VERSION 9  // what Training uses of it; 10 only has more fields for a run's config
+// The Combat table: Core's service registry first, else the tool's export (no v4 Core). NULL = the tool is not loaded.
+static const N3CombatApi* Tcb(void) {
+    if (g_tcb) return g_tcb;
+    const N3CombatApi* t = NULL;
+    const Nioh3CoreApi* c = TcbCore();
+    if (c && c->svc_get) { uint32_t sz = 0; t = (const N3CombatApi*)c->svc_get(N3_COMBAT_SVC, TCB_VERSION, &sz); if (t && sz < sizeof(N3CombatApi)) t = NULL; }
+    if (!t) {
+        HMODULE m = N3ModA("Nioh3Combat");
+        const N3CombatApi* (*get)(void) = m ? (const N3CombatApi* (*)(void))GetProcAddress(m, "Nioh3Combat_GetApi") : NULL;
+        t = get ? get() : NULL;
+    }
+    if (!t || t->hdr.size < sizeof(N3CombatApi) || t->hdr.version < TCB_VERSION) {
+        if (!InterlockedExchange(&g_tcb_miss, 1)) Log("Combat tool: not loaded (Mods\\Tools\\Combat): damage multipliers, Ki damage, boss / player speed and the gold Ki bar stay off");
+        return NULL;
+    }
+    static volatile LONG s_reg;
+    g_tcb = t;  // before the users exist: they read g_tcb (the Ki bar paint helpers)
+    if (InterlockedCompareExchange(&s_reg, 1, 0) == 0) TrRegisterCombat(t);
+    if (!InterlockedExchange(&g_tcb_acq, 1) && c && c->svc_acquire) c->svc_acquire(N3_COMBAT_SVC, "Training");  // Training's users keep the hooks live
+    Log("Combat tool: bound (%s, caps %#x)", c && c->svc_get ? "Core service" : "export", t->caps_now ? t->caps_now() : 0u);
+    return t;
+}
+// Ask the tool for hooks; returns the caps resolved now (0 = no tool). The tool may still wait for the game code: N3CB_CAP_ATTACKER
+// is reported once it checked the code, so "ATTACKER missing" = ask again later.
+static uint32_t TcbWant(uint32_t caps, const char* why) {
+    const N3CombatApi* t = Tcb();
+    return t && t->hooks_want ? t->hooks_want(caps, why) : 0u;
+}
+// Training's live gate: off = Training's users stand down (Core's per-module flag; NULL without a v4 Core = always on).
+static volatile long* TcbGate(void) {
+    const Nioh3CoreApi* c = TcbCore();
+    return c && c->mod_flag ? c->mod_flag("Training") : NULL;
+}
+static int TrModOn(void) {  // 0 = switched off on the Mods page: what Training's own ticks do to the fight stops too
+    static volatile long* volatile gate;
+    if (!gate) gate = TcbGate();
+    return !gate || *gate != 0;
+}
+#endif

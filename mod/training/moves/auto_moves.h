@@ -9,7 +9,7 @@
 #pragma once
 #include <stdint.h>
 #include <string.h>
-#include "../../auto_moves_types.h"
+#include "../../common/auto_moves_types.h"
 static inline uint16_t AmU16(const uint8_t* d, uint32_t o) { uint16_t v; memcpy(&v, d + o, 2); return v; }
 static inline uint32_t AmU32(const uint8_t* d, uint32_t o) { uint32_t v; memcpy(&v, d + o, 4); return v; }
 

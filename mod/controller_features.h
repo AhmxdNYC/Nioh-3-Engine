@@ -1,36 +1,25 @@
-// human 2026-12-13 [General] ControllerFeatures in Nioh3EngineFix.ini (default 1), read once by EngineFix, Training and BossRematch.
-// 0 = no mod code hooks, reads, masks or injects controller input: the game is the only one in this process reading the pad, at its
-// stock time. Keyboard features (F10 menu, hotkeys) stay. The pad-list crash guards stay: they only protect the game's own lists.
-// Menu row: Player > Controller features (BossRematch rematch.cpp). A change applies at the next game start.
+// human 2026-12-13 [General] ControllerFeatures in Nioh3Menu.ini (default 1). 0 = no mod code hooks, reads, masks or injects
+// controller input: the game is the only one in this process reading the pad, at its stock time. Keyboard features (F10 menu,
+// hotkeys) stay. The pad-list crash guards stay: they only protect the game's own lists. A change applies at the next game start.
+// The setting is the menu's. Nioh3Menu.dll publishes this session's value as the Core ctx key ef.cfg.controller_features
+// (shared/ef_ctx_keys.h) in its Nioh3Mod_Init; the loader starts tools before mods, so the key is there before any mod asks:
+//   ControllerFeaturesOn()  this session's value (1 without the Menu tool or a v4 Core: the game default)
+// The ini side is tools/menu/controller_features_ini.h; it defines N3_CONTROLLER_FEATURES_OWNER, so shared headers that include this one
+// use the menu's own ControllerFeaturesOn there.
 #pragma once
 #include <windows.h>
-#include <string.h>
-// Nioh3EngineFix.ini beside this mod file. 0 = path not available.
-static __inline int ControllerFeaturesIni(char* p, DWORD cap) {
-    HMODULE self = 0; char* e; DWORD n;
-    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)(const void*)&ControllerFeaturesIni, &self)) return 0;
-    n = GetModuleFileNameA(self, p, cap);
-    e = (n && n < cap) ? strrchr(p, '\\') : 0;
-    if (!e || (DWORD)(e + 1 - p) + sizeof "Nioh3EngineFix.ini" > cap) return 0;
-    memcpy(e + 1, "Nioh3EngineFix.ini", sizeof "Nioh3EngineFix.ini");
-    return 1;
-}
-// The saved setting (what the next game start uses).
-static __inline int ControllerFeaturesSaved(void) {
-    char p[MAX_PATH + 32];
-    return !ControllerFeaturesIni(p, sizeof p) || GetPrivateProfileIntA("General", "ControllerFeatures", 1, p) != 0;
-}
-static __inline int ControllerFeaturesSave(int on) {
-    char p[MAX_PATH + 32];
-    return ControllerFeaturesIni(p, sizeof p) && WritePrivateProfileStringA("General", "ControllerFeatures", on ? "1" : "0", p);
-}
-// What this session runs with: read once, never changes until the game restarts.
-// The Style Meter and Frame Meter DLLs host this pointer. Their own copy would read the ini beside the DLL and miss the real file.
-#if !defined(N3_STYLEMETER_DLL) && !defined(N3_FRAMEMETER_DLL)
+#ifndef N3_CONTROLLER_FEATURES_OWNER  // every mod but the menu: the published session value (Core ctx), no ini
+#include "common/tool_bind.h"  // N3ToolCore
+#include "shared/ef_ctx_keys.h"
 static __inline int ControllerFeaturesOn(void) {
     static volatile LONG state;  // 0 = not read yet, 1 = off, 2 = on
     LONG s = state;
-    if (!s) { s = ControllerFeaturesSaved() ? 2 : 1; InterlockedExchange(&state, s); }
+    if (!s) {
+        const Nioh3CoreApi* c = N3ToolCore();
+        const int64_t v = c ? c->ctx_get(N3CTX_EF_CTLFEAT, N3CTX_EF_NONE) : N3CTX_EF_NONE;
+        s = v == 0 ? 1 : 2;  // not published (no Menu tool / no v4 Core) = on, the game default
+        InterlockedExchange(&state, s);
+    }
     return s == 2;
 }
 #endif

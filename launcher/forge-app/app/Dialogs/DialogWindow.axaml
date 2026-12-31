@@ -1,0 +1,5 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:app="using:Forge.App" xmlns:d="using:Forge.App.Dialogs" x:Class="Forge.App.Dialogs.DialogWindow"
+        Title="Nioh 3 Mod Forge" Icon="avares://ForgeApp/Assets/shrine.ico"
+        SizeToContent="WidthAndHeight" WindowStartupLocation="CenterScreen" CanResize="False" Topmost="True"
+        Background="{StaticResource ink}" Foreground="{StaticResource text}"
+        FontFamily="{StaticResource ForgeFont}" FontSize="{StaticResource fontBase}" UseLayoutRounding="True"/>

@@ -54,6 +54,13 @@ static void Synthetic() {
     CHECK(aim && aim->kind == n3ac::kEnum && aim->options.size() == 2, "ini: AimMode enum from its comment words");
     CHECK(n3ac::Next(*aim, 1) == "Toggle_LTRT" && n3ac::Next(*aim, -1) == "Toggle_LTRT", "ini: enum cycles both ways");
     const n3ac::Item* win = Find(v, "AimWindowMs");
+    {
+        auto noted = n3ac::ParseIni("[A]\n; How fast.\n; Type: number\nSpeed=1\n; Type: of the day\nOther=2\n");
+        auto* sp = Find(noted, "Speed");
+        auto* ot = Find(noted, "Other");
+        CHECK(sp && sp->help == "How fast." && sp->value == "1", "ini: the Type line for Mod Forge is no help text");
+        CHECK(ot && ot->help == "Type: of the day", "ini: any other comment starting with Type stays help");
+    }
     CHECK(win && win->value == "280" && win->help == "inline note", "ini: inline ; comment is help, not value");
     CHECK(n3ac::Next(*win, 1) == "290" && n3ac::Next(*win, -1) == "270", "ini: int step 10 at 280");
     CHECK(n3ac::Next(*Find(v, "Scale"), 1) == "0.51", "ini: float keeps its decimals");

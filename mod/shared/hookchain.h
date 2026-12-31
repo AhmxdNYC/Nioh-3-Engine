@@ -17,6 +17,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <intrin.h>
+#include "freeze_guard.h"  // one patcher per page at a time; the compare-exchange alone does not cover the page protection
 #if defined(__clang__) && defined(__x86_64__) && !defined(__CX16__) && !defined(__cplusplus)
 unsigned char _InterlockedCompareExchange128(volatile long long*, long long, long long, long long*);  // hidden for generic x64
 #endif
@@ -69,19 +70,19 @@ static inline int HcSwap(uint8_t* p, const uint8_t* expect, const uint8_t* repl,
     static const uint8_t spin[2] = {0xEB, 0xFE};
     const uintptr_t a = (uintptr_t)p, w16 = a & ~(uintptr_t)15;
     uintptr_t w;
-    DWORD old = 0, t = 0;
+    N3Page pg;
     int ok;
     if (n < 1 || n > 16) return HC_PROTECT;
     if (n <= 8 || a + n <= w16 + 16) {
         w = n <= 8 ? HcWindow(a, n) : w16;
-        if (!VirtualProtect((void*)w, n <= 8 ? 8 : 16, PAGE_EXECUTE_READWRITE, &old)) return HC_PROTECT;
+        if (!N3PageOpen(&pg, (void*)w, n <= 8 ? 8 : 16, PAGE_EXECUTE_READWRITE)) return HC_PROTECT;
         ok = n <= 8 ? HcCas8(p, w, expect, repl, n) : HcCas16(p, w, expect, repl, n);
-        VirtualProtect((void*)w, n <= 8 ? 8 : 16, old, &t);
+        N3PageClose(&pg);
         FlushInstructionCache(GetCurrentProcess(), (void*)w, 16);
         return ok ? HC_OK : HC_CHANGED;
     }
     w = HcWindow(a, 2);
-    if (!VirtualProtect((void*)(a < w ? a : w), 24, PAGE_EXECUTE_READWRITE, &old)) return HC_PROTECT;
+    if (!N3PageOpen(&pg, (void*)(a < w ? a : w), 24, PAGE_EXECUTE_READWRITE)) return HC_PROTECT;
     ok = HcCas8(p, w, expect, spin, 2);
     if (ok && memcmp(p + 2, expect + 2, n - 2)) {
         HcCas8(p, w, spin, expect, 2);
@@ -92,7 +93,7 @@ static inline int HcSwap(uint8_t* p, const uint8_t* expect, const uint8_t* repl,
         FlushInstructionCache(GetCurrentProcess(), p, n);
         HcCas8(p, w, spin, repl, 2);
     }
-    VirtualProtect((void*)(a < w ? a : w), 24, old, &t);
+    N3PageClose(&pg);
     FlushInstructionCache(GetCurrentProcess(), p, n);
     return ok ? HC_OK : HC_CHANGED;
 }

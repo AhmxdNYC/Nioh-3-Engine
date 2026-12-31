@@ -1,0 +1,71 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:app="using:Forge.App" xmlns:v="using:Forge.App.Views" x:Class="Forge.App.Views.Footer" x:DataType="app:Screens" FontSize="{StaticResource fontFooter}">
+  <Border Background="{StaticResource bar}" BorderBrush="{StaticResource footerLine}" BorderThickness="0,1,0,0">
+    <Grid Margin="25,0,22,0" MinHeight="53" ColumnDefinitions="Auto,*,Auto">
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <app:LineIcon Data="{StaticResource IconPad}" Width="27" Height="17" Margin="0,0,14,0"/>
+        <TextBlock Text="Nioh 3" FontSize="{StaticResource fontInput}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        <Border Classes="divider bar" Margin="19,0,18,0" IsVisible="{Binding #Version.IsVisible}"/>
+        <TextBlock Name="Version" Text="{Binding Shell.VersionText}" ToolTip.Tip="{Binding Shell.VersionTip}" VerticalAlignment="Center"/>
+        <Border Classes="live" Classes.on="{Binding Shell.GameIsLive}" IsVisible="{Binding Shell.GameRuns}" ToolTip.Tip="{Binding Shell.GameTip}" Margin="14,0,0,0" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Border Classes="dot" Margin="0,0,8,0" VerticalAlignment="Center"/>
+            <TextBlock Text="{Binding Shell.GameText}" FontSize="{StaticResource fontNote}" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+      <!-- Slow work that is still going on, and what just happened: that one is shown for a few seconds. They have their place here, so
+           they never cover a row; a long text makes the footer higher. -->
+      <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="18,5" Spacing="5">
+        <Border Name="Busy" Classes="toast" IsVisible="{Binding Mods.BusyText, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.LiveSetting="Polite">
+          <StackPanel>
+            <TextBlock Text="{Binding Mods.BusyText}" TextWrapping="Wrap"/>
+            <ProgressBar IsIndeterminate="{Binding $parent[Border].IsVisible}" Height="2" MinHeight="2" Margin="0,5,0,0" Foreground="{StaticResource accent}" Background="{StaticResource edgeFaint}"/>
+          </StackPanel>
+        </Border>
+        <Border Name="Toast" Classes="toast" IsVisible="False" Cursor="Hand" Tapped="ToastTapped" ToolTip.Tip="{Binding MessageTip}" AutomationProperties.LiveSetting="Polite">
+          <TextBlock Text="{Binding Message}" TextWrapping="Wrap"/>
+        </Border>
+      </StackPanel>
+      <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+        <Panel Width="21" Height="21" Margin="0,0,13,0">
+          <Ellipse Fill="{StaticResource okCheck}"/>
+          <Path Data="M5.5,10.8 L9.2,14.2 L15.5,7" Stroke="{StaticResource bar}" StrokeThickness="2.2" StrokeLineCap="Round" StrokeJoin="Round"/>
+        </Panel>
+        <StackPanel VerticalAlignment="Center">
+          <TextBlock Text="{Binding Shell.ActiveText}"/>
+          <Button Name="LastLaunch" Theme="{StaticResource LinkButton}" Command="{Binding Shell.ShowLastLaunch}" IsVisible="{Binding Shell.LastLaunchText, Converter={x:Static ObjectConverters.IsNotNull}}" MaxWidth="270"
+                  FontSize="{StaticResource fontNote}" ToolTip.Tip="{Binding Shell.LastLaunchTip}" AutomationProperties.Name="{Binding Shell.LastLaunchText, StringFormat='Last launch: {0}'}">
+            <TextBlock Text="{Binding Shell.LastLaunchText, StringFormat='Last launch: {0}'}" TextTrimming="CharacterEllipsis" Foreground="{Binding Shell.LastLaunchTone, Converter={x:Static app:Look.MenuTone}}"/>
+          </Button>
+        </StackPanel>
+      </StackPanel>
+    </Grid>
+  </Border>
+  <UserControl.Styles>
+    <Style Selector="Border.toast">
+      <Setter Property="Background" Value="{StaticResource toast}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource toastEdge}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="{StaticResource radiusCard}"/>
+      <Setter Property="Padding" Value="13,5,13,6"/>
+      <Setter Property="HorizontalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Border.live">
+      <Setter Property="Background" Value="{StaticResource okBg}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource edgeFaint}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="{StaticResource radiusButton}"/>
+      <Setter Property="Padding" Value="9,3"/>
+    </Style>
+    <Style Selector="Border.live.on"><Setter Property="BorderBrush" Value="{StaticResource okEdge}"/></Style>
+    <Style Selector="Border.live TextBlock"><Setter Property="Foreground" Value="{StaticResource textMuted}"/></Style>
+    <Style Selector="Border.live.on TextBlock"><Setter Property="Foreground" Value="{StaticResource text}"/></Style>
+    <Style Selector="Border.dot">
+      <Setter Property="Width" Value="6"/>
+      <Setter Property="Height" Value="6"/>
+      <Setter Property="CornerRadius" Value="{StaticResource radiusDot}"/>
+      <Setter Property="Background" Value="{StaticResource warn}"/>
+    </Style>
+    <Style Selector="Border.live.on Border.dot"><Setter Property="Background" Value="{StaticResource ok}"/></Style>
+  </UserControl.Styles>
+</UserControl>

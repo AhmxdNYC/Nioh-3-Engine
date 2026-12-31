@@ -14,9 +14,9 @@ static int MvGapLog(int i, uint32_t pick) {
     g_rep_gap_logged[i] = g_rep_end[i];
     return InterlockedIncrement(&g_rep_gaps) <= 500;
 }
-// bridge 12958: delay between repeats (Training menu slider on the move page, [Training] RepeatGapMs, default 2000; user 2026-12-25, was 1000). Measured from the end of the
+// bridge 12958: delay between repeats (Training menu slider on the move page, [Training] RepeatGapMs, default 1000). Measured from the end of the
 // repeated move (the boss's first new pick after it); until it has passed the boss is given its idle (0x2) instead of the AI's own attack.
-static volatile int g_cfg_rep_gap = 1000;  // until MvLoadPrefs reads [Training] RepeatGapMs (default 2000 there; offline tests assume 1000 here)
+static volatile int g_cfg_rep_gap = 1000;
 #define MV_REP_GAP_MAX 10000
 // human #122193: 'Between moves' for Repeat last 2 / 3: 1 = Flow (the next captured move starts where the boss chains attacks itself,
 // #122170), 0 = Pause (each move plays out to idle first, the old behaviour). Global, [Training] RepeatFlow, default 1.
@@ -69,56 +69,8 @@ static uint32_t MvRepeatId(uint32_t chr) { int i = MvRepFind(chr); return i >= 0
 // them (A, B, C, A, B, C ...). g_rep_id is the member playing now; each round start (select hook pick, MvRepTick force, drill force) takes the
 // next one. Between members of one cycle there is no gap, the boss's gap comes after the last member. nlist < 2 = an ordinary single repeat.
 #define ML_KEEP 3
-#define MV_CHAIN_MAX 6  // user 2026-12-25: Shift + 2 arms the boss's whole last chain (up to 6 attacks, move_chain_hist.h)
-static uint32_t g_rep_list[MV_REP_MAX][MV_CHAIN_MAX]; static int g_rep_nlist[MV_REP_MAX], g_rep_li[MV_REP_MAX];
+static uint32_t g_rep_list[MV_REP_MAX][ML_KEEP]; static int g_rep_nlist[MV_REP_MAX], g_rep_li[MV_REP_MAX];
 static volatile LONG g_rep_lastn[MV_REP_MAX];  // 1..3 = armed by 'Repeat last move' (menu shows that mode), 0 = armed by a move row
-// user 2026-12-25 (Rodrigo 478923, live 13:59: own 0x55F0 > 0x55F1 > 0x55F2 = 6 hits, repeat played 0x55F0 alone or 0x55F0 > 0x55F2):
-// 'Repeat last move' (one move) also records the pieces the boss chained straight after that move in its own fight (move_last.h MlNote)
-// and how long each piece ran there. A forced head has no AI plan behind it, so the game's own pick at a piece's end is idle 0x2 or a
-// later piece; MvFollow then gives the next recorded piece instead (only once the piece has run as long as in the boss's own combo).
-#define MV_PC_MAX 6
-#define MV_PC_SLACK_MS 50
-#define MV_PC_EARLY_MS 300  // a next-piece pick this much sooner than in the boss's own combo waits
-static uint32_t g_rep_pc[MV_REP_MAX][MV_PC_MAX]; static DWORD g_rep_pcms[MV_REP_MAX][MV_PC_MAX]; static int g_rep_npc[MV_REP_MAX];
-static int MvPcIndex(int i, uint32_t act) { for (int k = 0; k < g_rep_npc[i]; ++k) if (g_rep_pc[i][k] == act) return k; return -1; }
-// user 2026-12-25 14:3x v2 ("it should ONLY do exactly what happened during regular gameplay"): combo mode, see move_combo.h.
-// Rodrigo's boss AI script (plan table /9A/DF58.., move file /C8/4046..) shows two kinds of combo:
-//  - automatic: the move file chains the pieces itself (transition input 0xFFFF): 0x5604 > 0x5605 (> 0x5605 again while condition 108) >
-//    0x5606, 0x5607 > 0x5608 > 0x5609, 0x61A8 > 0x1911 (condition 19). The game plays them by itself once the head plays.
-//  - AI follow-ups: the head is a fresh plan (tree 0, e.g. plan 20 = 0x55F0) and each next piece is the AI's follow-up plan (tree 2: plan 21
-//    0x55F1, plan 22 0x55F2, group 6), started through the move file's input transition of the running piece (0x55F0 input 0x43 -> 0x55F1).
-//    The follow-up tree only answers when the AI itself is running the head's plan: live 13:59 his own 0x55F0 logged AIDEC plan 20 then
-//    plan 21 50 ms before 0x55F1 (hand-over at 1891 ms); every repeat that FORCED 0x55F0 logged no plan 20 / 21 and the head ran 4172 ms
-//    into idle. So combo mode never forces a head the AI can pick itself: at the AI's own pick it asks the AI again (the existing MOVETOG
-//    reroll: o_mvsel once more, its own weighted choice) until the AI itself chooses the head, and inside a piece it only lets the AI's
-//    own script choices through (the next piece, a piece's own loop); a different follow-up is asked again the same way. Nothing is timed,
-//    blended or forced mid-move. A head the AI never picks fresh (0x5607: tree 2 only) is forced from rest like a normal repeat (its
-//    pieces are automatic, so the game still plays them itself).
-#define MV_CMB_MAX 6
-#define MV_CMB_PLAYED 8
-#include "move_plan_hold.h"  // user 2026-12-25 16:2x: the head starts as his own plan (other attack plans held), see that file
-typedef struct {
-    volatile LONG on;
-    int n, force;                       // pieces; 1 = force the head from rest (the AI never picks it fresh)
-    uint32_t ids[MV_CMB_MAX]; DWORD own[MV_CMB_MAX]; uint8_t hits[MV_CMB_MAX];
-    char name[48];
-    int phase;                          // 0 = waiting for the head, 1 = playing, 2 = gap after it
-    DWORD tWant, tEnd, t0;              // phase 0 since / phase 2 since / current action since
-    uint32_t cur; uint64_t st;          // last action read / the boss's AI state (from its picks)
-    uint32_t played[MV_CMB_PLAYED]; DWORD pms[MV_CMB_PLAYED]; int np;
-    int headNative, rerolls, logn;      // this round: head chosen by the AI itself; AI re-asks used this round
-    int heldSaid, npass;                // user 2026-12-25: Stand still hold said once; picks passed by the stall guard
-    int lift, lifted;                   // user 2026-12-25 16:0x: slot + 1 whose Stand still hold this combo lifted (his own AI plays it); lifted once per arm
-    int ss;                             // user 2026-12-25 17:0x: Stand still round mode: AI on for each round only, Stand still in the gap (move_combo.h MvCmbSsTick)
-    LONG round;
-    // user 2026-12-25 16:2x: plan-level start (move_plan_hold.h)
-    int headPlan, planOk, planSaid, relN; // head's plan (-1 = not known), 1 = plan hold works for this boss, log counters
-    DWORD tHold, tRel; int relPlan;      // waiting with the hold since / one free decision since (and the plan then)
-    uint64_t algo; float* rec;           // his AI controller and its recast timers (the hold writes there)
-    MvPlanHold hold;
-} MvCombo;
-static MvCombo g_cmb[MV_REP_MAX];
-static void (*g_mv_say)(const char* fmt, ...);  // boss_hotkeys_game.h sets it to BhkSay (on-screen line); 0 in the offline harnesses
 // #69187: captured attacks are not necessarily safe to force out of context.
 // pc2 #247: Yoritomo's leap/landing family led to native 4E3B death picks in Fight.
 // Quarantine this family for Repeat-last; native AI and explicit sequence drills
@@ -146,10 +98,10 @@ static inline int MvGapEffChr(uint32_t chr) { return MvGapEff(MvRepFind(chr), ch
 // pick at the end of the head into the gap's idle 0x2 (live 22:17:46-22:18:33: 0x4E7B -> 0x2 instead of its link 0x4EA7) and once the gap
 // passed every AI pick (0x4E30, 0x4E55, 0x4E6E ...) became the head again, about every 0.5 s. Sequence mode forces ONLY the head, then
 // follows the real action (ActIdOf) and never overrides a pick while the chain advances: while the action is a chain member (head + its
-// +0xE0 next-action links, mod/boss_sequences.h) or the boss carries on with its own follow-up (0x4EA7 > 0x4E7C > 0x18D1), the game's
+// +0xE0 next-action links, mod/common/boss_sequences.h) or the boss carries on with its own follow-up (0x4EA7 > 0x4E7C > 0x18D1), the game's
 // own pick passes. The sequence counts as ended when the boss is back in idle 0x2; the gap starts then, and only after it is the head
 // picked / forced again (MvRepTick).
-#include "../../boss_sequences.h"
+#include "../../common/boss_sequences.h"
 #define MV_SEQ_MAX 8
 static volatile LONG g_rep_seq[MV_REP_MAX];          // 1 = repeat the whole chain from g_rep_id
 static uint32_t g_rep_chain[MV_REP_MAX][MV_SEQ_MAX]; static int g_rep_nchain[MV_REP_MAX];
@@ -203,12 +155,11 @@ static volatile LONG g_rep_subs;                    // log cap for follow-up pic
 // +0xE0 link, the same motion family, a looping part going on, a later listed part, or the game's own idle 0x2); any other pick is
 // refused (MV_KEEP: the commit refuses 0xFFFF before any write, the running action plays to its end, recovery included). The round ends
 // when the boss is back in idle by itself (ActIdOf 0x2), never at a listed-part count; the gap starts then.
-#include "../../move_motion.h"
+#include "../../common/move_motion.h"
 #define MV_KEEP 0xFFFFu            // select result: no new action now (the running one plays on)
 #define MV_STUCK_MS 5000           // an action that did not change for this long takes the game's pick anyway (no endless loop part)
 #define MV_PASS_MAX 8
-#define MV_SAMEPICK_MS 150         // user 2026-12-25: a pick of the running piece this soon after it started is the game confirming it
-#define MV_HAND_MIN_MS 300        // human #122170: Last 2/3 hand-over picks only after this much of the running move (start-of-move picks are not one)
+#define MV_HAND_MIN_MS 300         // human #122170: Last 2/3 hand-over picks only after this much of the running move (start-of-move picks are not one)
 static uint32_t g_rep_pass[MV_REP_MAX][MV_PASS_MAX]; static int g_rep_npass[MV_REP_MAX];  // follow-up picks passed this round (commit veto bypass)
 static DWORD g_rep_curt[MV_REP_MAX];                  // when g_rep_cur last changed
 static uint32_t g_rep_from[MV_REP_MAX];               // the action read when the head was requested (still playing = not the head yet)
@@ -240,7 +191,7 @@ static int MvRepAtk(int i, uint32_t chr, uint32_t a) {
     if (MvRest(chr, a)) return 0;  // review #119420: a data rest >= 0x4E20 (Kunimatsu 0x4E22) is not an attack
     if (a >= 0x4E20) return 1;
     int low = (uint32_t)g_rep_id[i] < 0x4E20;
-    for (int k = 0; k < g_rep_nlist[i] && k < MV_CHAIN_MAX && !low; ++k) low = g_rep_list[i][k] < 0x4E20;
+    for (int k = 0; k < g_rep_nlist[i] && k < ML_KEEP && !low; ++k) low = g_rep_list[i][k] < 0x4E20;
     return low && MlAttack(chr, a);
 }
 // the rest action to hold a boss in during the gap: 0x2 when it is rest for this boss, else its first data rest row, 0 = none
@@ -309,37 +260,8 @@ static void MvRoundReset(int i) { g_rep_npass[i] = 0; g_rep_cur[i] = 0; g_rep_cu
 static uint32_t MvFollow(int i, uint32_t chr, uint32_t act, uint32_t id, DWORD now) {
     const uint32_t cur = act == 0xFFFF || act == 0xFFFFFFFFu ? g_rep_cur[i] : act;  // transition frame: the last action read
     const int kc = MvSeqIndex(i, cur), kp = MvSeqIndex(i, id);
-    const DWORD ran = g_rep_curt[i] ? now - g_rep_curt[i] : 0;
-    // user 2026-12-25 combo (see g_rep_pc): at the game's own pick at the end of a recorded piece, the boss's own next piece plays
-    if (!g_rep_seq[i] && g_rep_npc[i] > 1) {
-        const int kc2 = MvPcIndex(i, cur);
-        if (kc2 >= 0 && kc2 + 1 < g_rep_npc[i]) {
-            const uint32_t nx = g_rep_pc[i][kc2 + 1]; const int kp2 = MvPcIndex(i, id);
-            // the next recorded piece picked much sooner than in the boss's own combo (live 0x5605 cut at ~750 ms of ~1500): the piece
-            // plays on (MV_KEEP); at its end the game's idle pick gives the next piece (below), so no hit of the piece is lost
-            if (id == nx && g_rep_pcms[i][kc2] && ran + MV_PC_EARLY_MS < g_rep_pcms[i][kc2]) {
-                const uint64_t key = ((uint64_t)cur << 32) | id | 0x80000000u;
-                if (g_rep_logk[i] != key && InterlockedIncrement(&g_rep_subs) <= 400)
-                    Log("REPEAT chr %u combo: game pick 0x%X during 0x%X only %lu ms in (own combo %lu ms): the piece plays on", chr, id, cur, ran, g_rep_pcms[i][kc2]);
-                g_rep_logk[i] = key;
-                return MV_KEEP;
-            }
-            if (id != nx && (MvRest(chr, id) || kp2 > kc2 + 1) && ran + MV_PC_SLACK_MS >= g_rep_pcms[i][kc2] && !MvLastUnsafe(chr, nx) && !N3MoveProtected(nx)) {
-                if (InterlockedIncrement(&g_rep_subs) <= 400)
-                    Log("REPEAT chr %u combo: game pick 0x%X during 0x%X (%lu ms in, own combo %lu ms) -> 0x%X = piece %d of %d (the boss's own next piece)",
-                        chr, id, cur, ran, g_rep_pcms[i][kc2], nx, kc2 + 2, g_rep_npc[i]);
-                if (!MvPassed(i, nx) && g_rep_npass[i] < MV_PASS_MAX) g_rep_pass[i][g_rep_npass[i]++] = nx;
-                g_rep_logk[i] = 0;
-                return nx;
-            }
-        }
-    }
     const char* why = 0;
     if (MvRest(chr, id)) why = "the game's own idle";
-    // user 2026-12-25 (live 11:55-12:04, Rodrigo 0x5604 > 0x5605 > 0x5606): right as a piece starts, the game picks that same piece again in
-    // the same frame. Refusing it (MV_KEEP) left the AI without its decision and it picked the next piece ~750 ms in, so 0x5605 ran 703-907
-    // ms instead of its own 1438-1703 ms and lost its hits (6-hit combo -> 4). Passing it = what the game does by itself.
-    else if (id == cur && g_rep_curt[i] && ran <= MV_SAMEPICK_MS && MvRepAtk(i, chr, id) && !N3MoveUnsafe(chr, id)) why = "the game confirms the piece it just started";
     else if (kp >= 0 && kc >= 0 && kp > kc && !N3MoveUnsafe(chr, id)) why = "a later listed part";  // after the running listed part
     else if (cur && MvContinues(chr, cur, id)) why = "the next piece of the running attack";
     else if (cur && g_rep_curt[i] && now - g_rep_curt[i] >= MV_STUCK_MS && !N3MoveUnsafe(chr, id)) why = "the running action did not end by itself";
