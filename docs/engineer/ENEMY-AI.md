@@ -51,6 +51,7 @@ Whose fight it is (`ai_host.h`, `AiOwners`, asked every 250 ms):
 | `ledge.h`, `ledge_tick.h` | `[Ledge]` | an enemy who stands or paces in front of a small step comes straight at you and jumps it ("Ledges" below) |
 | `unstick.h`, `unstick_tick.h` | `[Unstick]` | an enemy who pushes against a door, a table, a corner or somebody else walks round it ("Stuck on things" below) |
 | `pursuit.h`, `pursuit_tick.h` | `[Pursuit]` | who fights you stays on you, and notices what runs past in front of him ("What enemies see, and how long they stay on you" below) |
+| `base_sections.h`, `base_tick.h` | `[Pursuit]` `BaseSection` | an enemy base comes one section at a time (same chapter) |
 | `chara_file_gen.h` | | character -> his move file |
 | `tempo.h`, `aggmeter.h` | `[Tempo]` `[AggMeter]` | ends lulls; measures aggression (log only) |
 | `ki_regen.h`, `secondwind.h`, `pulse.h` | `[KiRegen]` `[SecondWind]` | Ki regeneration; an enemy that gets up again, cursed; the purple pulse on the screen edge |
@@ -268,6 +269,10 @@ What the mod does, four times a second, for ordinary enemies:
 - **Notices you** when you run (2.5 m/s and more) in front of him within `NoticeM` (12), up to 75 degrees off his nose (85 within 4 m) and 45 degrees up or down, nothing between you, at three looks (0.5 s; one that fails in between does not matter). Slowly, or behind him: only the game's own
   eyes. The game's stealth factor of your gear and arts shortens the distance.
 - **Hears a fight** (`HearFight`): a friend within 8 m has fought you for 1.2 s, you are within 18 m, fewer than four are on you. One after the other, 0.5 to 2 s later. Whom the game refuses three times (a mount has no eyes of its own) is left alone for 30 s. Nobody is woken while you are dead.
+- **An enemy base comes one section at a time** (`BaseSection` = 6, 0 = off; `base_sections.h` pure, `tests/ai/base_sections_test.c`; `base_tick.h`). The game has no alarm for a base: one noise reaches the next man, who makes the next noise, and with ours in it a yard has twice as many ears.
+  Now the first who notices you and the nearest to him within 22 m, on his floor, at most one human boss among them, are a section. Its men are told one every 0.8 s, while fewer than six know about you. The others are **not called**: they hear nothing (the game's `20F348`, how far he hears,
+  answers 0) and do not follow a fight beside them, unless you are within 5 m. **Their eyes are never touched**: run on into their sight, or hit one, and he joins, whatever the number. One man of the section left: the next one, round him. Nobody knows about you for 6 s: over, everybody hears again.
+  Also over at a rest, death or load, 20 s after you left the base, and with the overhaul off. One of ours who still waits for his place joins such a fight only when there is room. Log: `BASE section 1 of area N: 6 come .., 15 stay at their posts`.
 - Never: bosses (health bar or boss move file, for good once seen), the never-touch files, somebody in his wave entrance, whoever the game makes forget. Rows without sight or with unlimited sight are not touched, so far-away packs
   behave as in the game.
 

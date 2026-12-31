@@ -641,7 +641,7 @@ static void BxInstallAd(void) {
     static const uint8_t pro[5] = {0x48,0x89,0x5C,0x24,0x08}; const uint32_t f = Grva(0x1C24E54);
     AI_HOOK(o_area_done, f ? B + f : 0, pro, 5, h_area_done, "ELITE BaseHold area conquest (1C24E54)");
 }
-static void ElQDrop(int owner);
+static void ElQDrop(int owner); static int SnAsleep(uint64_t c);   // base_tick.h
 static void BxReleaseAd(void) {   // called from BxTick: extras all dead -> let the pending conquests happen
     if (!g_adp_n) { g_adp_t0 = 0; memset(g_adp_sid, 0, sizeof g_adp_sid); return; }
     const ULONGLONG now0 = GetTickCount64(); if (!g_adp_t0) g_adp_t0 = now0;
@@ -655,7 +655,7 @@ static void BxReleaseAd(void) {   // called from BxTick: extras all dead -> let 
             if (a) memcpy(xyz, (void*)(a + 0x110), 16); if (pl) memcpy(pp, (void*)(pl + 0x110), 16); const float dx = xyz[0] - pp[0], dz = xyz[2] - pp[2]; const int dist = (int)(sqrtf(dx * dx + dz * dz) / 100.0f);
             if (al && dist <= 80) near_ = 1;
             if (dolog) ElLog("AREADONE waiting: camp %d extra %u actor %p alive %d (ai-alive %d, hp %llu/%llu) at %.0f %.0f %.0f (%d m from you)", g_bx[i].camp - 1, g_bx[i].h[k], (void*)a, al, (int)(a && RxAliveEnemy(a, pl)), (unsigned long long)hc_, (unsigned long long)hm_, xyz[0], xyz[1], xyz[2], dist); }
-        { static ULONGLONG lw; if (now0 - lw >= 2000) { lw = now0; float pp[4]; if (pl && PlayerPos(pp)) for (int i = 0; i < BX_N; ++i) for (int k = 0; k < g_bx[i].n; ++k) { const uint64_t a = ActorByHandle(g_bx[i].h[k]); float x, z; if (a && BxExtraAlive(a, pl) && RxAwareRead(a) != 1 && RxRdF(a + 0x110, &x) && RxRdF(a + 0x118, &z) && hypotf(x - pp[0], z - pp[2]) < 6000.0f) RxWake(a); } } }   // only ours are left: they come to you, nobody has to look for them (2026-12-28)
+        { static ULONGLONG lw; if (now0 - lw >= 2000) { lw = now0; float pp[4]; if (pl && PlayerPos(pp)) for (int i = 0; i < BX_N; ++i) for (int k = 0; k < g_bx[i].n; ++k) { const uint64_t a = ActorByHandle(g_bx[i].h[k]); float x, z; if (a && BxExtraAlive(a, pl) && RxAwareRead(a) != 1 && !SnAsleep(a) && RxRdF(a + 0x110, &x) && RxRdF(a + 0x118, &z) && hypotf(x - pp[0], z - pp[2]) < 6000.0f) RxWake(a); } } }   // only ours are left: they come to you, nobody has to look for them (2026-12-28)
         if ((!near_ && now0 - g_adp_t0 > 30000) || now0 - g_adp_t0 > 600000) { ElLog("AREADONE fail-safe: %s: releasing the veto", near_ ? "10 minutes waiting" : "30 s waiting, no live extra within 80 m of you"); for (int i = 0; i < BX_N; ++i) { if (g_bx[i].camp) ElQDrop(g_bx[i].camp - 1); g_bx[i].alive = 0; g_bx[i].n = 0; } HcDropLive(); }   /* who still waits for a place stays away: he would hold it again */
         else return; }
     if (AiLoading()) { g_adp_rel = 0; return; }   // 2026-12-12: never perform the held conquer while a load cover (rest / death / warp) is up; the 1.5 s timer restarts after it drops
@@ -725,6 +725,9 @@ static void BxAdd(int camp, uint32_t h) {
 static __attribute__((noinline)) int BxCount(uint32_t id, uint32_t* k, uint32_t* t) { uint32_t o[4] = {0, 0, 0, 0}; if (!g_hc_ok || !o_hc_pair || !id) return 0; __try { const uint32_t* r = o_hc_pair(o, id); if (!r) return 0; *k = r[0]; *t = r[1]; return *t > 0 && *t < 1000 && *k <= *t; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
 static uint32_t HcCampArea(int camp) { for (int i = 0; i < BX_N; ++i) if (camp >= 0 && g_bx[i].camp == camp + 1) return g_bx[i].area; return 0; }
 static int HcPending(uint32_t area) { int n = 0; if (!area) return 0; for (int q = 0; q < g_elq_n + (g_el_cur_camp >= 0); ++q) n += HcCampArea(q < g_elq_n ? g_elqa[q].camp : g_el_cur_camp) == area; return n; }
+// the base he belongs to: ours by their camp, the game's own by their placement
+static uint32_t SnAreaOf(uint64_t c, uint32_t h) { for (int i = 0; i < HC_N; ++i) if (g_hc[i].h == h && g_hc[i].st <= HC_ALIVE) return g_hc[i].area ? g_hc[i].area : HcCampArea(g_hc[i].camp);
+    uint64_t r = 0; uint32_t id = 0; uint16_t a = 0; return Rd64(c + 0xF8, &r) && r && RxRd32(r, &id) && id == h && RxRd16(r + 0x18, &a) ? a : 0; }
 // log only: how many of a base know about you, and how fast it went (user 2026-12-30 22:59: "the entire base of 21 aggros as soon as we enter"). A line for every new most, up to 60 m from you; ours = how many of them we brought
 static void HcKnow(uint32_t area, uint64_t pl, ULONGLONG now) {
     static ULONGLONG t, first; static uint32_t was; static int most; if (now - t < 500) return; t = now; if (area != was) { was = area; most = 0; first = 0; } if (!area) return;
@@ -1164,6 +1167,7 @@ static int ElBaseAdds(int c, int live, int hum, int yok, float mx, float my, flo
 }
 #include "greater.h"    // the places of the greater Crucibles
 #include "dojo.h"       // nobody of ours in the dojo
+#include "base_tick.h"  // a base comes one section at a time
 #include "graves.h"   // red graves: the log and the Biwa Boku-boku at grave groups
 #include "found_tick.h"
 #include "crucible.h"    // the waves of lesser crucibles and battle scrolls
@@ -1193,7 +1197,7 @@ static int ElFace(const float* p, float* yaw) {   // 1 = somebody there knows ab
 // through the floor (ElFell)
 static void ElJoin(const float* pp, ULONGLONG now) {
     static ULONGLONG last, since; static int of = -1; if (g_elj.on || now - last < 900) return; int any = 0;
-    for (int q = 0; q < g_elq_n; ++q) { __typeof__(g_elqa[0])* e = &g_elqa[q]; int aw = 0; if (!ElPopRule(q) || !e->hasO || e->hasO == 2 || (e->fx == 1 && !ElEnt(e->chr)) || ScD2(e->o, pp) > (e->hm && PsHomeOf(e->ps) ? 5500.0f * 5500.0f : 4500.0f * 4500.0f) /* 45 to 50 m off and in your sight he could neither appear nor join */) continue; const int own = ElOwnNear(e->o, 3500.0f, &aw); if (own ? !aw : !e->near_) continue; if (e->hm && !PsHomeOf(e->ps) && FxWant(e->ps) == 2) continue;   /* his place is being looked for */ if (e->hm && !ElEnt(e->chr) && PsHomeOf(e->ps) && now - e->due < 6000) continue;   /* a man has no entrance: he gets the time to appear at his place while you look elsewhere */
+    for (int q = 0; q < g_elq_n; ++q) { __typeof__(g_elqa[0])* e = &g_elqa[q]; int aw = 0; if (!ElPopRule(q) || !e->hasO || e->hasO == 2 || (e->fx == 1 && !ElEnt(e->chr)) || ScD2(e->o, pp) > (e->hm && PsHomeOf(e->ps) ? 5500.0f * 5500.0f : 4500.0f * 4500.0f) /* 45 to 50 m off and in your sight he could neither appear nor join */) continue; const int own = ElOwnNear(e->o, 3500.0f, &aw); if (own ? !aw : !e->near_) continue; if (SnBusy(e->camp)) continue;   /* a base: when there is room for him */ if (e->hm && !PsHomeOf(e->ps) && FxWant(e->ps) == 2) continue;   /* his place is being looked for */ if (e->hm && !ElEnt(e->chr) && PsHomeOf(e->ps) && now - e->due < 6000) continue;   /* a man has no entrance: he gets the time to appear at his place while you look elsewhere */
         any = 1; if (of != e->camp) { of = e->camp; since = now; return; } if (now - since < 1500) return;
         const int ent = ElEnt(e->chr); float at[3]; memcpy(at, e->o, 12); at[1] = pp[1]; const int his = e->fx == 1 || (e->hm && ent && PsHomeOf(e->ps)); if (his) memcpy(at, e->hm && PsHomeOf(e->ps) ? PsHomeOf(e->ps) : e->bp, 12); else ElNearYou(ent, pp, at); memcpy(e->p, at, 12); e->hp = e->add == 1 ? LW_HP : EL_RISE + ElHpOf(e->hp); e->near_ = 1; e->goneT = now; e->tries = e->tp = 0; last = now;
         const int t = PlFind(e->chr); ElLog("JOIN %s of %s %d had no place before the fight (%s): he %s", t >= 0 ? kPlName[kPlType[t].name] : ElFindChr(e->chr) >= 0 ? kEl[ElFindChr(e->chr)].name : "?", e->camp < EL_NCAMP ? "camp" : "pocket", e->camp < EL_NCAMP ? e->camp : e->camp - EL_NCAMP, own ? "his group knows about you" : "his group is dead", his ? "rises at his place" : ent ? "rises near you" : "runs in"); return; }

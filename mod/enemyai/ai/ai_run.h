@@ -62,7 +62,7 @@ static void AiStart(void) {
     LdLoadIni(ini); UsLoadIni(ini); PqLoadIni(ini); StLoadIni(ini); StInstall(); IfInstall(); BuLoadIni(ini); BuInstall(); BoLoadIni(ini); StlLoadIni(ini); g_rx_slot = GaForceMay; PrLoadIni(ini); ReLoadIni(ini); TpLoadIni(ini); RpnLoadIni(ini); SpLoadIni(ini); AlLoadIni(ini); DaLoadIni(ini); SqLoadIni(ini); SwLoadIni(ini); g_ga_rage_pct = AiRagePct; SwInstall();   // the code search (70 ms) here, not in the first frame of the game
     if ((g_el_camps || g_bx_on) && !(AI_NEED("[Spawns]", AO_DEMON, AO_CARNAGE) && Grva(0x45B9E40))) g_el_camps = g_el_pockets = g_bx_on = 0;   // never blind in a Demon scroll
     if (g_el_camps) { ScInstall(); GvInstall(); LwInstall(); AsInstall(); AbLoadIni(ini); SoInstall(); g_rx_gone = SoGone; if (g_bx_on) HcInstall(); }   // the code searches here, not in the middle of a frame
-    RxWakeInstall(); PqInstall(); FrFindSite(); GrInstall();
+    RxWakeInstall(); PqInstall(); g_sn_most = g_pq_enable ? SnMostRead(ini) : 0; SnInstall(); FrFindSite(); GrInstall();
     g_rm_on = GetPrivateProfileIntA("Spawns", "NewRedAttacks", 1, ini) != 0; Log("RED ATTACKS: other attacks are the burst attacks %s (%d move files, %d attacks)", g_rm_on ? "on" : "off", RM_NFILE, RM_NROW);
     g_bs_on = GetPrivateProfileIntA("Spawns", "BossSwaps", 1, ini) != 0; g_fr_want = GetPrivateProfileIntA("Spawns", "FieldBossesReturn", 1, ini) != 0; Log("BOSS SWAP %s, FIELD BOSSES return %s", g_bs_on ? "on" : "off", g_fr_want ? "on" : "off");
     g_fb_on = GetPrivateProfileIntA("Spawns", "NewFieldBosses", 1, ini) != 0; g_mb_on = GetPrivateProfileIntA("Spawns", "NewMissionBosses", 1, ini) != 0; g_fm_on = GetPrivateProfileIntA("Spawns", "BossMarkers", 0, ini) != 0; FmInstall(); Log("FIELD BOSS: %d new ones %s, MISSION BOSS: %d new ones %s, BOSS MARKERS %s", FB_N, g_fb_on ? "on" : "off", MB_N, g_mb_on ? "on" : "off", g_fm_on ? "on" : "off");
@@ -106,6 +106,7 @@ static void AiTick(void) {
     AI_STEP(UsTick(), "UNSTICK", g_us_on = 0; memset((void*)g_us_l, 0, sizeof g_us_l))
     AI_STEP(CtTick(), "CLIP check", g_sc_open = 0)
     AI_STEP(PqTick(), "PURSUIT", g_pq_enable = 0; memset((void*)g_pq_sel, 0, sizeof g_pq_sel))
+    AI_STEP(SnTick(), "BASE sections", SnStop(); g_sn_most = 0)
     AI_STEP(BuTick(), "BURST", g_bu_on = 0)
     AI_STEP(IfTick(), "IFRAME", g_if_on = 0; g_if_safe = 0)
     AI_STEP(SpTick(), "SPINPUNISH", g_sp_on = 0; g_ga_free_c = 0)
