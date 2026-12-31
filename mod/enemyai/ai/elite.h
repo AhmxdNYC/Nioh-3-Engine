@@ -624,6 +624,12 @@ static int BxPendPut(uint32_t id) { int ok = 0; AcquireSRWLockExclusive(&g_adp_l
 static void BxPendDrop(uint32_t id) { AcquireSRWLockExclusive(&g_adp_lk); int w = 0; for (int q = 0; q < g_adp_n; ++q) if (g_adp_id[q] != id) g_adp_id[w++] = g_adp_id[q]; g_adp_n = w; ReleaseSRWLockExclusive(&g_adp_lk); }
 static int BxPendGet(uint32_t out[8]) { AcquireSRWLockExclusive(&g_adp_lk); const int n = g_adp_n; memcpy(out, g_adp_id, sizeof g_adp_id); ReleaseSRWLockExclusive(&g_adp_lk); return n; }
 static ULONGLONG g_adp_rel, g_adp_t0; static volatile LONG g_adp_cnt;
+// Is a base really won? (a tester, 2026-12-30 23:28: "He rested and the base capture trigger went, base was still full".) The game says it once, when the last of its own falls; while ours live we keep it for later. He rests or dies: ours are gone
+// ("all dead"), the game's own are back - and the kept conquest was carried out on a full base. Now a rest, a death or a load throws it away when somebody of ours still lived, and before it is carried out the game's own count is asked.
+static uint8_t g_adp_sure[8]; static uint32_t g_adp_sid[8];   // for whom that count said "all" when the conquest was kept: only then it can say no later
+static int BxCount(uint32_t id, uint32_t* k, uint32_t* t);   // hud_count.h
+static void BxPendSeen(const uint32_t* id, int n) { for (int i = 0; i < n; ++i) { int s = -1, f = 0; for (int j = 0; j < 8; ++j) { if (g_adp_sid[j] == id[i]) s = j; if (!g_adp_sid[j]) f = j; } if (s >= 0) continue; uint32_t k = 0, t = 0; const int ok = BxCount(id[i], &k, &t); g_adp_sid[f] = id[i]; g_adp_sure[f] = ok && t && k >= t; } }
+static int BxPendWon(uint32_t id) { uint32_t k = 0, t = 0; int sure = 0; for (int j = 0; j < 8; ++j) if (g_adp_sid[j] == id) { sure = g_adp_sure[j]; g_adp_sid[j] = 0; } if (!BxCount(id, &k, &t) || BxWonBy(sure, k, t)) return 1; Log("AREADONE area %u is not won: %u of the game's %u are dead, the others are back", id, k, t); return 0; }
 static void h_area_done(uint32_t id) {
     if (g_bx_on && g_eamgr && BxAlive(id) && !o_ea_clear(g_eamgr, id) && BxPendPut(id)) {
         if (InterlockedIncrement(&g_adp_cnt) <= 40) Log("AREADONE vetoed conquer of area %u (our extras alive; %d pending)", id, g_adp_n);
@@ -637,9 +643,9 @@ static void BxInstallAd(void) {
 }
 static void ElQDrop(int owner);
 static void BxReleaseAd(void) {   // called from BxTick: extras all dead -> let the pending conquests happen
-    if (!g_adp_n) { g_adp_t0 = 0; return; }
+    if (!g_adp_n) { g_adp_t0 = 0; memset(g_adp_sid, 0, sizeof g_adp_sid); return; }
     const ULONGLONG now0 = GetTickCount64(); if (!g_adp_t0) g_adp_t0 = now0;
-    uint32_t pend[8]; const int np = BxPendGet(pend); int wait = 0; for (int q = 0; q < np; ++q) wait += BxAlive(pend[q]);
+    uint32_t pend[8]; const int np = BxPendGet(pend); BxPendSeen(pend, np); int wait = 0; for (int q = 0; q < np; ++q) wait += BxAlive(pend[q]);
     if (wait == np) { g_adp_rel = 0;
         // 2026-12-08 THB1 run 4: the conquer was vetoed but 'alive' stayed 1 for minutes although the user killed every add. Log every extra's state, and fail safe:
         // after 120 s of waiting with no live extra within 80 m of the player, release (an add stuck / out of reach must not block the base forever).
@@ -656,7 +662,7 @@ static void BxReleaseAd(void) {   // called from BxTick: extras all dead -> let 
     const ULONGLONG now = GetTickCount64(); if (!g_adp_rel) { g_adp_rel = now; return; }
     if (now - g_adp_rel < 1500) return;   // give the game's own retry a moment first
     for (int q = 0; q < np; ++q) { const uint32_t id = pend[q]; if (BxAlive(id)) continue;   // another base, its extras still live
-        BxPendDrop(id); if (g_eamgr && !o_ea_clear(g_eamgr, id)) { Log("AREADONE extras dead: performing the held conquer of area %u now", id); o_area_done(id); } else Log("AREADONE extras dead: area %u already conquered by the game's own retry", id); }
+        BxPendDrop(id); if (!BxPendWon(id)) continue; if (g_eamgr && !o_ea_clear(g_eamgr, id)) { Log("AREADONE extras dead: performing the held conquer of area %u now", id); o_area_done(id); } else Log("AREADONE extras dead: area %u already conquered by the game's own retry", id); }
     g_adp_rel = 0;
 }
 static void BxInstallEa(void) {
@@ -707,38 +713,49 @@ static void BxRegister(int camp, float cx, float cz) {   // a base visit starts:
     if (!g_bx_on || camp < 0 || camp >= EL_NCAMP) return;
     BxInstall(); const int i = BxSlot(camp, GetTickCount64()); const uint64_t pl = PlayerChar(); int w = 0;
     for (int k = 0; k < g_bx[i].n; ++k) { const uint64_t a = ActorByHandle(g_bx[i].h[k]); if (a && BxExtraAlive(a, pl)) g_bx[i].h[w++] = g_bx[i].h[k]; }   // walked away and back without a load: who still lives still belongs to the base (2026-12-22)
-    g_bx[i].n = w; g_bx[i].alive = w > 0; { const uint32_t ar = HcAreaAt((float)kElCamp[camp].cx, (float)kElCamp[camp].cz); if (ar) g_bx[i].area = ar; }
+    g_bx[i].n = w; g_bx[i].alive = w > 0; if (!g_bx[i].area) g_bx[i].area = HcAreaAt((float)kElCamp[camp].cx, (float)kElCamp[camp].cz);   /* once known it stays: a camp never changes its base, the enemy next to it may be another base's (2026-12-31) */
     uint32_t ids[3] = {0, 0, 0}; const int k = BxFindGroups(cx, cz, 3000.0f, ids); for (int j = 0; j < 3; ++j) g_bx[i].gid[j] = j < k ? ids[j] : 0;
     ElLog("BaseHold: camp %d -> area %u, %d of ours still there, %d local group id(s) %u %u %u", camp, g_bx[i].area, w, k, g_bx[i].gid[0], g_bx[i].gid[1], g_bx[i].gid[2]);
 }
 static void BxAdd(int camp, uint32_t h) {
     if (!g_bx_on || !h || camp < 0 || camp >= EL_NCAMP) return;
     for (int i = 0; i < BX_N; ++i) for (int k = 0; k < g_bx[i].n; ++k) if (g_bx[i].h[k] == h) { g_bx[i].h[k--] = g_bx[i].h[--g_bx[i].n]; }   // a reused handle belongs to this base now, not to the one it was cleared for
-    for (int i = 0; i < BX_N; ++i) if (g_bx[i].camp == camp + 1) { if (g_bx[i].n < BX_H) g_bx[i].h[g_bx[i].n++] = h; g_bx[i].alive = 1; HcAddRaw(h, camp, HcAreaAt((float)kElCamp[camp].cx, (float)kElCamp[camp].cz), GetTickCount64()); return; }
+    for (int i = 0; i < BX_N; ++i) if (g_bx[i].camp == camp + 1) { if (g_bx[i].n < BX_H) g_bx[i].h[g_bx[i].n++] = h; g_bx[i].alive = 1; HcAddRaw(h, camp, g_bx[i].area ? g_bx[i].area : HcAreaAt((float)kElCamp[camp].cx, (float)kElCamp[camp].cz), GetTickCount64()); return; }
 }
-static int HcPending(uint32_t area) { int n = 0;
-    for (int q = 0; q < g_elq_n + (g_el_cur_camp >= 0); ++q) { const int c = q < g_elq_n ? g_elqa[q].camp : g_el_cur_camp;
-        for (int i = 0; i < HC_N; ++i) if (g_hc[i].h && g_hc[i].camp == c && g_hc[i].area == area) { ++n; break; } }
-    return n; }
+static __attribute__((noinline)) int BxCount(uint32_t id, uint32_t* k, uint32_t* t) { uint32_t o[4] = {0, 0, 0, 0}; if (!g_hc_ok || !o_hc_pair || !id) return 0; __try { const uint32_t* r = o_hc_pair(o, id); if (!r) return 0; *k = r[0]; *t = r[1]; return *t > 0 && *t < 1000 && *k <= *t; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
+static uint32_t HcCampArea(int camp) { for (int i = 0; i < BX_N; ++i) if (camp >= 0 && g_bx[i].camp == camp + 1) return g_bx[i].area; return 0; }
+static int HcPending(uint32_t area) { int n = 0; if (!area) return 0; for (int q = 0; q < g_elq_n + (g_el_cur_camp >= 0); ++q) n += HcCampArea(q < g_elq_n ? g_elqa[q].camp : g_el_cur_camp) == area; return n; }
+// log only: how many of a base know about you, and how fast it went (user 2026-12-30 22:59: "the entire base of 21 aggros as soon as we enter"). A line for every new most, up to 60 m from you; ours = how many of them we brought
+static void HcKnow(uint32_t area, uint64_t pl, ULONGLONG now) {
+    static ULONGLONG t, first; static uint32_t was; static int most; if (now - t < 500) return; t = now; if (area != was) { was = area; most = 0; first = 0; } if (!area) return;
+    uint64_t l[RX_LIST_GUARD]; const int n = RxNear(l, RX_LIST_GUARD, pl, 6000); int all = 0, know = 0, ours = 0; float far_ = 0, pp[4]; if (!PlayerPos(pp)) return;
+    for (int i = 0; i < n; ++i) { if (!RxAliveEnemy(l[i], pl)) continue; ++all; if (RxAwareRead(l[i]) != 1) continue; ++know; uint32_t h = 0; RxRd32(l[i] + 4, &h); for (int k = 0; k < HC_N; ++k) if (h && g_hc[k].h == h) { ++ours; break; }
+        float x, z; if (RxRdF(l[i] + 0x110, &x) && RxRdF(l[i] + 0x118, &z)) { const float d = hypotf(x - pp[0], z - pp[2]) / 100.0f; if (d > far_) far_ = d; } }
+    if (!know) { most = 0; first = 0; return; } if (!first) first = now; if (know <= most) return; most = know; HCLOG("BASE area %u: %d of %d know about you after %.1f s (%d of them ours), the farthest %.0f m away", area, know, all, (double)(now - first) / 1000.0, ours, far_); }
+static int HcBack(uint32_t h);
 static void HcTick(void) {   // every 150 ms: follow our base spawns; the label is refreshed at once for a kill, and 600 ms after the last new spawn
-    static ULONGLONG last, chg; const ULONGLONG now = GetTickCount64(); if (now - last < 150) return; last = now;
+    static ULONGLONG last, chg; const ULONGLONG now = GetTickCount64(); if (g_hc_ok && AiLoading()) { HcClear(); return; }   // rest / death / warp: the natives come back, ours are gone. Seen in its first frame, a load can be short
+    if (now - last < 150) return; last = now;
     if (g_bx_on && PlayerChar()) HcInstall();   // once, in the world: before the first label is built
     if (!g_hc_ok) return;
-    if (AiLoading()) { HcClear(); return; }   // rest / death / warp: the natives come back, ours are gone
     const uint64_t pl = PlayerChar(); if (!pl) return;
     for (int i = 0; i < HC_N; ++i) { HcSpawn* s = &g_hc[i]; if (!s->h || s->st == HC_DEAD || s->st == HC_GONE) continue;
-        const uint64_t a = ActorByHandle(s->h); const int ns = HcNext(s->st, a != 0, a && BxExtraAlive(a, pl), now - s->t0);
-        if (!s->area && ns == HC_ALIVE) s->area = HcAreaAt((float)kElCamp[s->camp].cx, (float)kElCamp[s->camp].cz);
+        const uint64_t a = ActorByHandle(s->h); const int al = a && BxExtraAlive(a, pl), dead = a && !al && RxDead(a); float p[3] = {0, 0, 0}, pp[4] = {0, 0, 0, 0}, d = 999; if (a && RxRdF(a + 0x110, &p[0]) && RxRdF(a + 0x114, &p[1]) && RxRdF(a + 0x118, &p[2]) && PlayerPos(pp)) d = hypotf(p[0] - pp[0], p[2] - pp[2]) / 100.0f;
+        if (al) { s->odd = 0; if (s->st == HC_NEW) s->y0 = p[1]; if (!s->knows) s->knows = RxAwareRead(a) == 1; } else if (a && !dead && !s->odd) s->odd = now;
+        const int yours = HcYours(s->knows, d, (s->y0 - p[1]) / 100.0f), ns = HcNext(s->st, a != 0, al, dead, yours, s->odd ? now - s->odd : 0, now - s->t0);
+        if (dead && !yours && s->st == HC_ALIVE) HCLOG("HUDCOUNT spawn 0x%X (camp %d) died without you at %.0f %.0f %.0f, %.0f m from you, %.1f m below his place", s->h, s->camp, p[0], p[1], p[2], d, (s->y0 - p[1]) / 100.0f);
+        if (!s->area && ns == HC_ALIVE && !(s->area = HcCampArea(s->camp))) s->area = HcAreaAt((float)kElCamp[s->camp].cx, (float)kElCamp[s->camp].cz);
         if (ns == s->st) continue;
         if (ns == HC_ALIVE) chg = now;
-        HCLOG("HUDCOUNT spawn 0x%X (camp %d, area %u): %s", s->h, s->camp, s->area, ns == HC_ALIVE ? "in" : ns == HC_DEAD ? "killed" : "gone, no longer counted"); s->st = (uint8_t)ns; }
-    if (!g_hc_sa) return; int k, t; HcSum(g_hc_sa, &k, &t);
+        HCLOG("HUDCOUNT spawn 0x%X (camp %d, area %u): %s", s->h, s->camp, s->area, ns == HC_ALIVE ? "in" : ns == HC_DEAD ? "killed" : "gone, not by you"); s->st = (uint8_t)ns; if (ns == HC_GONE && (!a || dead)) HcBack(s->h); }
+    HcKnow(g_hc_sa, pl, now); if (!g_hc_sa) return; int k, t; HcSum(g_hc_sa, &k, &t);
     // who was still to come and never found a place, or came: the label counted him in, so it is asked for again (2026-12-28; it stood at 6/8 for good)
     static int pw; static ULONGLONG pt; const int pe = HcPending(g_hc_sa); if (pe != pw) { pw = pe; pt = now; }
     if ((k != g_hc_sk) || (t != g_hc_st && now - chg >= 600) || (pe != g_hc_sp && now - pt >= 600)) InterlockedExchange(&g_hc_want, (LONG)g_hc_sa);   // done by the game's own area update (hud_count.h)
 }
 #define EL_LEFT_CM 15000.0f   // this far from a spot you have left its group
 static void BxForget(void) { for (int i = 0; i < BX_N; ++i) { g_bx[i].n = 0; InterlockedExchange(&g_bx[i].alive, 0); } }   // rest, load: they are gone, and a handle comes back for somebody else (20:03:04: a ninja of a wave fight held the base of camp 251)
+static void BxLost(const char* why) { uint32_t p[8]; const int n = g_adp_n ? BxPendGet(p) : 0; for (int i = 0; i < n; ++i) if (BxAlive(p[i])) { BxPendDrop(p[i]); for (int j = 0; j < 8; ++j) if (g_adp_sid[j] == p[i]) g_adp_sid[j] = 0; Log("AREADONE the kept conquest of area %u is thrown away: %s, and some of ours still lived", p[i], why); } }
 static void BxTick(void) {   // every 500 ms: is any extra of a tracked base still alive?
     if (GetTickCount64() - g_bx_t < 500) return; g_bx_t = GetTickCount64();
     if (!g_bx_on) { if (g_adp_n) { for (int i = 0; i < BX_N; ++i) { g_bx[i].alive = 0; g_bx[i].n = 0; } HcDropLive(); BxReleaseAd(); } return; }   // switched off while a conquest waited: let it happen
@@ -822,6 +839,13 @@ static void ElFell(uint32_t h) {
     if (!np && (ent || e->near_)) { e->hp = l->add == 1 ? LW_HP : EL_RISE + base; e->goneT = GetTickCount64(); }
     e->p[0] = ox; e->p[1] = ny; e->p[2] = oz; memcpy(e->g, l->g, 12);
     ElLog("camp %d chr %u %s: retry %d at %.0f %.0f %.0f, he %s", l->camp, l->chr, np ? "got no place in the world" : g_el_below ? "was below the ground" : "fell through the floor", g_el_rt_n, ox, ny, oz, how);
+}
+// One of ours in a base is gone and it was not you: the game cleared the place a moment after he came (log 12:41:03, 3 s after a rest: the base stood at 17 instead of 18 for good), or he fell to his death. The base keeps
+// its number (user 2026-12-31): the same enemy comes back to the same place, three times at the most until the next rest or load.
+static int HcBack(uint32_t h) {
+    struct ElLast* l = ElLastOf(h); if (!l || l->camp < 0 || l->camp >= EL_NCAMP || g_elq_n >= EL_QMAX || !g_el_extras || !g_el_camps || AiStop() < 0 || AiSession() || AiLoading() || ElNoOurs() || !HcBackMay(l->camp, l->ps, l->chr)) return 0;
+    __typeof__(g_elqa[0])* e = &g_elqa[g_elq_n++]; memset(e, 0, sizeof *e); e->chr = l->chr; memcpy(e->p, l->g, 12); e->yaw = l->yaw; e->camp = l->camp; e->hp = l->hp == LW_HP ? 0 : ElHpOf(l->hp); e->add = l->add; e->ps = l->ps; l->h = 0;
+    ElLog("camp %d chr %u is gone and you did not kill him: he comes back to his place", e->camp, e->chr); return 1;
 }
 static void LwCame(uint32_t h, int knew); static void LwAdd(int owner, const uint32_t* chr, const int* ps, int n, float x, float y, float z, ULONGLONG now); static void LwReset(void); static uint32_t SdInstead(uint32_t chr, int owner, int ps); static void ElStrNote(uint32_t h, uint32_t chr, int camp);
 static void ElDone(uint32_t h, uint32_t owner) {   // camp elite: result of our absolute spawn
@@ -1097,11 +1121,11 @@ static int PsPlay(int owner, int base, int want, int live, int hum, int yok, flo
     if (need && !ElQueueFor(owner, need)) return -1;
     ElCluster* cl = base && need ? ElClusterAt(x, z, now) : 0;
     for (int p = 1; p >= 0; --p) { PsRec* e = r[p]; if (!e) continue; e->used |= (uint8_t)kPart[p]; e->seen = now; const int n = p ? e->nb : e->na - e->nl; int put = 0;
-        if (!p) { uint8_t sk[PS_MAXA]; int ps[PS_MAXA]; for (int k = 0; k < n; ++k) { sk[k] = (uint8_t)(PsAlive(e->ha[k], e->a[k]) != 0); ps[k] = PsRef(e, PS_ADDS, k); if (sk[k]) continue; if (GvBiwaKey(e->a[k])) GvNote(mx, mz);
+        if (!p) { uint8_t sk[PS_MAXA]; int ps[PS_MAXA]; for (int k = 0; k < n; ++k) { sk[k] = (uint8_t)(PsAlive(e->ha[k], e->a[k]) || HcKilled(e->ha[k])); ps[k] = PsRef(e, PS_ADDS, k); if (sk[k]) continue; if (GvBiwaKey(e->a[k])) GvNote(mx, mz);
                 ElLog("PERSIST %s %d: add %d/%d again = %u ", owner < EL_NCAMP ? "camp" : "pocket", owner < EL_NCAMP ? owner : owner - EL_NCAMP, k + 1, n, e->a[k]); }
             put = ElQueueAdds(owner, e->a, n, sk, ps, mx, my, mz, pp);
             if (e->nl) { int q[LW_ADDS] = {0}; for (int k = 0; k < e->nl && k < LW_ADDS; ++k) q[k] = PsRef(e, PS_ADDS, n + k); LwAdd(owner, e->a + n, q, e->nl, mx, my, mz, now); } }
-        for (int k = 0; p && k < n; ++k) { const uint32_t chr = e->b[k]; if (PsAlive(e->hb[k], chr)) continue;   // still standing
+        for (int k = 0; p && k < n; ++k) { const uint32_t chr = e->b[k]; if (PsAlive(e->hb[k], chr) || HcKilled(e->hb[k])) continue;   // still standing, or you killed him: he is back after a rest or a load, not before
             float ox, oz; ElSpotAng(mx, mz, pp[0], pp[2], 600.0f, n == 1 ? 0.0f : -40.0f + 80.0f * (float)k / (float)(n - 1), &ox, &oz);
             g_elqa[g_elq_n].chr = chr; g_elqa[g_elq_n].p[1] = ElSnapNear(&ox, &oz, my, 1); g_elqa[g_elq_n].p[0] = ox; g_elqa[g_elq_n].p[2] = oz; g_elqa[g_elq_n].camp = owner; g_elqa[g_elq_n].hp = g_el_hp; g_elqa[g_elq_n].add = g_elqa[g_elq_n].hasO = g_elqa[g_elq_n].tries = g_elqa[g_elq_n].tp = g_elqa[g_elq_n].bl = 0; g_elqa[g_elq_n].ps = PsRef(e, kPart[p], k);
             g_elqa[g_elq_n].yaw = atan2f(pp[0] - ox, pp[2] - oz) * 57.2957795f; ++g_elq_n; ++put;
@@ -1181,6 +1205,7 @@ static int ElAtHome(float p[3]) {
     ElUsed(p); return 1; }
 static int ElByPlan(int q) { return g_elqa[q].goneT && ElRises(q) && g_elqa[q].camp < GV_CAMP; }   // ElJoin, ElFell: his plan says on which floor
 static void ElTick(void) {
+    { static int ld, rs; const int l = AiLoading(), r = RestNew(&rs); if (r || (l && !ld)) BxLost(r ? "you rest" : "a load"); ld = l; }   // before anything below sees that they are gone
     DojoTick(); const int noAdd = ElNoOurs();
     AiSpawnPoll(ElDone, ElFell); LwEnterTick(); ElHpTick(); BxTick(); HcTick(); const int may = g_el_extras && !noAdd && !AiSession(); GvParam(g_el_camps && may); GvInstall(); g_gv_live = g_el_camps && !g_el_dry && may;
     if (!g_el_extras) for (int q = g_elq_n - 1; q >= 0; --q) if (g_elqa[q].camp != GV_CAMP + 1) ElQDropAt(q);   // switched off: who has not come yet stays away

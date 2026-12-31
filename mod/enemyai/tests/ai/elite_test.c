@@ -107,8 +107,13 @@ int main(void) {
         ElBossTick(0, 0, 5000, 120000); CK(g_el_bs[0].seen == 5000);
         ElBossTick(90000, 0, 200000, 120000); CK(ElBossRoom(0, 0) == 3); }
       { // the base label counts our spawns (hud_count.h)
-        CK(HcNext(HC_NEW, 1, 0, 100) == HC_NEW && HcNext(HC_NEW, 1, 1, 100) == HC_ALIVE && HcNext(HC_ALIVE, 1, 0, 9) == HC_DEAD && HcNext(HC_ALIVE, 0, 0, 9) == HC_GONE);
-        CK(HcNext(HC_DEAD, 0, 0, 9) == HC_DEAD && HcNext(HC_DEAD, 1, 1, 9) == HC_DEAD && HcNext(HC_NEW, 0, 0, 20000) == HC_GONE && HcNext(HC_ALIVE, 1, 1, 99999) == HC_ALIVE);
+        CK(HcNext(HC_NEW, 1, 0, 0, 0, 100, 100) == HC_NEW && HcNext(HC_NEW, 1, 1, 0, 0, 0, 100) == HC_ALIVE && HcNext(HC_ALIVE, 1, 0, 1, 1, 0, 9) == HC_DEAD && HcNext(HC_ALIVE, 0, 0, 0, 0, 0, 9) == HC_GONE);
+        CK(HcNext(HC_DEAD, 0, 0, 0, 0, 0, 9) == HC_DEAD && HcNext(HC_DEAD, 1, 1, 0, 0, 0, 9) == HC_DEAD && HcNext(HC_NEW, 0, 0, 0, 0, 0, 20000) == HC_GONE && HcNext(HC_ALIVE, 1, 1, 0, 0, 0, 99999) == HC_ALIVE);
+        CK(HcNext(HC_ALIVE, 1, 0, 0, 1, 200, 9) == HC_ALIVE && HcNext(HC_ALIVE, 1, 0, 0, 1, 11000, 9) == HC_GONE && HcNext(HC_ALIVE, 1, 0, 1, 0, 0, 9) == HC_GONE);   /* there with HP and no enemy for a moment: no kill; dead before you came: no kill either */
+        CK(BxWonBy(1, 11, 11) && !BxWonBy(1, 0, 11) && !BxWonBy(1, 10, 11) && BxWonBy(0, 0, 11) && BxWonBy(1, 0, 0));   /* a kept conquest: only while all of the game's own are dead; a count that never said so has no say */
+        CK(HcYours(1, 80, 30) && HcYours(0, 20, 0) && !HcYours(0, 60, 0) && !HcYours(0, 30, 12));   /* chased away and thrown off a cliff counts; fallen on his own does not */
+        CK(HcBackMay(192, 3, 77) && HcBackMay(192, 3, 77) && HcBackMay(192, 4, 77) && HcBackMay(192, 3, 77) && !HcBackMay(192, 3, 77) && HcBackMay(192, 4, 77)); memset(g_hc_back, 0, sizeof g_hc_back); CK(HcBackMay(192, 3, 77));   /* three times each until the next rest */
+        memset(g_hc_back, 0, sizeof g_hc_back);
         memset(g_hc, 0, sizeof g_hc); int k, t; for (int i = 0; i < 6; ++i) HcAddRaw(100 + i, 192, 58033, 1); HcAddRaw(100, 192, 58033, 1); HcAddRaw(200, 5, 777, 1);
         HcSum(58033, &k, &t); CK(k == 0 && t == 0);   /* not in the world yet */
         for (int i = 0; i < HC_N; ++i) if (g_hc[i].h) g_hc[i].st = HC_ALIVE;

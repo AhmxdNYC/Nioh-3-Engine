@@ -9,28 +9,40 @@
 #include <stdint.h>
 #include <string.h>
 #define HC_N 64
-enum { HC_NEW = 0, HC_ALIVE = 1, HC_DEAD = 2, HC_GONE = 3 };   // NEW: not in the world yet, not counted. GONE: removed without dying, forgotten
-typedef struct { uint32_t h, area; int camp; uint8_t st; uint64_t t0; } HcSpawn;   // h == 0: free slot
+enum { HC_NEW = 0, HC_ALIVE = 1, HC_DEAD = 2, HC_GONE = 3 };   // NEW: not in the world yet, not counted. GONE: not there any more, and it was not you: he comes back (elite.h HcBack)
+typedef struct { uint32_t h, area; int camp; uint8_t st, knows; uint64_t t0, odd; float y0; } HcSpawn;   // h == 0: free slot
 static HcSpawn g_hc[HC_N];
-// one spawn's next state. exists: the actor is there; alive: it is a living enemy with HP
-static int HcNext(int st, int exists, int alive, uint64_t age) {
+// one spawn's next state. exists: the actor is there; alive: it is a living enemy with HP; dead: he has no HP left; yours: he died in a fight with you (HcYours); odd: ms since he is there with HP and still no living enemy.
+// Until 2026-12-30 "there, but no living enemy" was a kill, for good: one look at the wrong moment (he turns into somebody else, his file changes) or a fall before you came, and the base began at 1/21 (user 22:59)
+static int HcNext(int st, int exists, int alive, int dead, int yours, uint64_t odd, uint64_t age) {
     if (st == HC_DEAD || st == HC_GONE) return st;
     if (exists && alive) return HC_ALIVE;
-    if (st == HC_ALIVE) return exists ? HC_DEAD : HC_GONE;
+    if (st == HC_ALIVE) return !exists ? HC_GONE : dead ? (yours ? HC_DEAD : HC_GONE) : odd > 10000 ? HC_GONE : HC_ALIVE;   // with HP and no enemy for 10 s: he fights for you now
     return age > 15000 ? HC_GONE : HC_NEW;   // never came to life
 }
-// add ours to the game's pair. pending = ours still to come (spawn queue): only used so the label never reads "complete" while some are on the way
+// did you kill him? He had noticed you, or you were near and he did not fall. d: m to you, down: m below the place where he came to life
+static int HcYours(int knows, float d, float down) { return knows || (d < 45.0f && down < 5.0f); }
+// a conquest we kept back: may it be carried out? sure: the game's own count said "all dead" when it was kept, so it can say no now (elite.h BxPendWon)
+static int BxWonBy(int sure, uint32_t killed, uint32_t total) { return !(sure && total && killed < total); }
+// add ours to the game's pair. pending = ours still to come (spawn queue)
 static void HcMerge(uint32_t* killed, uint32_t* total, int ourKilled, int ourTotal, int pending) {
     if (!*total) return;   // no live base behind this id
-    *killed += (uint32_t)ourKilled; *total += (uint32_t)ourTotal;
-    if (*killed >= *total) *total += (uint32_t)pending;
+    *killed += (uint32_t)ourKilled; *total += (uint32_t)ourTotal + (uint32_t)pending;   // who is still to come counts from the first moment on: the label said 15 where it says 21 when all of them stand there (user 2026-12-30 23:22)
 }
 static void HcSum(uint32_t area, int* killed, int* total) { *killed = *total = 0; if (!area) return;
     for (int i = 0; i < HC_N; ++i) if (g_hc[i].h && g_hc[i].area == area && (g_hc[i].st == HC_ALIVE || g_hc[i].st == HC_DEAD)) { ++*total; *killed += g_hc[i].st == HC_DEAD; } }
 static void HcAddRaw(uint32_t h, int camp, uint32_t area, uint64_t now) {
     int f = -1; for (int i = 0; i < HC_N; ++i) { if (g_hc[i].h == h && g_hc[i].st <= HC_ALIVE) return; if (f < 0 && (!g_hc[i].h || g_hc[i].st == HC_GONE)) f = i; }
-    if (f < 0) return; g_hc[f].h = h; g_hc[f].camp = camp; g_hc[f].area = area; g_hc[f].st = HC_NEW; g_hc[f].t0 = now;
+    if (f < 0) return; memset(&g_hc[f], 0, sizeof g_hc[f]); g_hc[f].h = h; g_hc[f].camp = camp; g_hc[f].area = area; g_hc[f].st = HC_NEW; g_hc[f].t0 = now;
 }
+// who may come back after he was gone without you: three times each until the next rest or load
+static struct { int camp, ps; uint32_t chr; int n; } g_hc_back[HC_N];
+static int HcBackMay(int camp, int ps, uint32_t chr) {
+    for (int i = 0; i < HC_N; ++i) { if (!g_hc_back[i].n) { g_hc_back[i].camp = camp; g_hc_back[i].ps = ps; g_hc_back[i].chr = chr; g_hc_back[i].n = 1; return 1; }
+        if (g_hc_back[i].camp == camp && g_hc_back[i].ps == ps && g_hc_back[i].chr == chr) return g_hc_back[i].n < 3 ? ++g_hc_back[i].n : 0; }
+    return 0;
+}
+static int HcKilled(uint32_t h) { for (int i = 0; h && i < HC_N; ++i) if (g_hc[i].h == h && g_hc[i].st == HC_DEAD) return 1; return 0; }   // by you, since the last rest or load
 static void HcDrop(uint32_t h) { for (int i = 0; i < HC_N; ++i) if (h && g_hc[i].h == h && g_hc[i].st != HC_DEAD) memset(&g_hc[i], 0, sizeof g_hc[i]); }   // deleted by us (under the floor): never a kill
 static void HcDropLive(void) { for (int i = 0; i < HC_N; ++i) if (g_hc[i].st != HC_DEAD) memset(&g_hc[i], 0, sizeof g_hc[i]); }   // the conquest fail-safe gave up on them
 #ifndef RX_PURE_ONLY
@@ -39,7 +51,8 @@ static uint32_t* (*o_hc_pair)(uint32_t* out, uint32_t area); static void (*g_hc_
 static uint64_t g_hc_ret[2];                       // return addresses of the two text callers
 static uint32_t g_hc_sa, g_hc_tid; static int g_hc_sk, g_hc_st, g_hc_sp;   // last label build: area, thread, and how many of ours it had (killed, all, still to come)
 #define HCLOG(...) do { if (InterlockedIncrement(&g_hc_nlog) <= 600) Log(__VA_ARGS__); } while (0)
-static void HcClear(void) { memset(g_hc, 0, sizeof g_hc); g_hc_sa = 0; g_hc_sk = g_hc_st = g_hc_sp = 0; }
+static volatile LONG g_hc_want;   // the area whose label is to be written again
+static void HcClear(void) { memset(g_hc, 0, sizeof g_hc); memset(g_hc_back, 0, sizeof g_hc_back); if (g_hc_sa && (g_hc_sk || g_hc_st || g_hc_sp)) InterlockedExchange(&g_hc_want, (LONG)g_hc_sa);   /* it was written in the moment you came back, still with ours of before (log: 13:14:26, game 0/11, ours 1/7) */ g_hc_sa = 0; g_hc_sk = g_hc_st = g_hc_sp = 0; }
 // Dark Realms (user 2026-12-28 07:54, "6/8 once you've already cleared the camp"). A base can turn into a Dark Realm: the same area id, the same count, but the game's refresh of a base refuses while its realm is up (BUSY) and
 // the kill handler takes another one, (realm id, area). Until now ours asked the first one only: the number stood still from the death of the last native on, whatever happened to ours. 16 of the 20 realms belong to a base; the
 // other four have no count in the game. g_hc_tbl: the table of realms ([[ctx]+640] -> table: +4 how many, rows of DC from +8: +4 realm, +D8 area)
@@ -50,14 +63,14 @@ static int HcPending(uint32_t area);               // elite.h: queued spawns of 
 static uint32_t* h_hc_pair(uint32_t* out, uint32_t area) {
     uint32_t* r = o_hc_pair(out, area); const uint64_t ra = (uint64_t)__builtin_return_address(0);
     if (!g_hc_on || !r || (ra != g_hc_ret[0] && ra != g_hc_ret[1])) return r;
-    int k, t; HcSum(area, &k, &t); const uint32_t k0 = r[0], t0 = r[1]; const int pe = HcPending(area); HcMerge(&r[0], &r[1], k, t, pe);
+    int k, t; HcSum(area, &k, &t); const uint32_t k0 = r[0], t0 = r[1]; int pe = HcPending(area); if (AiLoading()) k = t = pe = 0;   /* the game has put its own back already, ours are forgotten by the next step */ HcMerge(&r[0], &r[1], k, t, pe);
     if (ra == g_hc_ret[0]) { g_hc_sa = area; g_hc_sk = k; g_hc_st = t; g_hc_sp = pe; g_hc_tid = GetCurrentThreadId(); HCLOG("HUDCOUNT label area %u: game %u/%u + ours %d/%d -> %u/%u", area, k0, t0, k, t, r[0], r[1]); }
     return r;
 }
 // The game opens and closes the label in its own area update, which runs on a WORKER thread, while our tick runs on the main thread. The first version refreshed only on
 // the thread that built the label last, so after a base was entered no refresh went through until a native died (user 2026-12-22: 10 enemies, label 0/5).
 // Now the tick only asks, and the refresh runs right after the game's own area update: same place, same thread as the open.
-static volatile LONG g_hc_want; static void (*o_hc_area)(uint64_t, float); static void HcRefresh(uint32_t area);
+static void (*o_hc_area)(uint64_t, float); static void HcRefresh(uint32_t area);
 static void h_hc_area(uint64_t c, float dt) { o_hc_area(c, dt); if (g_hc_want) { const uint32_t a = (uint32_t)InterlockedExchange(&g_hc_want, 0); if (a) HcRefresh(a); } }
 static void HcInstall(void) {
     static int tried; if (tried) return; tried = 1; if (!g_hc_on) { Log("HUDCOUNT off ([Spawns] HudCount 0)"); return; }
