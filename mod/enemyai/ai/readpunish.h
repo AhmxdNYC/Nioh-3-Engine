@@ -22,6 +22,7 @@ enum { RPN_DODGE = 1, RPN_POKE = 2 };
 // which dodge of the enemy's own list (dodge_moves_gen.h): a side (3 in 4) or back, never front (into the player's swing) while there is another. Among the same
 // direction (one set per weapon stance) the one closest to the act he is in, so he keeps his stance. ok(i) = row i is really in his table. -1 = none
 #include "dodge_moves_gen.h"
+#include "area_punish.h"
 static int RpnDodgeRow(const DmRow* r, int n, uint32_t act, uint32_t rnd, int (*ok)(const DmRow*, void*), void* ctx) {
     const int side = 2 + (int)((rnd >> 8) & 1u), back = (rnd & 3u) == 0; const int ord[4] = {back ? 1 : side, back ? side : 5 - side, back ? 5 - side : 1, 0};
     for (int k = 0; k < 4; ++k) { int b = -1; uint32_t bd = 0xFFFFFFFFu;
@@ -30,10 +31,11 @@ static int RpnDodgeRow(const DmRow* r, int n, uint32_t act, uint32_t rnd, int (*
     return -1;
 }
 #ifndef RX_PURE_ONLY
+static int g_am_state;   // ai_master.h
 #include "fast_poke_gen.h"
-static int g_rpn_on = 1, g_rpn_dlead = 8, g_rpn_drange = 450, g_rpn_dcd = 1500, g_rpn_dpct = 100, g_rpn_dmax = 2, g_rpn_pdelay = 250, g_rpn_prange = 600, g_rpn_obs = 800, g_rpn_log = 1;
-static DrCfg g_rpn_rc = { 3, 7000, 10000, 3 }; static DrHist g_rpn_hist; static uint32_t g_rpn_act = 0xFFFFFFFFu, g_rpn_rng;
-static struct { int on, fh, dodged; ULONGLONG t0; uint32_t act; } g_rpn_p;
+static int g_rpn_on = 1, g_rpn_dlead = 8, g_rpn_drange = 450, g_rpn_dcd = 1500, g_rpn_dpct = 100, g_rpn_dmax = 2, g_rpn_pdelay = 250, g_rpn_prange = 600, g_rpn_obs = 1200, g_rpn_log = 1;
+static DrCfg g_rpn_rc = { 3, 7000, 10000, 3 }; static int g_rpn_dmaxa = 4; static uint32_t g_rpn_act = 0xFFFFFFFFu, g_rpn_rng, g_rpn_use, g_rpn_id;   // DodgeMaxArts: how many answer a martial art. use: the one looked at last (seen_tick.h); id: number of the read attack, whoever has it in his memory (SeMan.rd) answers static uint32_t g_rpn_act = 0xFFFFFFFFu, g_rpn_rng;
+static struct { int on, fh, dodged, most; ULONGLONG t0; uint32_t act; } g_rpn_p;
 static struct { uint64_t chr; ULONGLONG cdD, fT; int kind, f; uint32_t id; } g_rpn_e[32];   // per-enemy cooldowns + the follow-up check
 static volatile LONG g_rpn_npun, g_rpn_nhit, g_rpn_nwhiff, g_rpn_nread, g_rpn_ndodge, g_rpn_nnone, g_rpn_nlog;
 #define RPNLOG(...) do { if (g_rpn_log && InterlockedIncrement(&g_rpn_nlog) <= 1500) Log(__VA_ARGS__); } while (0)
@@ -57,14 +59,14 @@ static void RpnLoadIni(const char* ini) {
     g_rpn_dlead = EcClamp((int)GetPrivateProfileIntA("ReadPunish", "DodgeLeadFrames", 8, ini), 0, 20); g_rpn_drange = EcClamp((int)GetPrivateProfileIntA("ReadPunish", "DodgeRangeCm", 450, ini), 100, 1500);
     g_rpn_dcd = EcClamp((int)GetPrivateProfileIntA("ReadPunish", "DodgeCooldownMs", 1500, ini), 0, 30000); g_rpn_dpct = EcClamp((int)GetPrivateProfileIntA("ReadPunish", "DodgeChancePct", 100, ini), 0, 100);
     g_rpn_pdelay = EcClamp((int)GetPrivateProfileIntA("ReadPunish", "PokeDelayMs", 250, ini), 100, 1000); g_rpn_prange = EcClamp((int)GetPrivateProfileIntA("ReadPunish", "PokeRangeCm", 600, ini), 100, 2000);
-    g_rpn_obs = EcClamp((int)GetPrivateProfileIntA("ReadPunish", "ObserveCm", 800, ini), 100, 3000);
+    g_rpn_obs = EcClamp((int)GetPrivateProfileIntA("ReadPunish", "ObserveCm", 1200, ini), 100, 3000);
     g_rpn_rc.repeatMin = EcClamp((int)GetPrivateProfileIntA("ReadPunish", "RepeatMin", 3, ini), 1, 8); g_rpn_rc.repeatWinMs = EcClamp((int)GetPrivateProfileIntA("ReadPunish", "WindowMs", 7000, ini), 1000, 30000);
     g_rpn_rc.rotWinMs = EcClamp((int)GetPrivateProfileIntA("ReadPunish", "RotationWindowMs", 10000, ini), 1000, 30000); g_rpn_rc.maxCycle = EcClamp((int)GetPrivateProfileIntA("ReadPunish", "MaxCycle", 3, ini), 2, 6);
-    g_rpn_dmax = EcClamp((int)GetPrivateProfileIntA("ReadPunish", "DodgeMax", 2, ini), 1, 6);
+    g_rpn_dmax = EcClamp((int)GetPrivateProfileIntA("ReadPunish", "DodgeMax", 2, ini), 1, 6); g_rpn_dmaxa = EcClamp((int)GetPrivateProfileIntA("ReadPunish", "DodgeMaxArts", 4, ini), 1, 6);
     { const int gc = GetPrivateProfileIntA("ForceLock", "GrabCommit", 1, ini) != 0; g_frc_commit = gc ? GrabCommitted : 0; Log("FORCELOCK GrabCommit %d: an enemy inside a grab act (%d known grab moves) cannot be cancelled by any forced move", gc, GI_N); }
-    g_rpn_log = GetPrivateProfileIntA("ReadPunish", "Log", 1, ini) != 0; memset(&g_rpn_hist, 0, sizeof g_rpn_hist); memset(&g_rpn_p, 0, sizeof g_rpn_p); memset(g_rpn_e, 0, sizeof g_rpn_e); g_rpn_act = 0xFFFFFFFFu;
-    Log("READPUNISH ini: Enable %d - pattern read (same attack %dx in %d ms or a loop of 2..%d in %d ms): up to %d enemies within %d cm DODGE (lead %d frames, cd %d ms, %d%%) then fast POKE %d ms later (within %d cm); regular enemies and human bosses without a deflect / evade act",
-        g_rpn_on, g_rpn_rc.repeatMin, g_rpn_rc.repeatWinMs, g_rpn_rc.maxCycle, g_rpn_rc.rotWinMs, g_rpn_dmax, g_rpn_drange, g_rpn_dlead, g_rpn_dcd, g_rpn_dpct, g_rpn_pdelay, g_rpn_prange);
+    g_rpn_log = GetPrivateProfileIntA("ReadPunish", "Log", 1, ini) != 0; memset(&g_rpn_p, 0, sizeof g_rpn_p); memset(g_rpn_e, 0, sizeof g_rpn_e); g_rpn_act = 0xFFFFFFFFu;
+    Log("READPUNISH ini: Enable %d - pattern read (same attack %dx in %d ms or a loop of 2..%d in %d ms): up to %d enemies (%d at a martial art) within %d cm DODGE (lead %d frames, cd %d ms, %d%%) then fast POKE %d ms later (within %d cm); regular enemies and human bosses without a deflect / evade act",
+        g_rpn_on, g_rpn_rc.repeatMin, g_rpn_rc.repeatWinMs, g_rpn_rc.maxCycle, g_rpn_rc.rotWinMs, g_rpn_dmax, g_rpn_dmaxa, g_rpn_drange, g_rpn_dlead, g_rpn_dcd, g_rpn_dpct, g_rpn_pdelay, g_rpn_prange);
 }
 // does this live enemy answer a read (0 = never touch / a boss with its own deflect or evade); *f = its move file index
 static int RpnEligible(uint64_t c, DWORD now32, int* f) {
@@ -147,6 +149,14 @@ static __attribute__((noinline)) void MgTick(ULONGLONG now) {
         MGLOG("MAGEPROD: mage %p (file %08X) idle %llu ms at %d cm -> forced attack 0x%X %s (total forced %ld)", (void*)e->chr, key, (unsigned long long)(now - g_mg_s[sl].freeSince), d, id, ok ? "OK" : "FAULTED", (long)g_mg_nforce);
         g_mg_s[sl].freeSince = 0; }
 }
+#include "seen_tick.h"
+// everybody near enough to see this attack: has he seen it often enough? art: its key, else the weapon attack `act` (his own history: the same RepeatMin times, or a loop). Returns how many have; they are marked with g_rpn_id
+static int RpnWho(uint64_t me, uint32_t art, uint32_t act, ULONGLONG now) {
+    uint64_t l[RX_LIST_GUARD]; const int n = RxNear(l, RX_LIST_GUARD, me, g_rpn_obs); int k = 0; ++g_rpn_id;
+    for (int i = 0; i < n; ++i) { if (!RxAliveEnemy(l[i], me) || !RpnEligible(l[i], (DWORD)now, 0)) continue; SeMan* const m = SeMine(l[i], now, 1); if (!m) continue; int yes;
+        if (art) yes = SeCount(m, art, g_se.use, now, g_rpn_rc.repeatWinMs) >= g_rpn_rc.repeatMin; else { yes = DrCheck(&m->hit, act, (uint32_t)now, &g_rpn_rc).kind != 0; DrPush(&m->hit, act, (uint32_t)now); } if (yes) { m->rd = g_rpn_id; ++k; } }
+    return k; }
+static void RpnRead(int fh, uint32_t act, int most, ULONGLONG now) { InterlockedIncrement(&g_rpn_nread); g_rpn_p.on = 1; g_rpn_p.fh = fh; g_rpn_p.t0 = now; g_rpn_p.act = act; g_rpn_p.dodged = 0; g_rpn_p.most = most; }
 static __attribute__((noinline)) void RpnTick(void) {
     MgTick(GetTickCount64());
     if (!g_rpn_on) return;
@@ -173,17 +183,14 @@ static __attribute__((noinline)) void RpnTick(void) {
         g_rpn_act = a;
         const uint64_t prow = RxRow(pc); uint16_t pmo = 0; if (prow) RxRd16(prow + 0x20, &pmo);
         if (g_rpn_p.on && RpnHitDrops(pmo)) { g_rpn_p.on = 0; RPNLOG("READPUNISH: pending dodge dropped - the player was hit (motion %u)", (unsigned)pmo); }
+        // a martial art: one use of it is one attack, however many acts it has. Those that clear a group have their own answer after one (area_tick.h), so have the spins (spin_punish.h, axe_loop.h)
+        uint32_t sk = 0; const GcAct* ma = prow && RxRd32(prow + 0xDC, &sk) && (sk & 0xFFFF) ? GcFind(sk, a) : 0; if (ma && ma->area) ma = 0;
+        if (ma && ma->first != GC_NOHIT && g_se.on && g_rpn_use != g_se.use) { g_rpn_use = g_se.use; const int fh = ma->first > ma->off ? ma->first - ma->off : 0, k = RpnWho(me, SeKey(ma), 0, now); if (k) { RpnRead(fh, a, g_rpn_dmaxa, now); RPNLOG("READPUNISH read on martial art %04X (act 0x%X, first hit frame %d): %d enemies have seen it often enough", ma->skill, a, fh, k); } }
         const int fidx = prow ? RxFileOf(me, prow, now32) : -1; uint32_t file = fidx >= 0 ? kRxFileKey[fidx] : 0; int fh = file ? DaFirstHitM(file, a, pmo) : -1;
         if (fh < 0 && file != g_da_pfile) { const int fb = DaFirstHitM(g_da_pfile, a, pmo); if (fb >= 0) fh = fb; }
         if (fh < 0 && g_ev_on && g_ev_defhit > 0 && DaPlayerSwing(pmo)) fh = g_ev_defhit;
         if (fh >= 0 && DaPlayerMoveAllowed(pmo, g_da_mmin, g_da_mmax)) {
-            int nearE = 0; uint64_t list[RX_LIST_GUARD]; const int n = RxNear(list, RX_LIST_GUARD, me, g_rpn_obs);
-            for (int i = 0; i < n && !nearE; ++i) { const uint64_t c = list[i]; if (!RxAliveEnemy(c, me)) continue; const int d = RxDist(c, me); if (d >= 0 && d <= g_rpn_obs && RpnEligible(c, now32, 0)) nearE = 1; }
-            if (nearE) {
-                const DrRead rd = DrCheck(&g_rpn_hist, a, now32, &g_rpn_rc); DrPush(&g_rpn_hist, a, now32);
-                if (rd.kind) { InterlockedIncrement(&g_rpn_nread); g_rpn_p.on = 1; g_rpn_p.fh = fh; g_rpn_p.t0 = now; g_rpn_p.act = a; g_rpn_p.dodged = 0;
-                    RPNLOG("READPUNISH read on player act 0x%X (motion %u, first hit frame %d): %s", a, (unsigned)pmo, fh, rd.kind == DR_REPEAT ? "same attack repeated" : "loop of attacks"); }
-            }
+            const int k = RpnWho(me, 0, a, now); if (k) { RpnRead(fh, a, g_rpn_dmax, now); RPNLOG("READPUNISH read on player act 0x%X (motion %u, first hit frame %d): %d enemies have seen it often enough", a, (unsigned)pmo, fh, k); }
         }
     }
     if (!g_rpn_p.on) return;
@@ -192,11 +199,11 @@ static __attribute__((noinline)) void RpnTick(void) {
     if (!g_rpn_p.dodged && el >= (ULONGLONG)RpnDodgeDue(g_rpn_p.fh, g_rpn_dlead)) {
         g_rpn_p.dodged = 1; n = RxNear(list, RX_LIST_GUARD, me, g_rpn_drange); int nc = 0;
         for (int i = 0; i < n && nc < 32; ++i) { const uint64_t c = list[i]; if (!RxAliveEnemy(c, me)) continue; const int d = RxDist(c, me); if (d < 0 || d > g_rpn_drange) continue;
-            int f = -1; if (!RpnEligible(c, now32, &f)) continue; const int st = RxStateOf(c, now32); if (st == RX_ST_BUSY || st == RX_ST_REACT) continue;
+            int f = -1; if (!RpnEligible(c, now32, &f)) continue; const SeMan* const sm = SeMine(c, now, 0); if (!sm || sm->rd != g_rpn_id) continue; const int st = RxStateOf(c, now32); if (st == RX_ST_BUSY || st == RX_ST_REACT) continue;
             const int k = RpnSlot(c, now); if (g_rpn_e[k].cdD && now - g_rpn_e[k].cdD < (ULONGLONG)g_rpn_dcd) continue; if (FrcOwned(c, FRC_PRI_PUNISH, now32)) continue; cand[nc] = c; cd[nc] = d; cf[nc] = f; ++nc; }
         for (int i = 1; i < nc; ++i) for (int j2 = i; j2 > 0 && cd[j2] < cd[j2 - 1]; --j2) { const uint64_t tc = cand[j2]; cand[j2] = cand[j2 - 1]; cand[j2 - 1] = tc; const int td = cd[j2]; cd[j2] = cd[j2 - 1]; cd[j2 - 1] = td; const int tf = cf[j2]; cf[j2] = cf[j2 - 1]; cf[j2 - 1] = tf; }
         int done = 0, skipped = 0;   // first everyone who can dodge (nearest first), then those who only have a fast poke; an enemy with neither never uses up a turn (2026-12-22)
-        for (int pass = 0; pass < 2; ++pass) for (int i = 0; i < nc && done < g_rpn_dmax; ++i) {
+        for (int pass = 0; pass < 2; ++pass) for (int i = 0; i < nc && done < g_rpn_p.most; ++i) {
             if (!cand[i]) continue;
             const uint32_t id = RpnDodgePick(cand[i], cf[i], RxRand(&g_rpn_rng));
             if (!pass && !id) continue;

@@ -3,13 +3,14 @@
 // first hit at frame 66, 0.6 s after it began. The loop has armour all the time, hits every 16 frames and has no end of its own. The end: blades at frame 16 to 32, armour to 34, he may act again at 40. Armour takes no damage away: a hit costs him HP,
 // it does not stop him. Only the stronger start begins at frame 0: 0.44 s without armour. For the answers to a repeated move (readpunish.h, repeat_esc.h) one long spin is one attack, so nobody answered it.
 // So, for each enemy who is free, with the leap, the carry and the stabs of spin_punish.h:
-//   1. out of it: his own step back, carried on to 5.5 m. At the first one within 30 s LeapPct of them before the first hit, all of them once it has run for 0.9 s; at every other one all of them at once, out of the stun as well;
+//   1. out of it: his own step back, carried on to 5.5 m. At the first one he has seen within 12 s LeapPct of them before the first hit, all of them once it has run for 0.9 s; at every other one all of them at once, out of the stun as well;
 //   2. nobody begins a swing into the armour, for HoldMs at the most: after that everybody may trade blows with you as before (constant pressure);
 //   3. whoever has a shot of his own shoots, one after the other, as long as it lasts;
 //   4. the stronger start: who is near enough hits before the armour;
 //   5. the end: the first is back in when the blades are over and hits at frame 40, the next ones 4 frames later each (two of two, three of three and more, four of five and more). Broken off (a seal, a crouch, a Ki break): at once.
 // The axe's Mad Spinner (5001 to 5003) and the spear's Windmill (5010 to 5012) are the same kind of move and get the same answer (user 12:07; [LoopPunish] Others 0 = not). Their armour lasts to the very end: the first one hits when the blades are
 // over and costs you HP, the others when it ends.
+// 2026-12-31 (user 09:57): each enemy has his own memory (seen.h) and keeps one for 12 s, not 30; each of the three moves for itself.
 // The move itself is not touched. How far the axe reaches is not in the data (its hit hangs on the weapon): it starts with ReachCm and learns from every enemy it hits. Pure part: tests/ai/axe_loop_test.c.
 #pragma once
 #include <stdint.h>
@@ -18,7 +19,7 @@ static const AlRow kAl[] = {
     {0xDD8A, 5310, 330, 66, 32, 40, 0, "Tornado Edge"},
     {0xCE12, 5001, 360, 20, 50, 65, 1, "Mad Spinner"}, {0x809B, 5001, 360, 20, 50, 65, 1, "Mad Spinner II"}, {0xD789, 25001, 360, 20, 50, 65, 1, "Mad Spinner: Wind"},
     {0x9EDC, 5010, 330, 22, 45, 87, 1, "Windmill"}, {0xD72B, 5010, 330, 22, 45, 87, 1, "Windmill II"}, {0x1A2B, 5015, 330, 22, 45, 87, 1, "Windmill: Wind"} };
-enum { AL_N = sizeof kAl / sizeof kAl[0], AL_START = 0, AL_LOOP = 1, AL_END = 2, AL_AGAIN = 30000, AL_ALL_MS = 900, AL_ARMOUR = 40, AL_REACH_MAX = 480, AL_AFTER = 900, AL_SHOT_EACH = 1600, AL_SHOT_GAP = 350, AL_NEXT = 4 };
+enum { AL_N = sizeof kAl / sizeof kAl[0], AL_START = 0, AL_LOOP = 1, AL_END = 2, AL_AGAIN = 12000, AL_ALL_MS = 900, AL_ARMOUR = 40, AL_REACH_MAX = 480, AL_AFTER = 900, AL_SHOT_EACH = 1600, AL_SHOT_GAP = 350, AL_NEXT = 4 };
 static int AlFind(int motion, uint32_t skill, int others, int* part) { for (int i = 0; i < AL_N; ++i) if (kAl[i].skill == skill && motion >= kAl[i].mo && motion <= kAl[i].mo + 2 && (others || !kAl[i].other)) { *part = motion - kAl[i].mo; return i; } return -1; }
 // where in its animation an act begins (the transition into it says so), and whether the game's counter (+0x78) counts from there or from 0: told by what it shows first
 static int AlOff(uint32_t act) { return act == 0x63BD ? 40 : act == 0x63BF ? 8 : act == 0x63BE ? 16 : 0; }
@@ -30,12 +31,12 @@ static int AlReach(int now, int hitAt) { const int w = hitAt + 20; return hitAt 
 static int AlOut(int part, int runs, int recent, int roll) { return recent > 0 || part != AL_START || runs >= AL_ALL_MS ? (recent > 0 || runs >= AL_ALL_MS) : roll; }   // does he leave it now? roll: his dice at the first one
 #ifndef RX_PURE_ONLY
 static int g_al_on = 1, g_al_others = 1, g_al_hold = 2500, g_al_leap = 50, g_al_reach0 = 330;
-static struct { int on, row, part, recent, done, kind, roll[SP_N], tries[SP_N], st[SP_N], hits, far_, shots, leaps, early; uint32_t act; float first; ULONGLONG t0, endT, old[8], shotT, shot[SP_N]; int oldw; } g_al; static int g_al_reach[AL_N]; static volatile LONG g_al_n[6];   // spins, leaps, shots, answers, hits before the armour, you were thrown out of it
+static struct { int on, row, part, recent, done, kind, roll[SP_N], tries[SP_N], st[SP_N], hits, far_, shots, leaps, early; uint32_t act, use; float first; ULONGLONG t0, endT, old[8], shotT, shot[SP_N]; int oldw; } g_al; static int g_al_reach[AL_N]; static volatile LONG g_al_n[6];   // spins, leaps, shots, answers, hits before the armour, you were thrown out of it
 static void AlLoadIni(const char* ini) {
     g_al_on = GetPrivateProfileIntA("LoopPunish", "Enable", 1, ini) != 0; g_al_others = GetPrivateProfileIntA("LoopPunish", "Others", 1, ini) != 0; g_al_hold = EcClamp((int)GetPrivateProfileIntA("LoopPunish", "HoldMs", 2500, ini), 0, 10000); g_al_leap = EcClamp((int)GetPrivateProfileIntA("LoopPunish", "LeapPct", 50, ini), 0, 100);
     g_al_reach0 = EcClamp((int)GetPrivateProfileIntA("LoopPunish", "ReachCm", 330, ini), 150, AL_REACH_MAX); memset(&g_al, 0, sizeof g_al); for (int i = 0; i < AL_N; ++i) g_al_reach[i] = i ? kAl[i].reach : g_al_reach0;
     Log("LOOPPUNISH ini: Enable %d (Tornado Edge%s): out of its reach, %d ms without a swing into the armour, shots, then everybody when it ends", g_al_on, g_al_others ? ", Mad Spinner, Windmill" : "", g_al_hold); }
-static void AlSay(ULONGLONG now) { static int nl; if (nl++ < 300) Log("LOOPPUNISH %s is over after %d ms: %s | %d leaps, %d shots, %d hits before the armour, %d answers at the end | it hit an enemy %d times, the furthest %d cm away (reach %d) | %d before it in 30 s; so far %ld spins, %ld answers, %ld times thrown out of it",
+static void AlSay(ULONGLONG now) { static int nl; if (nl++ < 300) Log("LOOPPUNISH %s is over after %d ms: %s | %d leaps, %d shots, %d hits before the armour, %d answers at the end | it hit an enemy %d times, the furthest %d cm away (reach %d) | the last one looked at had seen %d before it in 12 s; so far %ld spins, %ld answers, %ld times thrown out of it",
     kAl[g_al.row].name, (int)(now - g_al.t0), g_al.kind ? "you were hit" : "nobody hit you", g_al.leaps, g_al.shots, g_al.early, g_al.done, g_al.hits, g_al.far_, g_al_reach[g_al.row], g_al.recent, g_al_n[0], g_al_n[3], g_al_n[5]); }
 static void AlTick(void) {   // after SpTick (which moves everybody who is carried), before SlotTick
     if (!g_al_on || !g_sp_on || !g_am_state) { g_al.on = 0; g_al.endT = 0; return; } if (g_sp.on) { g_al.on = 0; g_al.endT = 0; return; }
@@ -44,7 +45,7 @@ static void AlTick(void) {   // after SpTick (which moves everybody who is carri
     if (at < 0) { if (g_al.on) { g_al.on = 0; g_al.endT = now; g_al.kind = react; if (react) InterlockedIncrement(&g_al_n[5]); } if (!g_al.endT) return; if (react || !me || now - g_al.endT > AL_AFTER) { AlSay(now); g_al.endT = 0; return; } }
     float fr = 0; if (at >= 0) { const uint32_t act = ActIdOf(pc); RxRdF(pc + 0x78, &fr);
         if (!g_al.on || at != g_al.row || (part == AL_START && g_al.part != AL_START)) { if (g_al.endT || g_al.on) AlSay(now); SpInstall(); memset(g_sp.e, 0, sizeof g_sp.e); g_sp.endT = 0; if (!g_sp.rng) g_sp.rng = (uint32_t)now ^ 0x5E5E1234u; const int w = g_al.oldw; ULONGLONG o[8]; memcpy(o, g_al.old, sizeof o); memset(&g_al, 0, sizeof g_al); memcpy(g_al.old, o, sizeof o);
-            g_al.on = 1; g_al.row = at; g_al.t0 = now; g_al.oldw = w + 1; g_al.recent = 0; for (int i = 0; i < 8; ++i) g_al.recent += o[i] && now - o[i] < AL_AGAIN; g_al.old[w & 7] = now; InterlockedIncrement(&g_al_n[0]); }
+            g_al.on = 1; g_al.use = g_se.use; g_al.row = at; g_al.t0 = now; g_al.oldw = w + 1; g_al.old[w & 7] = now; InterlockedIncrement(&g_al_n[0]); }
         if (act != g_al.act || part != g_al.part) { g_al.act = act; g_al.first = fr; } g_al.part = part; fr = AlFrame(act, g_al.first, fr); { uint16_t p = 0, b = 1, n = 0; if (RxRd16(row + 0xA0, &p) && RxRd16(row + 0xA2, &b) && RxRd16(row + 0xA4, &n)) pct = (uint16_t)AlPct(p, (int16_t)b, (int16_t)n); } }
     const AlRow* const R = &kAl[g_al.row]; const int in = at >= 0, runs = (int)(now - g_al.t0), end = !in || part == AL_END, reach = g_al_reach[g_al.row];
     uint64_t l[RX_LIST_GUARD]; const int n = RxNear(l, RX_LIST_GUARD, me, 1300); if (!n) return; int boss = 0; for (int i = 0; i < n; ++i) boss |= RxHasBossBar(l[i]);
@@ -52,7 +53,7 @@ static void AlTick(void) {   // after SpTick (which moves everybody who is carri
     float pp[4]; if (!PlayerPos(pp)) return; int ways = 0; const int bare = in && part == AL_START && g_al.act == 0x63FD && fr < (float)AL_ARMOUR;
     for (int used = 0; used < n; ++used) {   // the nearest first
         int b = -1, bd = 1 << 30; for (int i = 0; i < n; ++i) if (l[i]) { const int d = RxDist(l[i], me); if (d < 0) { l[i] = 0; continue; } if (d < bd) { bd = d; b = i; } } if (b < 0) return; const uint64_t c = l[b]; l[b] = 0; if (!RxAliveEnemy(c, me)) continue;
-        int s = -1; for (int i = 0; i < SP_N && s < 0; ++i) if (g_sp.e[i].c == c || !g_sp.e[i].c) s = i; if (s < 0) continue; SpEn* e = &g_sp.e[s]; if (!e->c) { e->c = c; g_al.roll[s] = (int)(RxRand(&g_sp.rng) % 100u) < g_al_leap; } int f = -1;
+        int s = -1; for (int i = 0; i < SP_N && s < 0; ++i) if (g_sp.e[i].c == c || !g_sp.e[i].c) s = i; if (s < 0) continue; SpEn* e = &g_sp.e[s]; if (!e->c) { e->c = c; g_al.roll[s] = (int)(RxRand(&g_sp.rng) % 100u) < g_al_leap; } int f = -1; g_al.recent = SePrior(c, SeOwn(kAl[g_al.row].skill), g_al.use, now, AL_AGAIN);   // how many of them he has seen himself
         const int hit = RxStateOf(c, now32) == RX_ST_REACT; if (in && hit && !g_al.st[s]) { ++g_al.hits; if (bd > g_al.far_ && bd < 700) g_al.far_ = bd; g_al_reach[g_al.row] = AlReach(reach, bd); } g_al.st[s] = hit;
         // 4. the stronger start, before the armour
         if (bare && !hit && g_al.early < 2 && e->stab != 3 && bd <= 420 && SpAble(c, e, now, &f)) { int fh = 0, br = 0; const uint32_t id = SpStabOf(c, f, AlEta(fr, AL_ARMOUR - 1, pct) * 60 / 1000, 0, &fh, &br); e->at = SpAtOf(c, br);

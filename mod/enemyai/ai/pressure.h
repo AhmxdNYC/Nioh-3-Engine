@@ -69,7 +69,7 @@ static int g_pr_stagcut = 0, g_pr_stagmin = 40, g_pr_kihot = 0, g_pr_kihotmax = 
 static int g_pr_baseheat = 0;   // 2026-12-08 [Pressure] BaseHeat: a floor under every enemy's heat, with or without a hit yet - "heat level N is the default for everyone", not something you have to earn by stringing hits. Only moves the aggression% (PrAggFor) and the group-wide chance bonus / cap bump (PrTick's maxHeat); it does NOT make an untouched enemy do a step-out/reversal (breakout.h only looks at an enemy you have actually been hitting).
 static int PrSkip(uint64_t c, DWORD now32);
 static int TpAggNow(void);   // tempo.h (2026-12-13): lull breaker + passivity punisher extra attack-speed percent
-static int ReAggNow(void);   // repeat_esc.h (2026-12-12): extra attack-speed percent while the player repeats himself
+static int ReAggFor(uint64_t c);   // seen_tick.h: extra attack-speed percent for who has seen the same martial art again and again
 static int PrFightHeat(void) { int h = g_pr_grpheat; if (h < g_pr_baseheat) h = g_pr_baseheat; return h; }
 static int PrStagNow(void) { return g_pr_on && g_pr_stagcut > 0 ? PrStagPct(PrFightHeat(), g_pr_stagcut, g_pr_stagmin) : 100; }   // GroupAI stagger percent from the fight's heat
 static int PrKiHotNow(void) { return g_pr_on && g_pr_kihot > 0 ? PrBonusPts(PrFightHeat(), g_pr_kihot, g_pr_kihotmax) : 0; }   // extra KiRegen percent points while hot
@@ -82,7 +82,7 @@ static int PrAggFor(uint64_t chr) {   // GroupAI countdown percent for this enem
     }
     if (heat < g_pr_baseheat) heat = g_pr_baseheat;
     int pct = heat <= 0 ? 100 : PrAggPct(heat, g_pr_agg, g_pr_aggmax);
-    const int re = ReAggNow() + TpAggNow();   // repetition escalation: engaged enemies only, same eligibility as the group heat, never above AggMax
+    const int re = ReAggFor(chr) + TpAggNow();   // repetition escalation: engaged enemies only, same eligibility as the group heat, never above AggMax
     if (re > 0) { const uint64_t me = PlayerChar(); const int d = me ? RxDist(chr, me) : -1;
         if (d >= 0 && d <= g_pr_grpcm && RxAliveEnemy(chr, me) && !PrSkip(chr, GetTickCount())) { pct += re; if (pct > g_pr_aggmax) pct = g_pr_aggmax; } }
     return pct;

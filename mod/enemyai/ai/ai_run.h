@@ -13,9 +13,9 @@
 #include "aggmeter.h"       // [AggMeter] aggression numbers, log only
 #include "flank.h"          // angles around the player, the instant turn
 #include "deflect_ai.h"     // [Deflect] [Evade] bosses answer a repeated attack
-#include "repeat_esc.h"     // [Repeat] repetition makes enemies faster
+#include "repeat_esc.h"     // [Repeat] the same martial art again and again makes who has seen it faster
 #include "tempo.h"          // [Tempo] lull breaker, passivity punisher
-#include "readpunish.h"     // [ReadPunish] a dodge into a fast poke
+#include "readpunish.h"     // [ReadPunish] a dodge into a fast poke; seen_tick.h: what each enemy has seen you do
 #include "steer.h"          // [Flank] everybody without an attack slot has a job: flank, cut off, press
 #include "ledge.h"          // [Ledge] over a step instead of to and fro in front of it
 #include "steer_tick.h"
@@ -27,6 +27,7 @@
 #include "breakout.h"       // [Pressure] a way out of a combo
 #include "spin_punish.h"    // [SpinPunish] into the gap of the Severing Spin
 #include "axe_loop.h"       // [LoopPunish] Tornado Edge, Mad Spinner, Windmill
+#include "area_tick.h"      // [AreaPunish] the other martial arts that clear a whole group: free once
 #include "pulse.h"
 #include "rest.h"           // you kneel at a shrine
 #include "cue.h"            // the drum and the flash of an ambush
@@ -59,7 +60,7 @@ static void AiStart(void) {
         Log("AI overhaul off: the enemy list or the move function was not found on this game version (the [BossAI] settings still work)"); const N3RunMindApi* q = AiMinds(); if (q) q->here(AI_TAG, N3RM_CANNOT); return; }
     g_ai_audit = DevIniInt("Debug", "ForceAudit", 0);
     TeInstall(); g_rx_entering = LwEntering; GaLoadIni(ini); GaInstall(); AqLoadIni(ini); RxLoadIni(ini); EcLoadIni(ini); ElLoadIni(ini); KrLoadIni(ini); FrcLoadIni(ini);
-    LdLoadIni(ini); UsLoadIni(ini); PqLoadIni(ini); StLoadIni(ini); StInstall(); IfInstall(); BuLoadIni(ini); BuInstall(); BoLoadIni(ini); StlLoadIni(ini); g_rx_slot = GaForceMay; PrLoadIni(ini); ReLoadIni(ini); TpLoadIni(ini); RpnLoadIni(ini); SpLoadIni(ini); AlLoadIni(ini); DaLoadIni(ini); SqLoadIni(ini); SwLoadIni(ini); g_ga_rage_pct = AiRagePct; SwInstall();   // the code search (70 ms) here, not in the first frame of the game
+    LdLoadIni(ini); UsLoadIni(ini); PqLoadIni(ini); StLoadIni(ini); StInstall(); IfInstall(); BuLoadIni(ini); BuInstall(); BoLoadIni(ini); StlLoadIni(ini); g_rx_slot = GaForceMay; PrLoadIni(ini); ReLoadIni(ini); TpLoadIni(ini); RpnLoadIni(ini); SpLoadIni(ini); AlLoadIni(ini); GcLoadIni(ini); DaLoadIni(ini); SqLoadIni(ini); SwLoadIni(ini); g_ga_rage_pct = AiRagePct; SwInstall();   // the code search (70 ms) here, not in the first frame of the game
     if ((g_el_camps || g_bx_on) && !(AI_NEED("[Spawns]", AO_DEMON, AO_CARNAGE) && Grva(0x45B9E40))) g_el_camps = g_el_pockets = g_bx_on = 0;   // never blind in a Demon scroll
     if (g_el_camps) { ScInstall(); GvInstall(); LwInstall(); AsInstall(); AbLoadIni(ini); SoInstall(); g_rx_gone = SoGone; if (g_bx_on) HcInstall(); }   // the code searches here, not in the middle of a frame
     RxWakeInstall(); PqInstall(); g_sn_most = g_pq_enable ? SnMostRead(ini) : 0; SnInstall(); FrFindSite(); GrInstall();
@@ -98,6 +99,7 @@ static void AiTick(void) {
     AI_STEP(AqTick(), "AGG", g_aq_on = 0)
     AI_STEP(DaTick(), "DEFLECT", g_da_on = 0)
     AI_STEP(TpTick(), "TEMPO", g_tp_on = 0; g_tp_ext = 0)
+    AI_STEP(SeTick(), "SEEN", SeClear())
     AI_STEP(RpnTick(), "READPUNISH", g_rpn_on = 0)
     AI_STEP(ReTick(), "REPEAT", g_re_on = 0)
     AI_STEP(PrTick(), "PRESSURE", g_pr_on = 0; g_pr_bonus = 0)
@@ -111,6 +113,7 @@ static void AiTick(void) {
     AI_STEP(IfTick(), "IFRAME", g_if_on = 0; g_if_safe = 0)
     AI_STEP(SpTick(), "SPINPUNISH", g_sp_on = 0; g_ga_free_c = 0)
     AI_STEP(AlTick(), "LOOPPUNISH", g_al_on = 0; g_ga_free_c = 0)
+    AI_STEP(GcTick(), "AREAPUNISH", g_gc_on = 0; g_ga_free_c = 0)
     AI_STEP(SlotTick(), "GROUPAI slots", InterlockedIncrement(&g_ga_n_fault))
     AI_STEP(BoTick(), "BREAKOFF", g_bo_on = 0)
     AI_STEP(StlTick(), "STILL", g_stl_ms = 0)

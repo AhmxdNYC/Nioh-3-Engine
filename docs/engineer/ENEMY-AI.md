@@ -45,7 +45,8 @@ Whose fight it is (`ai_host.h`, `AiOwners`, asked every 250 ms):
 | `squad_rules.h` | `[SquadRules]` | tag-team rules |
 | `pressure.h`, `breakout.h` | `[Pressure]` | long hit strings make the enemy faster; a way out in the gap between two swings |
 | `spin_punish.h` | `[SpinPunish]` | the katana's Severing Spin: enemies leap out of it, stab you between its deflect and its blow, and right after it |
-| `readpunish.h`, `repeat_esc.h` | `[ReadPunish]` `[Repeat]` | an answer to a repeated attack: a dodge into the enemy's own fast poke |
+| `readpunish.h`, `repeat_esc.h` | `[ReadPunish]` `[Repeat]` | an answer to a repeated attack: a dodge into the enemy's own fast poke. Weapon attacks and, since 2026-12-31, martial arts: three uses within 7 s, then up to four enemies answer each time, two for a weapon attack. The attack speed bonus is for martial arts only |
+| `seen.h`, `seen_tick.h` | none | what each enemy has seen you do: his own memory, used by every answer to a repeated attack ("What each enemy has seen" below) |
 | `deflect_ai.h`, `deflect_read.h`, `evade_ai.h` | `[Deflect]` `[Evade]` | bosses with a real deflect or evade use it against repetition |
 | `steer.h`, `steer_tick.h`, `steer_sites.h`, `flank.h` | `[Flank]` | whoever may not attack yet walks to your side, your back or in front of you |
 | `ledge.h`, `ledge_tick.h` | `[Ledge]` | an enemy who stands or paces in front of a small step comes straight at you and jumps it ("Ledges" below) |
@@ -79,6 +80,7 @@ Whose fight it is (`ai_host.h`, `AiOwners`, asked every 250 ms):
 | `grudge.h` | `[Spawns] CrucibleGrudges` | the Grudge Spirits of the greater Crucibles: 18 of the game's 119 stay, 30 places get somebody of the cast, the rest is empty (`GRUDGE SPIRITS` line) |
 | `crucible.h` | `[Spawns] CrucibleAdds` | extra enemies for every wave of a lesser crucible or a battle scroll |
 | `axe_loop.h` | `[LoopPunish]` | the axe's Tornado Edge and Mad Spinner, the spear's Windmill (armour all the time, no end of their own): out of its reach, shots into it, everybody at the moment it ends |
+| `area_punish.h`, `area_tick.h`, `area_moves_gen.h` | `[AreaPunish]` | the other martial arts that clear a whole group (32): free once, shut down at every other use within 7 s where three or more enemies are near ("Area arts" below) |
 | `spin_break_gen.h` | | how hard each fast poke pushes (`tools/gen_spin_break.py`), for `spin_punish.h` |
 | `jailer.h`, `jailer_gen.h` | `[Spawns] JailerOni` | who stands where the game puts a Jailer Oni (`tools/gen_jailer_swap.py`) |
 | `boss_swap.h` | `[Spawns] BossSwaps` | other bosses at 23 places (8 of them in the wave fights of A Sinister End, where the script waits for the fight and not for a character), on as shipped |
@@ -286,7 +288,7 @@ blows come at 98, 108 and 118 and reach 4.9 m; he is free again at frame 140. **
 from frame 81 on threw him out of it (13 of 13, the lightest too); after an early hit, later ones up to frame 95 did not stop him either (5 of 5). How hard a move pushes made no difference. While a swing that starts now would still land in the deflect, nobody starts one (`g_if_safe`). Each enemy who is free, in this order:
 
 0. the leap (`SpLeap`): his own step back, carried on until he is 5.5 m away (body +170 / +178, an extra way for the next step through the game's own collision; the way is tested with the line test first, up to 75 degrees to a side). Before the contact hit, and again
-   before the blow if he has walked back in. `LeapPct` (50) of them at the first spin, `LeapAgainPct` (100) at every other one within 30 s, then also out of the stun of the spin before. Without a step of his own, or with no way out, the rest of this list counts;
+   before the blow if he has walked back in. `LeapPct` (50) of them at the first spin, `LeapAgainPct` (100) at every other one he has seen within 12 s, then also out of the stun of the spin before. Without a step of his own, or with no way out, the rest of this list counts;
 1. from the second spin on, one of two and up to half of a bigger group: a shot, throw or spit of his own from outside (`SpShotOf`). It hurts from frame 49 on;
 2. **the stab** (`SpStabOf`, `SpStabNow`): the first one lands at frame 82, the others 4 frames apart, none before 81 and none after 95 (1.21 to 1.43 s after the button). A fast poke that is no bite and no latch (word +14 of the hit record; those did not
    stop him), begun so that it lands there; he is carried up to you on the way (`SpIn`, 26 cm in 1/60 s at the most, the way tested), nearer than before (1.3 m for somebody of our size, `SpAtOf`), from further than 6.5 m after a dash of his own.
@@ -298,7 +300,7 @@ from frame 81 on threw him out of it (13 of 13, the lightest too); after an earl
    (`cuts`), nobody begins a swing between frame 84 and 128, and the stabs come in the gap of every spin. Shots are held so that they arrive at frame 82 or later.
 
 They do not deflect it: a raise forced against a martial art crashed the game in its hit code (`deflect_ai.h`, 2026-12-05).
-No attack turn is needed for these. `RepeatPct` more on every chance for each spin of the last 30 s. Not: who is in a hit reaction, on the floor, out of Ki, in a move of his own, a mage, or a boss with a deflect or evade of his own.
+No attack turn is needed for these. `RepeatPct` more on every chance for each spin he has seen in the last 12 s. Not: who is in a hit reaction, on the floor, out of Ki, in a move of his own, a mage, or a boss with a deflect or evade of his own.
 Log: `SPINPUNISH`, one line at the end of each spin, `BIG 0x..` / `stab 0x..` for every one who swings, `you cut it short at frame N (act .., a seal / a crouch / something else)`; `Log = 1`: `SPINTRACE`, every change of act of everybody within 9 m, and the HP the player lost.
 
 ## Tornado Edge
@@ -310,6 +312,30 @@ land at frame 40, 44, 48 (`AlLand`: the first when the blades are over, the othe
 Log: `LOOPPUNISH`, one line at the end of each spin with the furthest hit.
 
 What protects the player in a move: the 16 slots at +40 of its row are events (id, frame, length); ids below 10000 are rows of 0xD0 bytes in the same file, 10000 and more in the shared file A92F3103. Byte +7: 1 = cannot be damaged, D = the same except hit type 4; word +54 = 14A: armour.
+
+## What each enemy has seen (`seen.h`)
+
+There is no shared memory. An enemy remembers a use of a martial art if he was within `[ReadPunish] ObserveCm` (12 m) and had noticed you when it began; whoever joins later knows nothing of it. `seen.h` is pure (`tests/ai/seen_test.c`),
+`seen_tick.h` runs before everybody who asks (`SeTick`). An art and its variants (II, Fire ..) are one, a use is all its acts and is kept from its END. Kept: 7 s for `[AreaPunish]`, `[ReadPunish]` and `[Repeat]`, 12 s for Severing Spin, Tornado
+Edge, Mad Spinner and Windmill. An enemy is his body and his handle, so a new one at the same address starts empty. Weapon attacks are kept the same way (`hit`). The deflect of human bosses (`deflect_ai.h`) has its own 7 s history.
+
+`[Repeat]`: an enemy who has seen the same martial art three times within 7 s attacks faster (`PctPerLevel` 20, up to 3 levels, one less every 4 s). Weapon attacks do not count: strings are normal play.
+
+## Area arts: free once (`[AreaPunish]`)
+
+`area_punish.h` (pure, `tests/ai/area_punish_test.c`), `area_tick.h` (after `AlTick`), data `area_moves_gen.h` by `tools/gen_area_moves.py` from the move files: for all 402 martial arts of the player the acts, the first and last frame that
+hurts, the frame an act begins at and its armour (event type 14A). An act is found by its skill word (+0xDC) and its number.
+
+- **Which**: the arts whose description in the game speaks of enemies around you, a wide circle, a large area, a shockwave or spinning, and that can be begun on the ground at any time. Spear: Twisting Spear, Cull the Herd, Tornado. Dual swords:
+  Windstorm. Axe: Rumbling Earth, Bear's Bane, Spirit Storm, Spinning Split. Odachi: Ground Sweeper, Groundquake, Stone Volley. Switchglaive: Empty Retribution, Windswept, Whirling Blade, Arc of Chaos, Sickle Spin. Hoko and shield: Shield
+  Boomerang. Ninja sword: Crossing Slice. Kusarigama: Whirlwind, Spinfall, Blade Spin, Renegade Dragon. Tonfa: Wild Lions. Hatchets: Deadly Spiral, Dual Hawks, Spinning Crab. Splitstaff: Unruly Revolution, Shapeshift Strike, Wrapping Flail,
+  Dancing Drill. Talons: Bloody Vortex, Whirling Tiger. With their variants (II, Fire ..). Left out: answers to a parry (Slashing Gale, Spirit Wind), landings (Cascading Wave, Falling Moon), what needs a preparation first (Blue Moon, Sword of
+  Celerity, Heavenly Wind), flurries at one man. Severing Spin, Tornado Edge, Mad Spinner and Windmill have their own answer. `Free` in the ini takes names off the list.
+- **When**: whoever has seen a use of the art answers at every other one within `WindowMs` (7 s, from the end of the last one); each use starts the seven seconds anew. A chain without an end counts as repeated from its third swing on. Nobody
+  moves in the first 0.2 s. With fewer than three enemies (`GC_CROWD`) who know about you the art is read like any other: after `[ReadPunish] RepeatMin` (3) uses.
+- **What**: two at the most (`GC_STABS`) stab you out of the wind-up, begun so that they land outside your armour and before your first hit; the others leave its way (5.5 m, to the side of one that goes straight ahead) before it hits; a shot is fired as long as it
+  lasts; when the last hit has passed up to four are back and hit you. The stunned, the fallen and those out of Ki do nothing.
+- Log: `AREAPUNISH <art> is over after ..`, one line for each use; `martial art N has hit 3 enemies at once and is on no list` = a candidate.
 
 ## Ambushes
 
