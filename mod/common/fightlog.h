@@ -97,7 +97,7 @@ static inline int FlConfirmWin(FlLog* L, uint64_t token, uint32_t now, const FlC
 
 static inline const char* FlModeName(int m) {
     if (m == FL_PRACTICE) return "Practice";
-    if (m == FL_BOSSMATCH) return "Boss Match";
+    if (m == FL_BOSSMATCH) return "One boss";
     if (m == FL_NORMAL) return "normal boss";
     return "?";
 }

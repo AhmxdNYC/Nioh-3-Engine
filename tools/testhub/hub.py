@@ -46,12 +46,14 @@ def offline_checks() -> list[Check]:
               "synthetic PE privacy/malformed/nonoverwrite checks; no real ASI touched", True),
         Check("hub-contract", "offline", "tools/testhub/test_hub.py", (),
               "execution boundary and failure/timeout reporting", True),
+        Check("report-triage", "offline", "tools/triage/test_triage.py", (),
+              "report triage on redacted real-report fixtures; no network, no gh", True),
     ]
 
 
 def catalog(root: Path = ROOT) -> list[Check]:
     checks = offline_checks()
-    for mod in ("Nioh3EngineFix", "Nioh3BossRematch"):
+    for mod in ("Nioh3EngineFix", "bossrush", "diagnostics"):
         folder = root / "mod" / mod / "tests"
         for path in sorted(folder.glob("run_*.py")):
             note = "Windows/MSVC; some need real D3D12, private dump, Capstone or helper inputs"
@@ -62,7 +64,7 @@ def catalog(root: Path = ROOT) -> list[Check]:
             if path.stem == "run_rematch_harness":
                 note = "Windows/MSVC + private rematch_catalog.py helper; public copy needs porting"
             checks.append(Check(f"{mod}:{path.stem}", "native", path.relative_to(root).as_posix(), note=note))
-    for mod, filename in (("Nioh3EngineFix", "test_patterns.py"), ("Nioh3BossRematch", "test_sites.py")):
+    for mod, filename in (("Nioh3EngineFix", "test_patterns.py"), ("bossrush", "test_sites.py")):
         checks.append(Check(f"{mod}:sites", "dump", f"mod/{mod}/tests/{filename}",
                             note="private decrypted v2.02 dump; pattern checks do not belong in hosted CI"))
     for path in sorted((root / "tools" / "testmatrix").glob("test_*.ps1")):

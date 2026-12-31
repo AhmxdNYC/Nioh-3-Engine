@@ -1,0 +1,79 @@
+{
+ "title": "The same cuts on the ROG Ally",
+ "conditions": "ROG Ally X, Proton, graphics card at its limit, build 1.7.59. On/off pairs in one launch. Whisker = standard error where the note gives one.",
+ "source": "private note extra-performance-settings.md, section 3; docs/BENCHMARKS.md",
+ "cols": 1,
+ "panels": [
+  {
+   "title": "Change in fps against the game's own setting",
+   "unit": "%",
+   "mark": "bar",
+   "rows": [
+    {
+     "label": "Potato preset",
+     "values": [
+      9.57
+     ],
+     "err": 0.17,
+     "role": "change"
+    },
+    {
+     "label": "Performance preset",
+     "values": [
+      3.48
+     ],
+     "err": 0.07,
+     "role": "change"
+    },
+    {
+     "label": "Clouds at fewer steps",
+     "values": [
+      2.5
+     ],
+     "err": null,
+     "role": "change"
+    },
+    {
+     "label": "Bounce light lower",
+     "values": [
+      2.1
+     ],
+     "err": null,
+     "role": "change"
+    },
+    {
+     "label": "Motion blur, depth of field off",
+     "values": [
+      2.1
+     ],
+     "err": null,
+     "role": "change"
+    },
+    {
+     "label": "Contact shadows off",
+     "values": [
+      2.0
+     ],
+     "err": null,
+     "role": "change"
+    },
+    {
+     "label": "Fog grid smaller",
+     "values": [
+      0.1
+     ],
+     "err": null,
+     "role": "change"
+    },
+    {
+     "label": "Far meshes coarser",
+     "values": [
+      -0.4
+     ],
+     "err": null,
+     "role": "change"
+    }
+   ]
+  }
+ ]
+}

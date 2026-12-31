@@ -71,7 +71,8 @@ class HubTests(unittest.TestCase):
             with redirect_stdout(output):
                 self.assertEqual(hub.main(["run", "offline", "--report", str(report)]), 1)
             self.assertEqual(run.call_count, len(hub.offline_checks()))
-            self.assertIn("SUMMARY FAIL 4/5 offline checks", output.getvalue())
+            n = len(hub.offline_checks())
+            self.assertIn("SUMMARY FAIL %d/%d offline checks" % (n - 1, n), output.getvalue())
             self.assertIn("device not executed", report.read_text())
 
 

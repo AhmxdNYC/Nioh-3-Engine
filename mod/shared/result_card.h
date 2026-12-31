@@ -1,7 +1,7 @@
 // result_card.h - the result card's pop-up timing and its dismiss rule, shared by Style Meter's fight result card
-// (style_meter/style_meter_game.h SrCardTick) and Boss Rush's Cleared / Defeated card (boss_rematch/bossrush/bossrush_hud.h).
+// (style_meter/style_meter_game.h SrCardTick) and Boss Rush's Cleared / Defeated card (bossrush/one/bossrush/bossrush_hud.h).
 // 2.0.16-test11 (user 02:14: the Boss Rush card should pop up and dismiss like the Style Meter results page, the same code, not a copy).
-// Pure C (no Windows): tests/result_card_test.c and Nioh3BossRematch/tests/boss_rush_test.cpp. The confirm button read is
+// Pure C (no Windows): tests/result_card_test.c and bossrush/tests/boss_rush_test.cpp. The confirm button read is
 // common/card_confirm.h (A on any pad, Enter on the keyboard).
 #ifndef N3_RESULT_CARD_H
 #define N3_RESULT_CARD_H

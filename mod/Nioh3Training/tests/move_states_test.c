@@ -1,101 +1,182 @@
-// user 2026-12-23 Pick a move to repeat - move states (mod/shared/move_states.h), offline. Counts / state rule / file round trip /
-// names, with the Demon of Pride numbers from the 12-22/23 logs (tools/re/boss_move_states.py).
-#include <stdint.h>
+// move_states_test.c - in which state a boss uses a move (training/moves/move_states.h, move_states_game.h) and the key that opens his moves
+// (training/boss_ai/boss_moves_key.h), in a stand-in world. No game. Argument: the shipped Nioh3Training_boss_moves.tsv.
+#include <windows.h>
 #include <stdio.h>
+#include <stdint.h>
 #include <string.h>
-#undef NDEBUG
-#include <assert.h>
-#include "../../shared/move_states.h"
-static MsTable T, U;
-static MsRow row(uint32_t a, uint32_t b, uint32_t c) { MsRow r; memset(&r, 0, sizeof r); r.chr = 810814; r.n[0] = a; r.n[1] = b; r.n[2] = c; return r; }
-int main(void) {
-    // state of a move (MsOnly): regular when used regular 1 time in 4, else low HP if seen there at least as often as in the Dark Realm
-    MsRow r;
-    r = row(212, 34, 2); assert(MsOnly(&r) == MS_REG);    // 0x4E84 heavy strike
-    r = row(1, 26, 0); assert(MsOnly(&r) == MS_DARK);     // 0x4EAC (seen almost only while he was in Dark Realm)
-    r = row(0, 0, 6); assert(MsOnly(&r) == MS_LOW);       // 0x4E87 blue-fire twin
-    r = row(1, 15, 2); assert(MsOnly(&r) == MS_DARK);     // 0x4EDE red unblockable
-    r = row(0, 2, 4); assert(MsOnly(&r) == MS_LOW);
-    r = row(0, 0, 0); assert(MsOnly(&r) == MS_UNSEEN);
-    r = row(3, 9, 0); assert(MsOnly(&r) == MS_REG);       // 3 of 12 = 1 in 4: regular
-    // filter: a move is on every state page it was seen in
-    r = row(5, 1, 0); assert(MsInFilter(&r, MS_REG) && MsInFilter(&r, MS_DARK) && !MsInFilter(&r, MS_LOW) && MsInFilter(&r, MS_ANY));
-    assert(!MsInFilter(0, MS_REG) && MsInFilter(0, MS_ANY));
-    // state at a move start: low HP wins over Dark Realm
-    assert(MsState(0, 0) == MS_REG && MsState(1, 0) == MS_DARK && MsState(1, 1) == MS_LOW && MsState(0, 1) == MS_LOW);
-    // recording: counts, run time, lowest HP %; bad input ignored
-    MsRecord(&T, 810814, 0x4E84, MS_REG, 3140, 80);
-    MsRecord(&T, 810814, 0x4E84, MS_DARK, 3000, 55);
-    MsRecord(&T, 810814, 0x4E84, MS_REG, 3100, 0);
-    MsRecord(&T, 0, 0x4E84, MS_REG, 1, 50);
-    MsRecord(&T, 810814, 0xFFFFFFFFu, MS_REG, 1, 50);
-    MsRecord(&T, 810814, 0x4E84, 7, 1, 50);
-    assert(T.n == 1);
-    const MsRow* a = &T.r[MsFind(&T, 810814, 0x4E84)];
-    assert(a->n[0] == 2 && a->n[1] == 1 && a->n[2] == 0 && a->ms == 9240 && a->hpMin == 55);
-    // file: header skipped, phase flag (1 phase change, 2 never offered), name kept, bad lines ignored
-    const char* text =
-        "chr\taction_id\tregular\tdark_realm\tlow_hp\tms_total\thp_min_pct\tphase\tname\r\n"
-        "810814\t0x4E42\t1\t12\t0\t67188\t0\t1\tTRANSFORM roar into the blue-fire phase (~5.6 s)\r\n"
-        "810814\t0x4E44\t1\t0\t0\t6219\t0\t1\tTRANSFORM roar, after a Ki-break get-up\r\n"
-        "810814\t0x7530\t0\t0\t0\t0\t0\t2\tEXTRA blue projectile\r\n"
-        "810814\t0x4E87\t0\t0\t6\t18875\t0\t0\tHeavy strike, 1 hit, blue-fire version of 0x4E84\r\n"
-        "810814\t0x4E84\t212\t34\t2\t725480\t0\t0\t\r\n"
-        "garbage line\r\n"
-        "810814\t0x4E88\t1\t2\r\n";
-    MsRow keep; memset(&keep, 0, sizeof keep);
-    MsRow* k = MsGet(&U, 810814, 0x4E84); snprintf(k->name, sizeof k->name, "my own name");
-    assert(MsLoadText(&U, text) == 5);
-    assert(MsIsPhase(&U, 810814, 0x4E42) && MsIsPhase(&U, 810814, 0x4E44) && !MsIsPhase(&U, 810814, 0x4E87) && !MsIsPhase(&U, 810814, 0x7530));
-    assert(MsHasPhase(&U, 810814) && !MsHasPhase(&U, 42450));
-    const MsRow* b = &U.r[MsFind(&U, 810814, 0x4E84)];
-    assert(b->n[0] == 212 && b->n[1] == 34 && !strcmp(b->name, "my own name"));  // empty name in the file: the table's name stays
-    const MsRow* c = &U.r[MsFind(&U, 810814, 0x4E87)];
-    assert(c->n[2] == 6 && !strcmp(c->name, "Heavy strike, 1 hit, blue-fire version of 0x4E84") && MsOnly(c) == MS_LOW);
-    assert(U.r[MsFind(&U, 810814, 0x7530)].phase == 2);
-    assert(MsFind(&U, 810814, 0x4E88) < 0);  // short line refused
-    // round trip through the file format
-    char path[] = "move_states_test.tmp";
-    FILE* f = fopen(path, "wb"); assert(f); assert(MsWrite(&U, f) == U.n); fclose(f);
-    f = fopen(path, "rb"); assert(f); static char buf[1 << 16]; size_t L = fread(buf, 1, sizeof buf - 1, f); buf[L] = 0; fclose(f); remove(path);
-    static MsTable V; assert(MsLoadText(&V, buf) == U.n);
-    for (int i = 0; i < U.n; ++i) { const MsRow* x = &U.r[i]; const MsRow* y = &V.r[MsFind(&V, x->chr, x->id)];
-        assert(!memcmp(x->n, y->n, sizeof x->n) && x->ms == y->ms && x->phase == y->phase && !strcmp(x->name, y->name)); }
-    // info record for Boss Rematch
-    MsInfo o; MsInfoOf(c, &o); assert(o.only == MS_LOW && o.n[2] == 6 && !strcmp(o.name, c->name));
-    MsInfoOf(0, &o); assert(o.only == MS_UNSEEN && !o.name[0]);
-    // names from game data
-    char nm[80];
-    MsAutoName(nm, sizeof nm, 1, 3, 1, 0, 1, 0, 0); assert(!strcmp(nm, "3-hit attack, unblockable, projectile"));
-    MsAutoName(nm, sizeof nm, 1, 0, 0, 0, 0, 0, 0); assert(!strcmp(nm, "Attack"));
-    MsAutoName(nm, sizeof nm, 1, 0, 1, 1, 0, 0, 0); assert(!strcmp(nm, "Unblockable grab"));
-    MsAutoName(nm, sizeof nm, 1, 1, 0, 0, 0, 0, 0x4E84); assert(!strcmp(nm, "Blue-element version of 0x4E84"));
-    MsAutoName(nm, sizeof nm, 0, 0, 0, 0, 0, 0, 0); assert(!nm[0]);
-    MsAutoName(nm, sizeof nm, 1, 0, 0, 0, 0, 1, 0); assert(!strcmp(nm, "Feint / wind-up (no hit)"));
-    assert(!strcmp(MsStateTag(MS_DARK), "DR") && !strcmp(MsStateTag(MS_LOW), "LowHP") && !MsStateTag(MS_REG)[0]);
-    // user 2026-12-23: script column (tools/re/boss_ai_scripts.py). An old file (no column) loads script 0; a new one keeps 1 / 2 / 9.
-    for (int i = 0; i < U.n; ++i) assert(U.r[i].script == MS_SCRIPT_NONE);
-    assert(!MsHasScript(&U, 810814));
-    static MsTable S;
-    const char* t2 =
-        "chr\taction_id\tregular\tdark_realm\tlow_hp\tms_total\thp_min_pct\tphase\tscript\tname\r\n"
-        "810814\t0x4E54\t348\t0\t0\t0\t0\t0\t1\t5-hit combo\r\n"
-        "810814\t0x4EE8\t0\t0\t0\t0\t0\t0\t2\t5-hit combo, blue fire\r\n"
-        "810814\t0x4E38\t99\t0\t0\t0\t0\t0\t9\tHit reaction\r\n"
-        "810814\t0x4E42\t5\t0\t0\t0\t0\t1\t0\t3-hit name starting with a digit\r\n"
-        "810814\t0x4E44\t9\t0\t0\t0\t0\t1\t7\tbad script value -> 0\r\n";
-    assert(MsLoadText(&S, t2) == 5);
-    assert(S.r[MsFind(&S, 810814, 0x4E54)].script == MS_SCRIPT_REG && S.r[MsFind(&S, 810814, 0x4EE8)].script == MS_SCRIPT_LOW);
-    assert(S.r[MsFind(&S, 810814, 0x4E38)].script == MS_SCRIPT_UNUSED && S.r[MsFind(&S, 810814, 0x4E44)].script == MS_SCRIPT_NONE);
-    assert(!strcmp(S.r[MsFind(&S, 810814, 0x4E42)].name, "3-hit name starting with a digit"));
-    assert(MsHasScript(&S, 810814) && !MsHasScript(&S, 42450));
-    assert(MsScriptState(MS_SCRIPT_REG) == MS_REG && MsScriptState(MS_SCRIPT_LOW) == MS_LOW && MsScriptState(MS_SCRIPT_UNUSED) == MS_UNSEEN);
-    assert(MsPhaseAction(&S, 810814) == 0x4E44 && MsPhaseAction(&S, 42450) == 0);  // most used phase-change row (9 > 5)
-    { MsInfo oi; MsInfoOf(&S.r[MsFind(&S, 810814, 0x4EE8)], &oi); assert(oi.script == MS_SCRIPT_LOW && oi.only == MS_UNSEEN); }
-    f = fopen(path, "wb"); assert(f); assert(MsWrite(&S, f) == S.n); fclose(f);
-    f = fopen(path, "rb"); assert(f); L = fread(buf, 1, sizeof buf - 1, f); buf[L] = 0; fclose(f); remove(path);
-    static MsTable W; assert(MsLoadText(&W, buf) == S.n);
-    for (int i = 0; i < S.n; ++i) assert(W.r[MsFind(&W, S.r[i].chr, S.r[i].id)].script == S.r[i].script);
-    puts("move_states_test OK");
-    return 0;
+#include "../../n3engine/src/core_api.h"
+#include "../../shared/abi/n3svc.h"
+#include "../../shared/abi/menustate_abi.h"
+#define __try if (1)
+#define __except(x) else
+#define N3T_API static
+#define N3T_SLOTS 4
+#define KB_MAX 4
+#define BV_HP_PCT 2
+static DWORD g_now = 100000;
+#define GetTickCount() g_now
+static char g_dir[MAX_PATH] = "build", g_said[160], g_saved[64], g_page[32];
+#define WritePrivateProfileStringA(s, k, v, f) (void)snprintf(g_saved, sizeof g_saved, "%s.%s=%s", s, k, v)
+static void Log(const char* f, ...) { (void)f; }
+static void TrIniPath(char* p) { *p = 0; }
+typedef struct { uint8_t pad[0x110]; float at[4]; uint64_t hp, top; int dark, realm, act, enters; } Actor;
+static Actor A[3], P;
+static Actor* Act(uint64_t a) { return (Actor*)a; }
+static uint64_t g_slot_act[N3T_SLOTS]; static uint32_t g_slot_chr[N3T_SLOTS];
+static int SlotAlive(int s) { return g_slot_act[s] && Act(g_slot_act[s])->hp > 0; }
+static int ActorHp(uint64_t a, uint64_t* c, uint64_t* m) { *c = Act(a)->hp; *m = Act(a)->top; return 1; }
+static uint64_t ActorCtrl(uint64_t a) { return a; }
+static int PlayerPos(float o[4]) { memcpy(o, P.at, 16); return 1; }
+static int GameRead(uint64_t a, void* o, size_t n) { memcpy(o, (void*)a, n); return 1; }
+typedef struct { uint32_t chr, id; char kind; } N3Move;
+static const N3Move kN3Moves[] = {{7, 0x4E20, 'A'}, {7, 0x4E21, 'A'}, {7, 0x4E22, 'A'}, {7, 0x3FA, 'M'}, {7, 2, 'I'}, {8, 0x4E20, 'A'}};
+static int N3MoveFind(uint32_t chr, uint32_t id) { for (int i = 0; i < 6; ++i) if (kN3Moves[i].chr == chr && kN3Moves[i].id == id) return i; return -1; }
+static int N3MoveProtected(uint32_t id) { return id == 0 || id == 2; }
+#include "../../training/moves/move_states_game.h"
+static uint32_t g_rep;
+static uint32_t Nioh3Training_GetMoveRepeat(uint32_t chr) { return chr == 7 ? g_rep : 0; }
+static int DrIsOn(uint64_t a) { return Act(a)->dark; }
+static void DrSet(uint64_t a, int on) { Act(a)->dark = on; ++Act(a)->enters; }
+static int AbActorRealm(uint64_t a) { return Act(a)->realm; }
+static void DrForceNative(uint64_t a, uint32_t id) { Act(a)->act = (int)id; }
+static int Nioh3Training_BossVitalsSet(int s, int what, int v) { (void)what; Act(g_slot_act[s])->hp = Act(g_slot_act[s])->top * (uint64_t)v / 100; return v; }
+// ---- the key
+static struct { int session; } g_rf; static struct { int active, practice; } g_tr;
+static int g_menu, g_online, g_held, g_run, g_closed, g_opens = 1;
+static int GateMenuOpen(void) { return g_menu; }
+static int CdOnlineRead(void) { return g_online; }
+static void BhkSay(const char* f, ...) { va_list v; va_start(v, f); vsnprintf(g_said, sizeof g_said, f, v); va_end(v); }
+static int MenuClose(const char* w) { (void)w; ++g_closed; g_menu = 0; return 1; }
+static struct { int (*menu_close)(const char*); } g_ef = {MenuClose};
+#define N3Ef() (&g_ef)
+static int OpenPage(const char* p) { snprintf(g_page, sizeof g_page, "%s", p); if (g_opens) g_menu = 1; return g_opens; }
+static N3MenuStateApi g_ms;
+#define N3ToolGet(n, v, d) (&g_ms)
+#include "../../training/boss_ai/boss_moves_key.h"
+static int BrsRun(void) { return g_run; }
+static int TrMatchHeld(void) { return g_held; }
+
+static int fails;
+#define CHECK(c) do { if (!(c)) { printf("FAIL line %d: %s\n", __LINE__, #c); ++fails; } } while (0)
+static uint32_t Seen(uint32_t id, int st) { const int i = MstFind(&g_mst, 7, id); return i < 0 ? 0 : g_mst.r[i].seen[st]; }
+static void Load(const char* t, int seen) { char b[1024]; snprintf(b, sizeof b, "%s", t); MstLoadText(&g_mst, b, seen); }
+static void Tick(DWORD ms) { g_now += ms; MstTick(); }
+
+static void Table(void) {
+    Load("# x\nchr\taction\tscript\tphase\tnormal\tdark_realm\tlow_health\tname\r\n7\t0x4E20\t1\t0\t0\t0\t0\tclose sweep\r\n7\t0x4E21\t2\t0\t0\t0\t0\t\r\n7\t0x4E22\t9\t0\t0\t0\t0\t\r\n"
+         "7\t0x4E23\t0\t2\t5\t0\t0\t\r\n7\t0x4E24\t0\t1\t2\t0\t0\troar\r\n7\t0x4E25\tx\t0\t0\t0\t0\t\r\n7\t0x99999\t1\t0\t0\t0\t0\t\r\n7\t0x4E26\t1\t0\n", 0);
+    CHECK(g_mst.n == 5);  // the comment, the header and the three broken lines are not in it
+    const MstRow* r = g_mst.r;
+    CHECK(!strcmp(r[0].name, "close sweep") && !r[1].name[0]);
+    CHECK(MstUsedIn(&r[0], MST_NORMAL) && !MstUsedIn(&r[0], MST_DARK) && !MstUsedIn(&r[0], MST_LOW));
+    CHECK(MstUsedIn(&r[1], MST_LOW) && !MstUsedIn(&r[1], MST_NORMAL));
+    CHECK(!MstHidden(&r[0]) && MstHidden(&r[2]) && MstHidden(&r[3]) && !MstHidden(0));
+    Load("7\t0x4E22\t0\t0\t0\t3\t0\t\r\n", 1);  // this player saw him do it: shown, and the shipped facts stay
+    CHECK(!MstHidden(&r[2]) && r[2].script == MST_SCRIPT_NEVER && MstUsedIn(&r[2], MST_DARK) && MstCount(&r[2], MST_DARK) == 3);
+    CHECK(MstPhaseAction(&g_mst, 7) == 0x4E24 && MstPhaseAction(&g_mst, 8) == 0);
+}
+static void Plans(void) {
+    const int L = MST_NOW_LIVE, D = MST_NOW_DARK | MST_NOW_REALM;
+    CHECK(MstPlan(0, MST_DARK) == 0 && MstPlan(L, MST_ALL) == 0 && MstPlan(L, MST_NORMAL) == 0);
+    CHECK(MstPlan(L | D, MST_ALL) == MST_DO_HOLD && MstPlan(L | D, MST_DARK) == MST_DO_HOLD);
+    CHECK(MstPlan(L | MST_NOW_REALM, MST_DARK) == (MST_DO_ENTER | MST_DO_HOLD) && MstPlan(L, MST_DARK) == MST_DO_NO_REALM);
+    CHECK(MstPlan(L, MST_LOW) == MST_DO_LOW && MstPlan(L | MST_NOW_PHASE, MST_LOW) == (MST_DO_LOW | MST_DO_PHASE) && MstPlan(L | MST_NOW_LOW, MST_LOW) == 0);
+    CHECK(MstPlan(L | D | MST_NOW_PHASE, MST_LOW) == (MST_DO_HOLD | MST_DO_LOW | MST_DO_PHASE));  // his change of phase must not cost him the realm
+}
+static void Fire(void) {  // a phase that comes at any health (Rodrigo): only his own move, his health stays
+    const int L = MST_NOW_LIVE, F = MST_NOW_PHASE | MST_NOW_FREE;
+    CHECK(MstPlan(L | F, MST_LOW) == MST_DO_PHASE && MstPlan(L | F | MST_NOW_LOW, MST_LOW) == 0 && MstPlan(L | F, MST_ALL) == 0);
+    memset(&g_mst, 0, sizeof g_mst);
+    Load("7\t0x4E20\t2\t4\t0\t0\t0\tblast\r\n7\t0x4E22\t0\t3\t5\t0\t0\tFire phase\r\n7\t0x4E25\t0\t5\t5\t0\t0\t\r\n", 0);
+    CHECK(MstIsAttack(7, 0x4E20) && !MstIsAttack(7, 0x4E22) && !MstIsAttack(8, 0x4E20) && !g_mst.r[2].phase && !MstHidden(&g_mst.r[0]));
+    Actor* b = &A[2]; b->hp = b->top = 1000; g_slot_act[2] = (uint64_t)b; g_slot_chr[2] = 7;
+    CHECK(MstPhaseAction(&g_mst, 7) == 0x4E22 && MstNow((uint64_t)b, 7) == (L | F));
+    b->hp = 100; CHECK(MstNow((uint64_t)b, 7) == (L | F));  // low health is not that phase
+    b->hp = 800; g_mst_ask = (LONG64)7 << 8 | MstPlan(MstNow((uint64_t)b, 7), MST_LOW); Tick(10); CHECK(b->act == 0x4E22 && b->hp == 800);
+    MstSee(2, (uint64_t)b, 7, 0x4E22); CHECK(MstNow((uint64_t)b, 7) == (L | F | MST_NOW_LOW));
+    g_slot_act[2] = 0; memset(&g_mst, 0, sizeof g_mst); memset(g_mst_life, 0, sizeof g_mst_life); memset(b, 0, sizeof *b);
+}
+static void Counts(void) {
+    for (int i = 0; i < 3; ++i) { A[i].hp = A[i].top = 1000; }
+    A[0].realm = 1;
+    g_slot_act[0] = (uint64_t)&A[0]; g_slot_chr[0] = 7; g_slot_act[1] = (uint64_t)&A[1]; g_slot_chr[1] = 8;
+    const uint64_t a = (uint64_t)&A[0], b = (uint64_t)&A[1];
+    MstSee(0, a, 7, 0x4E20); CHECK(Seen(0x4E20, MST_NORMAL) == 1);
+    MstSee(0, a, 7, 0x3FA); MstSee(0, a, 7, 2); MstSee(0, a, 7, 0x5000); CHECK(!Seen(0x3FA, 0) && !Seen(2, 0) && !Seen(0x5000, 0));  // steps, idle, not in his list
+    A[0].dark = 1; MstSee(0, a, 7, 0x4E20); CHECK(Seen(0x4E20, MST_DARK) == 1);
+    g_rep = 0x4E20; MstSee(0, a, 7, 0x4E20); CHECK(Seen(0x4E20, MST_DARK) == 1); g_rep = 0;  // ours, not his AI's
+    A[0].hp = 100; MstSee(0, a, 7, 0x4E20); CHECK(Seen(0x4E20, MST_DARK) == 2);  // he has a phase change: health alone says nothing
+    CHECK(g_mst.r[MstFind(&g_mst, 7, 0x4E24)].phase == MST_PHASE_CHANGE);
+    g_mst_life[0].phase = 1; MstSee(0, a, 7, 0x4E20); CHECK(Seen(0x4E20, MST_LOW) == 1);
+    MstFresh(a); MstSee(0, a, 7, 0x4E20); CHECK(Seen(0x4E20, MST_DARK) == 3);  // Boss instant reset: his first phase again
+    A[1].hp = 340; MstSee(1, b, 8, 0x4E20); CHECK(g_mst.r[MstFind(&g_mst, 8, 0x4E20)].seen[MST_LOW] == 1);  // no phase change known: a third of his health
+    A[1].hp = 341; MstSee(1, b, 8, 0x4E20); CHECK(g_mst.r[MstFind(&g_mst, 8, 0x4E20)].seen[MST_NORMAL] == 1);
+    A[0].hp = A[1].hp = 1000; A[0].dark = 0;
+}
+static void Match(void) {
+    Actor* b = &A[0];
+    Tick(200); CHECK(g_mst_now[0] == (MST_NOW_LIVE | MST_NOW_REALM | MST_NOW_PHASE) && g_mst_now[1] == MST_NOW_LIVE && !g_mst_now[2]);
+    g_rep = 0x4E20; b->enters = 0;
+    g_mst_ask = (LONG64)7 << 8 | MST_DO_ENTER | MST_DO_HOLD; Tick(10);
+    CHECK(b->dark && b->enters == 1 && !A[1].dark && b->hp == 1000);
+    Tick(2000); CHECK(b->enters == 1);  // still in it: nothing to do
+    b->dark = 0; Tick(100); CHECK(!b->dark); Tick(1600); CHECK(b->dark && b->enters == 2);  // it ended during the repeat: entered again
+    g_rep = 0; b->dark = 0; Tick(1600); Tick(1600); CHECK(!b->dark && !g_mst_hold.chr);  // the repeat is off: his own again
+    g_rep = 0x4E20; g_mst_ask = (LONG64)7 << 8 | MST_DO_LOW | MST_DO_PHASE; Tick(10);
+    CHECK(b->hp == 330 && b->act == 0x4E24 && !b->dark);
+    b->hp = 100; g_mst_ask = (LONG64)7 << 8 | MST_DO_LOW; Tick(10); CHECK(b->hp == 100);  // never healed for it
+    g_mst_ask = (LONG64)7 << 8 | MST_DO_HOLD; Tick(10); CHECK(g_mst_hold.chr == 7);
+    b->hp = 0; Tick(1600); Tick(1600); CHECK(!g_mst_hold.chr && !b->dark);  // dead
+    b->hp = 1000; g_rep = 0;
+}
+static void SaveIt(void) {
+    CreateDirectoryA("build", 0);
+    DeleteFileA("build/Nioh3Training_seen_moves.tsv");
+    for (int i = 0; i < 200 && g_mst_saving; ++i) Sleep(10);  // the save of an earlier check
+    const uint32_t dark = Seen(0x4E20, MST_DARK);
+    MstSee(0, (uint64_t)&A[0], 7, 0x4E20); Tick(MST_SAVE_MS);
+    for (int i = 0; i < 200 && g_mst_saving; ++i) Sleep(10);
+    CHECK(!g_mst_saving && !g_mst_dirty);
+    memset(&g_mst, 0, sizeof g_mst);
+    CHECK(MstLoadFile("Nioh3Training_seen_moves.tsv", 1) == 3 && Seen(0x4E20, MST_DARK) == dark && Seen(0x4E22, MST_DARK) == 3);
+    CHECK(!g_mst.r[0].script && !g_mst.r[0].shipped[0]);  // only what was seen is in it
+    DeleteFileA("build/Nioh3Training_seen_moves.tsv");
+}
+static void Key(void) {
+    g_ms.hdr.size = sizeof g_ms; g_ms.hdr.version = 7; g_ms.open_page = OpenPage;
+    A[0].at[0] = 900; A[1].at[0] = 300; g_menu = 0;
+    MlkPress(); CHECK(g_menu && !strcmp(g_page, "page.Training") && MlkTake() == 2 && MlkTake() == 0);  // the nearer one, once
+    CHECK(MlkOurs()); MlkPress(); CHECK(g_closed == 1 && !g_menu && !MlkOurs());  // again: closed
+    g_menu = 1; MlkPress(); CHECK(g_closed == 1 && g_menu); g_menu = 0;  // a menu opened by hand stays
+    MlkPress(); g_menu = 0; g_now += 3000; CHECK(!MlkOurs() && !MlkTake());
+    A[1].hp = 0; MlkPress(); CHECK(MlkTake() == 1); g_menu = 0; g_mlk_open = 0;
+#define NO(set, text) set; g_said[0] = 0; MlkPress(); CHECK(!g_menu && strstr(g_said, text) && !MlkTake())
+    NO(g_online = 1, "online"); g_tr.active = g_tr.practice = 1; MlkPress(); CHECK(g_menu); g_menu = g_mlk_open = 0; g_online = 0; MlkTake();
+    NO(g_tr.practice = 0, "not in a Boss Rush"); g_tr.active = 0;
+    NO(g_rf.session = 1, "Boss Rush"); g_rf.session = 0; NO(g_held = 1, "Boss Rush"); g_held = 0; NO(g_run = 1, "not in a Boss Rush run"); g_run = 0;
+    NO(g_opens = 0, "cannot open"); g_opens = 1;
+    A[0].hp = 0; NO((void)0, "no boss here");
+    CHECK(MlkSet(1) == 1 && !strcmp(g_saved, "Practice.MoveListKey=1") && MlkSet(0) == 0 && !strcmp(g_saved, "Practice.MoveListKey=0"));
+}
+static void Shipped(const char* path) {
+    FILE* f = fopen(path, "rb"); CHECK(f != 0); if (!f) return;
+    static char t[512 * 1024]; t[fread(t, 1, sizeof t - 1, f)] = 0; fclose(f);
+    int lines = 0; for (const char* p = t; *p; ++p) lines += *p == '\n';
+    memset(&g_mst, 0, sizeof g_mst);
+    const int n = MstLoadText(&g_mst, t, 0);
+    CHECK(n == lines - 2 && n == g_mst.n && n < 3000);  // all but the comment and the header, no move twice, room for what the player sees
+    CHECK(MstPhaseAction(&g_mst, 810814) != 0);  // Demon of Pride
+    // Rodrigo: his fire phase, its moves, and the attacks the game files as movement
+    const uint32_t R = 478923; const int c = MstFind(&g_mst, R, MstPhaseAction(&g_mst, R));
+    CHECK(c >= 0 && g_mst.r[c].id == 0x4E35 && g_mst.r[c].phase == MST_PHASE_FREE && !strcmp(g_mst.r[c].name, "Fire phase"));
+    static const uint16_t fire[] = {0x55F0, 0x5604, 0x5607, 0x59D8, 0x59D9, 0x61A8, 0x1911, 0x5726}, sword[] = {0x5208, 0x5212, 0x521C};
+    for (int i = 0; i < 8; ++i) { const int k = MstFind(&g_mst, R, fire[i]); CHECK(k >= 0 && MstUsedIn(&g_mst.r[k], MST_LOW) && !MstUsedIn(&g_mst.r[k], MST_NORMAL)); }
+    for (int i = 0; i < 3; ++i) { const int k = MstFind(&g_mst, R, sword[i]); CHECK(k >= 0 && MstUsedIn(&g_mst.r[k], MST_NORMAL) && !MstUsedIn(&g_mst.r[k], MST_LOW)); }
+    CHECK(MstIsAttack(R, 0x59D9) && MstIsAttack(R, 0x59D8) && MstIsAttack(R, 0x5604) && !MstIsAttack(R, 0x5208));
+}
+int main(int argc, char** argv) {
+    Fire(); Table(); Plans(); Counts(); Match(); SaveIt(); Key();
+    if (argc > 1) Shipped(argv[1]);
+    printf("move_states_test: %s\n", fails ? "FAILED" : "PASS");
+    return fails != 0;
 }

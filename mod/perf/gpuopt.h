@@ -36,7 +36,7 @@
 //   6. stats thread (every 30 s): gpuopt::StatusLine -> Log("stats/s gpuopt: ...").
 #pragma once
 #include "lever.h"
-#include "cmdlist_slots.h"
+#include "../shared/cmdlist_slots.h"
 #include <cstddef>
 #include <cstdint>
 
@@ -52,14 +52,13 @@ struct StartInfo : lever::Base {  // log, iniPath (lever.h)
     bool giMerge = false;                         // 1.7.29: gimerge (GIProbe / GIMerge) needs them too
     bool skipFx = false;                          // skipfx ([Debug] SkipFx diagnostic, cost-vs-looks) needs them too
     bool fgStamp = false;                         // #168566 FGS FgStamp = 3: first PSO of each command list (fgstamp.cpp)
-    bool shaderHot = false;                       // psoswap ShaderHot (fast-testing live shader A/B) rebinds PSOs through them
 };
 
 enum class State : uint8_t {
     Off = 0,       // [GpuOpt] Barriers = 0 and no trace: nothing installed
     Waiting,       // Start() ran, the hooks are not installed yet
     Active,        // hooks installed, batching on
-    Paused,        // hooks installed, batching off (Barriers = 2 or switched off live): counts only
+    Paused,        // hooks installed, batching off (Barriers = 2 or switched off live, or only World shading is on: then only its slots)
     Failed,        // install failed (see log); the game is untouched
     Standby,       // #180459: Barriers = 0 and nothing else needs the hooks: not installed (no per-call cost on the D3D12
                    // replay thread); SetBatching(true) installs them live (menu row / LiveCtl)
@@ -98,8 +97,6 @@ void Start(const StartInfo& info);
 // Installs the hooks now (idempotent; call from a thread that may create a throw-away D3D12 device, e.g. the osd's
 // install thread once the engine renders). Returns true when the hooks are in place.
 bool InstallNow();
-// [Look] color filter (psoswap_look.inc): PSO-bind slots through psoswap::HotMap while on; remembered until the install.
-void SetLookBind(bool on);
 
 // Actual presenting device only; no dummy/default-adapter inference.
 void ObserveVrsDevice(ID3D12Device* device);
@@ -109,10 +106,9 @@ bool SetVrsTuning(const char* key, const char* val, char* reply, size_t n);  // 
 int VrsBootMode();      // the mode the game started with; 0 = no VRS hooks this session
 bool VrsBootTracking(); // the game started with Selective's shader data and tracking
 void VrsSetLive(const vrsmenu::Values& v);  // no-op when VrsBootMode() is 0
-// #150571: is the default adapter (the one D3D12CreateDevice(nullptr) uses, as the game does) a UMA / integrated GPU?
-// 1 = UMA (APU handhelds: Ally, Legion Go, Steam Deck), 0 = discrete, -1 = unknown. Throw-away device straight from
-// d3d12.dll (not through the game's IAT hooks); call from a worker thread, never DllMain. Only picks a one-time ini default.
-int DefaultAdapterUma();
+// Is the game's GPU integrated (1) or discrete (0), -1 = unknown: gpuclass.h decides, on Windows and Proton. `log` gets one line the
+// first time. Creates a throw-away device the first time; from a worker thread, never DllMain.
+int DefaultAdapterUma(void (*log)(const char* fmt, ...));
 State GetState();
 const char* StateName(State s);
 void SetBatching(bool on);          // live; off = pass-through (pending batches still get emitted at their next flush);

@@ -1,236 +1,230 @@
-# Nioh 3 Engine
+# Nioh 3 Engine / Mod Forge
 
-[![Mod downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FAhmxdNYC%2FNioh-3-Engine%2Fbadges%2Fmod-downloads.json&cacheSeconds=3600)](https://github.com/AhmxdNYC/Nioh-3-Engine/releases) [![Latest release](https://img.shields.io/github/v/release/AhmxdNYC/Nioh-3-Engine?label=latest)](https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest) [![Player reports solved](https://img.shields.io/endpoint?cacheSeconds=3600&url=https%3A%2F%2Fraw.githubusercontent.com%2FAhmxdNYC%2FNioh-3-Engine%2Fbadges%2Freports-solved.json)](https://github.com/AhmxdNYC/Nioh-3-Engine/issues?q=is%3Aissue+label%3Amod-report) [![Crashes solved](https://img.shields.io/endpoint?cacheSeconds=3600&url=https%3A%2F%2Fraw.githubusercontent.com%2FAhmxdNYC%2FNioh-3-Engine%2Fbadges%2Fcrashes-solved.json)](https://github.com/AhmxdNYC/Nioh-3-Engine/issues?q=is%3Aissue+label%3Acrash-report)
+**Free mods for Nioh 3 on PC: boss practice, new fight modes, combat meters, outfits, performance fixes, and a full mod manager built to run and manage other Nioh 3 mods too.**
 
-> **Warning: this mod has NOT been tested in online co-op.** Use it offline, or at your own risk online. Back up your saves first.
+[![Download for Windows](docs/images/download-windows.svg)](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/latest/download/Nioh3-Setup.exe)
+[![Download for Linux, Steam Deck and ROG Ally](docs/images/download-linux.svg)](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/latest/download/Nioh3-Setup-Linux.pyz)
 
-Open-source engine fixes, boss practice add-ons and reverse-engineering research for **Nioh 3 on PC (Steam, game version 2.02)**.
+[**Website & Bug Reports**](https://nioh3-mod-feedback.vercel.app/) · [All Releases & Manual Zips](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/latest)
 
-> **Unofficial fan project.** Not affiliated with, endorsed by or supported by Koei Tecmo or Team Ninja.
-> **No game files are included** in this repository or its downloads (no executable, archives, shaders, dumps or saves).
-> **We do NOT condone piracy. You MUST own a legal copy of Nioh 3 (Steam) to use this mod.**
-> Back up your saves before installing any mod.
-> What was deliberately left out: [PUBLIC_EXCLUSIONS.md](PUBLIC_EXCLUSIONS.md).
+1. Close Nioh 3 and download the installer for your system.
+2. **Windows:** double-click `Nioh3-Setup.exe`. **Linux:** run `python3 Nioh3-Setup-Linux.pyz`. It finds the game through Steam and backs up your saves first.
+3. Start the game and press **F10**, or **Start three times** on a controller, to open the mod menu.
 
-## Features
+![Nioh 3 Mod Forge, the mod manager: a list of Nioh 3 mods with an on/off switch for each](docs/images/mod-forge-mods.png)
 
-Everything works in the game's memory while it runs. Close the game and it is gone. Each patch turns on only when its
-own bytes are in that game file. A patch whose bytes moved stays off.
+> **Play offline.** These mods are not tested in online co-op. This is an unofficial fan project; you need your own copy of Nioh 3 on Steam.
 
-**Nioh3EngineFix** (engine fix, [`mod/Nioh3EngineFix/`](mod/Nioh3EngineFix/), version 1.8.40 in this source)
-- **Real game speed when the update thread is CPU-limited.** Stock Nioh 3 slows the game down when its update thread
-  cannot keep the cap's tick rate (CPU-limited; e.g. 108 ticks/s at the 120 cap = 90 % speed). When only the GPU limits,
-  stock already runs at full speed (the update thread paces itself; you see uneven ticks per frame, not slow motion) and
-  VRR changes nothing. With the mod each update tick advances by its real interval down to a floor (48 ticks/s at the
-  120 cap, 24 at 60). Below the cap the step can reach 2.5x the cap's step while the engine's tier flags stay at the
-  cap, a combination stock never runs. Pauses itself online.
-- **Much faster loading under Proton / Linux** (ROG Ally X: about 96 s -> 38 s per save load, measured on 1.7.23-1.7.25 by chaining two tests; not re-run on the current build). Windows loading is unchanged.
-- **Less wasted CPU and power.** Engine threads that spin while waiting are made to sleep; this matters most on handhelds.
-- **Optional Extra Performance presets** (off by default, change the look): about +3 % fps with Performance (small image
-  changes) and +10 % with Potato (visibly coarser fog, no ambient occlusion; measured on 1.7.59), when the GPU is the
-  limit. No gain when CPU-bound (pc2: about 0).
-- **Frame generation crash guard for Proton: OFF by default** (`[Patches] FGC = 0`; set `FGC = 1` to turn it on). It
-  skips a game copy job that crashes when its texture is missing (vkd3d-proton #2845). It stays off by default on
-  purpose: crash logs from frame generation tell us what breaks.
-- **In-game mod menu** (F10, Esc x3, or triple-tap Start): every fix switchable live, plain-language help per row,
-  tab bar with LB/RB, FPS / frame-time overlay, controller and input display.
-- **Game HUD toggles:** hide the whole HUD or single parts (health/Ki, shortcuts, style, stance, guardian, Amrita,
-  money, enemy health bars, lock-on marker).
-- **Save files page:** switch between save sets with verified backups, from the menu or the title screen.
-- **Reverse Mods:** one menu row turns the mod off (or back on) for the next start; installers also ship
-  "Restore Vanilla Game" and "Put the mod back" shortcuts (Windows and Linux).
-- **Diagnostics:** hitch logger, load-time stats, GPU/CPU profilers, and a crash/issue report file.
+[Website](https://nioh3-mod-feedback.vercel.app/) · [Mod Forge](#mod-forge-the-nioh-3-mod-manager) · [Other mods support](#works-with-other-nioh-3-mods) · [All mods](#all-mods) · [Mod Combos](#mod-combos) · [Share with codes](#share-with-codes) · [Does it work for me?](#compatibility) · [Uninstall](#turn-off-or-uninstall) · [Help](#help) · [For developers](#for-developers)
 
-**Nioh3BossRematch** ([`mod/Nioh3BossRematch/`](mod/Nioh3BossRematch/), add-on 1.5.6): refight bosses you have
-already beaten from an overlay menu, spawning in the boss arena, plus Boss Matches; optional boss-fight logger for modders.
+## Plans for the future
 
-**Nioh3Training** ([`mod/Nioh3Training/`](mod/Nioh3Training/)): boss practice tools: per-boss move lists with move
-toggles, frame meter and Ki / I-frame ring meter, practice stats, boss vitals and drills.
+Coming after 3.0:
 
-Each mod works on its own; together they share one `dinput8.dll` loader and one menu.
+| What | Progress |
+|---|---|
+| Enemy Encounters / AI update | about 90% |
+| Porting the Nioh 2 Samurai weapons | about 90% |
+| Porting the Nioh 2 exclusive bosses | about 90% |
+| Roguelike mode | possibly |
 
-**Do not install these mods together with Lyall's Nioh3Fix.** Both patch the same engine code (frame timing and menu
-input), and the combination is not supported.
+## Mod Forge, the Nioh 3 mod manager
 
-## What it looks like
+Mod Forge comes with the download and opens after the installation. It is the same program on Windows and Linux.
 
-![Nioh 3 with the mod menu, frame meter and overlays](docs/screenshots/in-game-overlays-and-menu.jpg)
+- **Install by dropping.** Drop a mod or an outfit on the window as you downloaded it: `.zip`, `.rar`, `.7z`, `.asi` or a folder.
+- **One switch per mod or modpack.** Turn single mods or whole modpacks on and off at once.
+- **Modpacks.** Drop in multi-mod archives or folders (including `pack.ini` / `modpack.ini`) and Mod Forge installs every mod with per-mod file tracking and groups them as one pack. You can also create, edit, rename, or ungroup your own custom modpacks, and packs show up neatly as grouped sub-tabs in the in-game mod menu.
+- **Outfits.** Wear Nioh 3 outfit mods, or drop in Nioh 1 and Nioh 2 outfit mods and Mod Forge converts them automatically. Choose which body parts an outfit shows and share outfit loadouts with a code.
+- **Settings and hotkeys.** Change them in one place. Keys used twice are shown.
+- **Finds trouble.** Warns when mods get in each other's way or a loader file is wrong.
+- **Saves and profiles.** Back up your saves with a name and get them back. Keep several sets of mods and settings.
+- **Launch, stop, restore.** Start or stop the game, or play it once without mods.
+- **Updates.** Looks for new versions and installs them when you say so.
+- **Uninstall.** Removes the mods and lists first what goes and what stays.
 
-A live capture from the 1.7.86 build (Windows, 2560x1440, 120 fps): the in-game **mod menu** open on *Display > Game HUD*
-(right; every part of the game HUD has its own hide switch plus a master switch, here the whole HUD is hidden), the
-**FPS / frame-time overlay** (top left: FPS, frame generation state, frame time, game speed factor), the **controller
-display** (faint Xbox-style pad, top left), the **input display** (frame counts and pressed buttons, left), and the Training
-**frame meter** (bottom: PLAYER and I-FR rows with startup / active / recovery frames and the colour legend).
+| Hotkeys | Outfits |
+|---|---|
+| ![Mod Forge hotkeys page: every Nioh 3 mod shortcut with a button to change it](docs/images/mod-forge-hotkeys.png) | ![Mod Forge outfits: drop Nioh 3, Nioh 2 or Nioh 1 outfit mods here](docs/images/mod-forge-outfits.png) |
 
-### More of the mod menu
+### Works with other Nioh 3 mods
+
+Mod Forge is built to manage community mods alongside our pack — including `.asi` plugins, Skill Mod, Cancel Mod, ReShade, OptiScaler, and outfit mods — without manual file renaming:
+
+- **Drop and go (single mods & modpacks).** Drag in `.zip`, `.rar`, `.7z`, `.asi`, `.dll`, folders, or multi-mod packs (`pack.ini` / `modpack.ini`) and Mod Forge sorts files into the right spots automatically and tracks which files belong to each mod.
+- **Automatic loader & DLL conflict fixes.** If two mods ship competing `dinput8.dll` / `dxgi.dll` / ASI loaders (for example ReShade, OptiScaler, Skill Mod, or Cancel Mod), Mod Forge keeps one ASI loader active, routes conflicting DLLs safely with reversible backups, and warns on feature clashes. (Auto-fix is on by default and can be toggled off.)
+- **Live settings, hotkeys, and in-game menu tabs.** Community mods with `.ini` or `.yaml` configs are discovered automatically — giving them their own tab in the **in-game mod menu** and in **Mod Forge** so you can toggle them on/off, tweak settings live, reset defaults, and spot conflicting hotkeys in one place.
+- **Outfit conversion & safe backups.** Drop in Nioh 3, Nioh 2, or Nioh 1 outfit mods; Mod Forge converts older outfits automatically, lets you toggle individual body parts, and restores original game files cleanly when disabled.
+- **Never wiped by updates or uninstall.** Updating or removing our pack always leaves your other mods and saves untouched.
+
+## All mods
+
+Everything is in the main installer above — or grab a **standalone pack** or **single mod ZIP** below. Every standalone ZIP includes the loader (`dinput8.dll` + `Nioh3Engine.asi` + `Common/Core.dll`), the **F10** in-game mod menu, and all helper tools it needs, and updates automatically on every release.
+
+### Download packs
+
+| Pack | What's inside | Download |
+|---|---|---|
+| **Nioh 3 Engine Fix** | Engine Fix, Fast Loading & Asset Streaming, Frame Pacing & 120 FPS, Shader Optimizer & VRS, Diagnostics. | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Pack-EngineFix.zip) |
+| **Engine Fix Side Mods** | All gameplay, combat, boss modes, meters, visual, and quality-of-life side mods in one pack. | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Pack-SideMods.zip) |
+| **Boss Practice & Fight Modes** | Training, Boss Rush, Combo Trials, Carnage Select, Jumpscare, Boss Insert. | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Pack-BossModes.zip) |
+| **Combat Pack** | Soul Cores, Combat Flow, Heavier Movement. | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Pack-Combat.zip) |
+| **Meters & Displays Pack** | Frame Meter, DPS Meter, Style Meter, Attack Names, Arts Proficiency HUD. | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Pack-Meters.zip) |
+| **Visuals & Camera Pack** | Outfits, Combat Colors, Color Filters & Look, Weather & Time of Day, Camera Customization. | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Pack-Visuals.zip) |
+| **Quality of Life Pack** | Saves, Less Waiting, Audio, Mod Combos. | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Pack-QoL.zip) |
+
+**New** = not in version 2.0.29. **Off** = changes nothing until you turn it on or pick a value. **In progress** = not in this version yet, see [Plans for the future](#plans-for-the-future).
+
+### Boss practice and fight modes
+
+| Mod | What it does | Note | Download |
+|---|---|---|---|
+| **Training** | Practice lab, boss and enemy summons, move picker, freeze & frame-step, start again at once. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-Training.zip) |
+| **Boss Rush** | Fight one boss, or a run of bosses back to back, with difficulties and best times. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-BossRush.zip) |
+| **Roguelike** | Clear room after room until you die, or play a Boss run with a card after each boss. | In progress | Not out yet |
+| **Combo Trials** | Record a combo, play it back step by step and share it with a code or small file. | New | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-ComboTrials.zip) |
+| **Carnage Select** | Start Battlefield of Carnage at the floor you want. Needs DLC 2. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-Carnage.zip) |
+| **Enemy Encounters** | Enemies that fight as a group, flank you and punish openings, with extra enemies and ambushes. | In progress | Not out yet |
+| **Jumpscare** | A small chance that a pack of bosses appears around you. | Off | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-Jumpscare.zip) |
+
+### Combat
+
+| Mod | What it does | Note | Download |
+|---|---|---|---|
+| **Soul Cores** | Use your soul core's yokai form. On from the start; you can switch it off for each core. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-SoulCores.zip) |
+| **Combat Flow** | Break off your attacks with a dodge, Mist or a block (dodge and Mist are on from the start). Guardian Spirit attack speed. Extra Weapons: a third weapon for each style, off at first. | New | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-CombatFlow.zip) |
+| **Heavier Movement** | Less floaty jumps and falls. Also animation speed, turn speed and hit stop. | New, Off | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-HeavierMovement.zip) |
+
+### Meters and displays
+
+| Mod | What it does | Note | Download |
+|---|---|---|---|
+| **Frame Meter** | Shows startup, active and recovery frames, as in a fighting game. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-FrameMeter.zip) |
+| **DPS Meter** | Shows your damage per second. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-DpsMeter.zip) |
+| **Style Meter** | Rates how you fight, with a result card after a boss. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-StyleMeter.zip) |
+| **Attack Names** | Lists your attacks by name as you do them. | Off | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-AttackNames.zip) |
+| **Arts Proficiency HUD** | Shows your Arts Proficiency time and level. | Off | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-ArtsProficiency.zip) |
+| **Controller and input display** | Shows your pad and the buttons you pressed. Part of the mod menu. | Off | Included in every ZIP |
+
+### Looks
+
+| Mod | What it does | Note | Download |
+|---|---|---|---|
+| **Outfits** | Change your outfit mods inside the game, whole or piece by piece. On Linux not tested in the game yet. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-Outfits.zip) |
+| **Combat Colors** | Your own colours for slashes, Ki Pulse, martial arts and other effects. | New, Off | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-CombatColors.zip) |
+| **Color Filters & Look** | Colour grading, tone, warmth and sharpness presets. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-ColorFilters.zip) |
+| **Weather & Time of Day** | Choose the weather and the time of day. | Off | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-Weather.zip) |
+| **Camera Customization** | Distance, angle, field of view, floor margin and how hard lock-on turns the camera. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-CamKi.zip) |
+| **Hide HUD** | Hide the whole game HUD or single parts. Part of the mod menu. | Off | Included in every ZIP |
+| **Particle Reducer** | Fewer sparks, embers and smoke, so you see the fight better. | Off | Included in Engine Fix |
+
+### Quality of life
+
+| Mod | What it does | Note | Download |
+|---|---|---|---|
+| **Saves** | Named copies of your save, and switching between them at the title screen. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-Saves.zip) |
+| **Less Waiting** | Skip the start logos and the button press after a load; retry sooner after a defeat. | Off | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-SkipLoadPrompt.zip) |
+| **Audio** | Custom audio options and sound hooks. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-Audio.zip) |
+| **Mod Combos** | Turn the bonuses that two mods give together on or off. | New | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-ModCombos.zip) |
+
+### Performance
+
+| Mod | What it does | Note | Download |
+|---|---|---|---|
+| **Nioh 3 Engine Fix** | Keeps the game at real speed when your processor can't hold the frame rate, and cuts wasted processor work. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-EngineFix.zip) |
+| **Fast Loading & Asset Streaming** | Shorter loads on Linux and handhelds. Windows load times stay about the same. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-Streaming.zip) |
+| **Frame Pacing & 120 FPS** | Settings for even frames and the 120 fps mode. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-FramePacing.zip) |
+| **Shader Optimizer & VRS** | Variable Rate Shading (VRS) and settings that trade picture quality for speed. | Off | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-FpsShaders.zip) |
+
+**What to expect:** more fps on some PCs and none on others. It depends on whether your processor or your graphics card is the limit. On a ROG Ally X (Linux, Proton), one of the loading fixes took the same load from 96.0 to 47.3 seconds, and from 98.9 to 50.1 in a second test. Both were done with an older version and not repeated on a current one. All results, also the bad ones: [benchmarks](docs/BENCHMARKS.md), [performance changes](docs/PERFORMANCE_CHANGES.md) and [the Nioh 3 performance guide](docs/NIOH_3_PERFORMANCE.md).
+
+### Tools
+
+| Tool | What it does | Note | Download |
+|---|---|---|---|
+| **Mod menu** | All mods in one menu inside the game, for keyboard and controller. | | Included in every ZIP |
+| **Reports** | Send us a problem from the menu. Nothing is sent until you turn on "Share data". | Off | Included in every ZIP |
+| **Performance & Freeze Diagnostics** | Writes down details when the game freezes or crashes, for your report. | | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-Diagnostics.zip) |
+| **Boss Insert** | For modders: puts a boss into a mission. | Off | [ZIP](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/download/mods-latest/Nioh3-Mod-BossInsert.zip) |
+
+### Mod Combos
+
+Turn on two mods that work together and you unlock optional cross-mod bonuses. Every combo has its own toggle (and settings, if any) under the **Mod Combos** tab in the game menu and in Mod Forge:
+
+| Mods | Bonus |
+|---|---|
+| **Boss Rush + Weather & Time of Day** | Random weather for each fight of a run. |
+| **Boss Rush + Style Meter** | Style rank card after a boss fight and final score after a run. |
+| **Combat Colors + Style Meter** | Slash colors shift with your style rank from S and up (Martial Arts and Spirit attacks keep your custom color). |
+| **Camera Customization + Soul Cores** | Camera adjusts to follow large Soul Core forms. |
+| **Style Meter + Soul Cores** | Style points for the yokai forms triggered by Soul Cores. |
+
+### Share with codes
+
+Share setups with friends by copying a short text code to your clipboard and pasting it in. If you paste a code in the wrong place, the menu or Mod Forge tells you which mod it belongs to and where to paste it:
+
+| What you can share | Where to copy / paste |
+|---|---|
+| **Boss Rush runs** | In game: *Boss Rush → A run → Saved runs and codes* |
+| **Combo Trials** | In game: *Combo Trials → Play a trial* (or share the `.trial` file) |
+| **Fight options** | In game: *Fight options* in Training or Boss Rush |
+| **Combat Colors** | In game: *Combat Colors → My looks and codes* |
+| **HUD layouts** | In game: *HUD layout* in the mod menu |
+| **Outfits** | Mod Forge: *Mods → Modded Outfits → Copy / Paste outfits code* (includes one-click undo) |
+
+## Compatibility
 
 | | |
 |---|---|
-| ![Training tab](docs/screenshots/menu-training-tab.jpg) **Training tab** - train here, summon a boss, freeze / step a fight, reset fight, boss matches. The overlay shows the input display and the ring frame meter. | ![Optimize tab](docs/screenshots/menu-optimize-tab-boss-ring-meter.jpg) **Optimize tab** against Minamoto no Yoritomo - performance presets (CPU / GPU / Game / Frame Gen), with the **ring frame meter** showing PLAYER and BOSS frame data and the colour legend. |
-| ![Display tab](docs/screenshots/menu-display-tab-ps-pad-row-meter.jpg) **Display tab** - controller overlay (here a PlayStation pad), frame meter, input display, FPS, time of day, weather, Game HUD. The bottom bar is the **row-style frame meter**. | ![Game HUD](docs/screenshots/menu-game-hud-submenu.jpg) **Game HUD sub-menu** - a master switch plus one switch per HUD element (health / ki, style crest, stance, item shortcuts, guardian spirit, amrita, money, boss bar, minimap, enemy health bars, lock-on marker). |
-| ![Camera tab](docs/screenshots/menu-camera-tab.jpg) **Camera tab** - move the camera left / right / up / down, distance and lens, with a one-press reset to the default camera. | ![Saves page](docs/screenshots/menu-saves-page.jpg) **Saves page** on the title screen - "Choose save data" lists your save files with a check mark on the one in use; switch, back up, refresh or open the saves folder. |
+| **Game** | Nioh 3 on Steam, version **3.01.01** (DLC 2). Our code search is also tested on the files of 3.00.02, 3.00.01 and 2.02. A feature that doesn't find its place in another version stays off. |
+| **Windows** | Tested on two PCs with AMD processors and AMD graphics cards. |
+| **Linux** | Tested on a ROG Ally X (Bazzite, Proton). Steam Deck: should work, not tested by us. |
+| **NVIDIA, Intel** | Not measured by us. See the [hardware from player reports](docs/NIOH_3_PERFORMANCE.md#hardware-from-player-reports). |
+| **Online co-op** | **Not tested.** Many mods turn themselves off online, but not every one. Play offline. |
+| **Other mods** | Avoid combining with other mods that patch the same engine code, framerate caps, or loader hooks. Mod Forge checks for common file clashes and keeps one ASI loader active. |
+| **PS5** | Doesn't work. PC only. |
 
-## Install
+**Antivirus warning?** Our files are not signed, and they change the game's memory while it runs. Some antivirus programs flag that as a possible threat. Download only from this page. You can compare each file with `SHA256SUMS.txt` in the release, and all the source code is here. Windows may ask first because the installer is not signed: choose **More info**, then **Run anyway**. Smart App Control can block the mods without a message.
 
-Releases are on the [**Releases**](../../releases) page. The player guide (Windows and Proton / Steam Deck / ROG Ally,
-automatic save backups, uninstall) is [release/USER_GUIDE.md](release/USER_GUIDE.md). In short: close the game,
-extract the zip, run `Install-Mod.cmd --game-dir "<Nioh 3 folder>"` (Windows) or
-`sh install-mod.sh --game-dir ... --proton-prefix ...` (Linux), and on Proton add the launch option
-`WINEDLLOVERRIDES="dinput8=n,b" %command%`.
+**Your files:** `Nioh3.exe` is never changed. Outfits and optional shaders do change game files; Mod Forge keeps the originals and puts them back.
 
-Free wins you can do yourself: turn **FPS dynamic adjustment** OFF in the game's settings, run your desktop at the
-monitor's full refresh rate (the 120 fps option is hidden below 118 Hz), and turn on **Resizable BAR / SAM** if your GPU supports it.
+## Turn off or uninstall
 
-### Antivirus / Windows Defender False Positives
+- **For a while (inside Mod Forge):** open **More → Disable all mods** to switch everything off and remember what was enabled, or **More → Launch Vanilla** to play once without mods (**More → Restore Mods** brings them back).
+- **For a while (without Mod Forge):** in game, trigger **Reverse Mods** twice in the mod menu, or close the game and run `Restore Vanilla Game.cmd` in `Nioh3Engine` (Linux: `restore-vanilla.sh`). `Put the mod back.cmd` (`put-mod-back.sh`) turns the mods on again.
+- **Uninstall completely:** close the game, open Mod Forge and choose **Uninstall** at the bottom of the sidebar (or **More → Uninstall...**). It works even if the mods or their files are broken. Pick **Remove our mods, keep my settings** (keeps your settings, records and outfits for a future install) or **Remove everything of ours**. Mod Forge previews everything that goes away, what game files come back and what stays before asking you to confirm, and sends removed files to the Recycle Bin / Trash (or a `Nioh3 mods removed <date>` folder).
 
-Because `Nioh3EngineFix.asi` is an unsigned open-source DLL that patches `Nioh3.exe` in memory at runtime, Windows Defender's cloud machine learning (e.g. `Trojan:Win32/Bearfoos.A!ml` or `Wacatac!ml`) or third-party antivirus software may occasionally flag a brand-new release before its file hash builds reputation.
+Your saves, their backups and mods by others are never touched. Game files changed for outfits or shaders are restored automatically (if a saved original is missing, Mod Forge asks you to verify game files in Steam first). If you set a launch option in Steam, clear it yourself. Mod Forge doesn't start? Run the installer again and uninstall from it, or remove it [by hand](release/USER_GUIDE.md#uninstall).
 
-- Every release ships with **`SHA256SUMS.txt`** on the GitHub Releases page so you can verify the exact SHA-256 hash of every `.asi` and `.exe` (`Get-FileHash Nioh3EngineFix.asi -Algorithm SHA256`), and 100% of the C++ / C# source code is public right in this repository.
-- If Defender quarantines `Nioh3EngineFix.asi`: open **Windows Security → Virus & threat protection → Protection history**, select the entry, and choose **Actions → Allow on device** (or exclude your `Nioh3` game folder).
+## Help
 
-## Performance: honest numbers
+- **Nothing happens in the game?** Look at [the problem table in the player guide](release/USER_GUIDE.md#problems).
+- **Found a bug?** Use **Report** in the mod menu, or [open an issue](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/issues).
+- **Installer doesn't work?** Get the zip for manual installation (Windows or Linux) from the [latest release](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/latest) and unpack it into the game folder, next to `Nioh3.exe`.
+- **More fps for free:** turn **FPS dynamic adjustment** off in the game's settings, and turn on Resizable BAR if your PC has it. [How to](release/USER_GUIDE.md#in-game-settings-that-matter)
 
-Every number is backed by a capture: [docs/BENCHMARKS.md](docs/BENCHMARKS.md) (controlled A/B results and the
-retracted early claims) and [docs/final-bench/report.md](docs/final-bench/report.md) (final build, 2026-10-24).
-Why the game runs badly, every optimization tried (including the failures), and what is still open:
-[docs/WHY_NIOH_RUNS_BADLY.md](docs/WHY_NIOH_RUNS_BADLY.md).
+## For developers
 
-Final bench, Yoritomo fight, average presented fps, two chunks per arm ("pure-perf" = same-picture fixes only,
-"full" = also the optional visual presets):
+All source code is here, with more than 16,000 named functions of the game's engine.
 
-| Device | FG | Stock | Pure-perf | Full |
-|---|---|--:|--:|--:|
-| PC: Ryzen 5 7600X + RX 9070, 1440p, Windows | off | 75.84 | 98.46 (indicative, see caveats) | 98.78 |
-| PC: same | on | 141.42 | 144.41 | 151.58 |
-| PC2: Ryzen 5 5600X + RX 6650 XT, Windows (slow 0.8 GB/s GPU link) | off | 41.72 | 46.87 | 47.32 |
-| PC2: same | on | 77.07 | 73.59 | 74.30 |
-| ROG Ally X, Bazzite / Proton | off | 34.63 | 32.58 | 39.02 |
-| ROG Ally X, same (displayed fps) | on | 42.06 | 44.65 | 52.38 |
+- [How it is built](docs/dev/ARCHITECTURE.md) and [setting up](docs/engineer/README.md)
+- [Performance changes](docs/PERFORMANCE_CHANGES.md), [benchmarks](docs/BENCHMARKS.md) and [the Nioh 3 performance guide](docs/NIOH_3_PERFORMANCE.md)
+- [Symbol database](symbols/) for Ghidra, IDA and x64dbg, and [research notes](research/)
+- [How to help](CONTRIBUTING.md), [open work](TODO.md) and [what is left out here, and why](PUBLIC_EXCLUSIONS.md)
 
-Caveats: two chunks per arm (n = 2) in one fight, no error bars or confidence intervals, so no row here is a
-statistically significant result; the Ally chunks vary widely (Ally FG off: pure-perf -5.9 % and full +12.7 % are both
-inside chunk noise; CPU power unchanged); on PC2 with FG on stock is ahead. Ally "stock" = the mod installed with every
-optimization switched off, not a clean game. The PC FG-off gap (+29.8 %) is indicative only: n = 2, not reproduced,
-and the earlier controlled same-picture A/B on the PC found 0 to +2.5 %. We plan to re-measure with at least 5
-interleaved runs per arm before quoting headline numbers. Tested on AMD hardware only (two Windows PCs and a ROG Ally X); NVIDIA, Intel Arc and Intel CPUs are
-untested. Reports from other hardware are welcome; please attach `Nioh3EngineFix.log`.
+## Credits
 
-## Repository layout
+Made by [AhmxdNYC](https://github.com/AhmxdNYC) with [Zack7214](https://github.com/Zack7214) (Carnage Select, Attack Names, boss features) and [Hennadiy1](https://github.com/Hennadiy1) (Enemy Encounters). Move names from [Nioh 3 Skill Mod](https://www.nexusmods.com/nioh3/mods/185) by Bonhomme, used with permission.
 
-| folder | what it is |
-|---|---|
-| [`mod/`](mod/) | all mod source and offline tests: Layout-2 `Nioh3Engine` loader + `Common/Core.dll`, `Nioh3EngineFix`, `Nioh3BossRematch`, `Nioh3Training`, `Nioh3CamKiProbe`, and modular sub-DLLs |
-| [`launcher/shrine/`](launcher/shrine/) | **Nioh 3 Mod Forge** — Windows + Linux/SteamOS mod manager (drag-and-drop ASI/DLL/Skins, unified Settings & Keybinds, DLC2 compat & conflict auto-fix) |
-| [`tools/modder/`](tools/modder/) | **For other modders:** standalone Address Matcher & AOB Generator (`nioh3_address_matcher.py`) — port code + global RVAs across patches, generate unique AOBs, audit broken patterns, and diff struct offsets (zero dependencies) |
-| [`release/`](release/) | installer, uninstall/restore scripts, packaging and release checks, player guide |
-| [`tools/saves/`](tools/saves/) | the save-file helpers the engine fix's Saves page uses (built into the package by `build.bat`) |
-| [`symbols/`](symbols/) | symbol database: about 16,000 named functions, globals and structs in `Nioh3.exe` v2.02 (RVAs only), with x64dbg / IDA / Ghidra scripts |
-| [`research/`](research/) | our reverse-engineering notes: renderer (all 11 packages), frame timing, loading, jobs, profiles |
-| [`docs/engineer/`](docs/engineer/) | **start here if you are joining as a developer**: setup, symbol database, every mod feature, tests, play-as-a-boss brief |
-| [`docs/`](docs/) | benchmarks, final bench charts, why-it-runs-badly report, code map, engine subsystem write-ups, progress charts |
-| [`examples/update-check/`](examples/update-check/) | for other tools: check for a new release (GitHub API + mirror), Python and Node examples |
-| [`tools/progress/`](tools/progress/) + [`data/`](data/) | scripts and our own address tables that build every chart and the code map from your own copy of the game |
+Included and third-party open-source projects:
 
-## Decompilation progress
+- **[Ultimate ASI Loader](https://github.com/ThirteenAG/Ultimate-ASI-Loader)** by [ThirteenAG](https://github.com/ThirteenAG) (MIT) — loads `.asi` mods (`dinput8.dll`).
+- **[Avalonia UI](https://github.com/AvaloniaUI/Avalonia)** (MIT) — powers Mod Forge on Windows and Linux.
+- **[libdeflate](https://github.com/ebiggers/libdeflate)** by [Eric Biggers](https://github.com/ebiggers) (MIT) — fast decompression for Fast Loading & Asset Streaming.
+- **[stb](https://github.com/nothings/stb)** (`stb_truetype`, `stb_image`, `stb_image_write`, public domain / MIT) — text and image rendering in the in-game menu.
+- **[Selawik](https://github.com/microsoft/Selawik)** by Microsoft (SIL OFL 1.1) — in-game menu font.
+- Controller overlay artwork by skyqyzm (MIT).
 
-![functions named](https://img.shields.io/badge/functions%20named-6.00%25%20(12679/211206)-orange) ![perf CPU time named](https://img.shields.io/badge/perf%20CPU%20time%20named-100%25-brightgreen) ![GPU passes mapped](https://img.shields.io/badge/GPU%20passes%20mapped-59/59-green) ![renderer understood](docs/progress/renderer_badge.svg)
+This work builds on many other mods, tools and articles: [all credits](CREDITS.md).
 
-**In plain words:** 12,679 of the game's 211,206 functions (6 %) have real names so far. Those names cover all of the
-CPU time we measured in our profiles, and every GPU pass we captured (59 of 59) points at the engine code that runs it.
-The full-game chart stays mostly grey on purpose: we name code that matters for performance first, not the whole game.
-This is understanding the engine, not a full source rebuild. Charts as of 2026-10-11, regenerated from `symbols.tsv`.
-
-How to read these numbers: the 6 % counts every name, including machine-made template names (about 3,000
-`ScalarDeletingDtor_*` and 1,100 `CallIfSet_*`, plus other shape-based names), so hand-written names are a smaller
-share. The renderer percentage includes four very large `EnvParamSchemaFieldSwitch_A-D` functions (about 7 points).
-"100 % of profiled CPU time" covers only the published top rows of our profiles, not every sample.
-
-### The whole game
-
-Every function in `Nioh3.exe`, grouped by what the code is for ([docs/code-map.md](docs/code-map.md)). Block size =
-code size; green = has a real name, grey = not named yet.
-
-![Full game decompilation progress](docs/progress/full_game.svg)
-
-### The code that costs CPU time
-
-Only the functions that show up in our CPU profiles (ROG Ally + PC, self time). Block size = share of profiled time.
-
-![Performance-relevant decompilation progress](docs/progress/performance.svg)
-
-### GPU time
-
-One GPU capture on the ROG Ally, the 118 most expensive shader buckets (20.7 ms of a 30.1 ms frame). Caveat: the
-30.1 ms is a mean over 27 title/menu windows (16.5-20.7 ms) and 11 gameplay windows (mean 62.7 ms); no window is near
-30 ms, so the figure is not a gameplay frame. Area = time per frame. Green = shader/pass identified; blue = a faster replacement we kept in private tests (not distributed); red = a
-rewrite we tried and dropped. These are ranking numbers from a profiler, not isolated costs.
-
-![GPU time identified](docs/progress/gpu.svg)
-
-### The rendering engine
-
-The renderer on its own: 54,295 functions in 11 packages. **20.7 % of its code (by bytes) is understood.**
-
-![Rendering engine decompilation: % understood by package](docs/progress/renderer_understood.svg)
-
-| Package | Functions | Code | Understood (bytes) |
-|---|--:|--:|--:|
-| 01 backend (D3D12) | 4,931 | 1,494 KB | 12.1 % |
-| 02 materials | 6,694 | 1,575 KB | 9.4 % |
-| 03 lighting | 4,932 | 1,002 KB | 26.4 % |
-| 04 post-processing | 7,479 | 1,683 KB | 11.6 % |
-| 05 frame graph | 212 | 181 KB | 60.4 % |
-| 06 resources | 235 | 61 KB | 78.2 % |
-| 07 draw lists | 120 | 109 KB | 97.2 % |
-| 08 meshlet / geometry | 11,443 | 1,792 KB | 8.5 % |
-| 09 volumetrics | 7,041 | 2,830 KB | 42.9 % |
-| 10 effects | 5,613 | 1,312 KB | 11.3 % |
-| 11 UI | 5,595 | 944 KB | 12.9 % |
-| **Total** | **54,295** | **12,983 KB** | **20.7 %** |
-
-Core functions per package (bar = named; the thin bar = nearby functions only guessed to be renderer code):
-
-![Renderer decompilation progress](docs/progress/renderer.svg)
-
-Per-subsystem write-ups (what it does, data structures, hot addresses, threads, costs):
-[docs/subsystems/](docs/subsystems/).
-
-
-## Currently open
-
-Contributor to-do list by area: [TODO.md](TODO.md).
-
-As of 2026-10-29. See section 5 of [docs/WHY_NIOH_RUNS_BADLY.md](docs/WHY_NIOH_RUNS_BADLY.md) for the full list with expected gains.
-
-- First-sight PSO compile hitches (the PSO journal prewarm is built, default off, and promising).
-- The single D3D12 replay (dispatcher) thread is the CPU wall on mid-range PCs; frame overlap stays **NO-GO**.
-- Ally loading: the remaining Continue window is engine readiness gates, not disk.
-- Decompilation of the least understood renderer packages (meshlet, materials, effects, post-processing).
-
-## Help decompile the game
-
-Anyone can add names to the symbol database: no coding needed, just a disassembler and your own copy of the game.
-Everything we know is public: the names ([`symbols/`](symbols/)), the reasoning behind them ([`research/`](research/)),
-and the tools that draw the progress charts ([`tools/progress/`](tools/progress/)), so you can pick up exactly where we are.
-Setup, priorities and how to send a pull request: [CONTRIBUTING.md](CONTRIBUTING.md).
-
-
-## Building
-
-New developer? Read [docs/engineer/](docs/engineer/README.md) first.
-
-The engine fix and the rematch add-on build with MSVC (x64 C++ tools) and the Windows SDK: run `build.bat` in the
-mod's folder (it finds Visual Studio / Build Tools through vswhere). The Training add-on builds with zig's clang:
-`mod/Nioh3Training/build.sh` (`pip install --user ziglang`). Offline tests live in each mod's `tests/` folder; tests
-that check byte patterns need your own copy of the game executable, passed on the command line. Paths such as
-`C:\nioh3-engine\...` in test scripts are the maintainers' defaults; pass your own. `release/package_final.py` and
-`release/check_release.py` build and verify a release zip.
-
-## License and credits
-
-Code and documentation in this repository: [MIT](LICENSE). The overlay font in `mod/Nioh3EngineFix/src/osd_font.h` is
-derived from Inconsolata (SIL Open Font License 1.1). Controller display art: see
-`mod/Nioh3EngineFix/assets/padviz/CREDITS.txt` (CC BY 3.0 and MIT sources). The release zips include the Ultimate ASI
-Loader by ThirteenAG (MIT). Nioh 3 is a trademark of Koei Tecmo; this project uses no game assets.
-
-This work builds on many community mods, tools and write-ups: [CREDITS.md](CREDITS.md).
+Our code is under the [MIT license](LICENSE). No game files are included. Nioh 3 is a trademark of Koei Tecmo; this project is not connected with Koei Tecmo or Team Ninja.

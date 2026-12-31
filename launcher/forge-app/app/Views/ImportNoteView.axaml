@@ -1,0 +1,35 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:s="using:Shrine" x:Class="Forge.App.Views.ImportNoteView" x:DataType="s:ImportNotice">
+  <UserControl.Styles>
+    <Style Selector="Border#Box">
+      <Setter Property="Background" Value="{StaticResource panel}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource edge}"/>
+    </Style>
+    <Style Selector="Border#Box.good">
+      <Setter Property="Background" Value="{StaticResource okBgBanner}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource okEdge}"/>
+    </Style>
+    <Style Selector="Border#Bar"><Setter Property="Background" Value="{StaticResource accent}"/></Style>
+    <Style Selector="Border#Box.good Border#Bar"><Setter Property="Background" Value="{StaticResource ok}"/></Style>
+    <Style Selector="Border#Box.warning Border#Bar"><Setter Property="Background" Value="{StaticResource warn}"/></Style>
+    <Style Selector="Border#Box.good TextBlock#Heading"><Setter Property="Foreground" Value="{StaticResource okText}"/></Style>
+    <Style Selector="Border#Box.warning TextBlock#Heading"><Setter Property="Foreground" Value="{StaticResource warnText}"/></Style>
+  </UserControl.Styles>
+  <Border Name="Box" BorderThickness="1" CornerRadius="{StaticResource radiusCard}" Margin="0,10,0,0" ClipToBounds="True" AutomationProperties.LiveSetting="Polite">
+    <StackPanel>
+      <Grid ColumnDefinitions="*,Auto" Margin="12,10">
+        <StackPanel>
+          <TextBlock Name="Heading" Text="{Binding Title}" FontWeight="SemiBold" FontSize="{StaticResource fontLabel}" TextWrapping="Wrap"/>
+          <ItemsControl ItemsSource="{Binding Lines}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String"><TextBlock Text="{Binding StringFormat='• {0}'}" Foreground="{StaticResource textMuted}" FontSize="{StaticResource fontNote}" TextWrapping="Wrap" Margin="4,3,0,0"/></DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+        <Button Grid.Column="1" Content="Dismiss" Padding="10,4" FontSize="{StaticResource fontNote}" VerticalAlignment="Top" Margin="12,0,0,0" Click="Dismiss"/>
+      </Grid>
+      <Border Height="2" Background="{StaticResource edgeFaint}">
+        <Border Name="Bar" RenderTransformOrigin="0,0.5"/>
+      </Border>
+    </StackPanel>
+  </Border>
+</UserControl>

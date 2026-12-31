@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The checks of the Mod Forge logic, for Windows and Linux: start it with "dotnet run" in this folder
+       The Windows app's own self-test compiles the same files (all but Main.cs), so each check runs in both builds. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>ForgeCoreTests</AssemblyName>
+    <RootNamespace>Shrine</RootNamespace>
+    <LangVersion>5</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../forge-core/ForgeCore.csproj" />
+  </ItemGroup>
+</Project>

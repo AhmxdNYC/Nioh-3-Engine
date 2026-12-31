@@ -6,9 +6,11 @@ import sys
 import tempfile
 
 source = training_source()
+# c600c1086 (Trips C1a): the arena place engine (ArenaNativeDuplicateOf) moved verbatim to the Trips tool
+trips = (Path(__file__).resolve().parents[2] / "tools" / "trips" / "trips_place.h").read_text(encoding="utf-8")
 
 
-def function(signature):
+def function(signature, source=source):
     start = source.index(signature + " {")
     end = source.index("{", start) + 1
     depth = 1
@@ -41,13 +43,11 @@ static int InSp(uint64_t a) { return a==owned; }
 static int Actors(uint64_t* out, int cap) { assert(cap); out[0]=actor; return live; }
 static DWORD GetTickCount(void) { return tick; }
 static void Delete(uint64_t a) { assert(a==actor); ++deletes; }
-static uint64_t Grva(uint32_t r) { assert(r==0x2BF7E8); return (uint64_t)&Delete; }
+static void ActorDelete(uint64_t a) { Delete(a); }
 '''
-for signature in (
-    "static void AddSummonRow(uint32_t mission, uint32_t chr, const char* id, const char* name)",
-    "static int ArenaNativeDuplicate(void)",
-):
-    fixture += function(signature) + "\n"
+fixture += function("static void AddSummonRow(uint32_t mission, uint32_t chr, const char* id, const char* name)") + "\n"
+fixture += function("static int ArenaNativeDuplicateOf(uint32_t placement, uint32_t chr, int world, const char* tag)", trips) + "\n"
+fixture += function("static int ArenaNativeDuplicate(void)", trips) + "\n"
 fixture += r'''
 int main(void) {
     AddSummonRow(0, 91, "S91", "Boss"); AddSummonRow(0, 91, "S91", "Boss");

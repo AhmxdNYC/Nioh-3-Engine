@@ -1,6 +1,6 @@
 // human 2026-11-26: best style scores per boss. The top SC_KEEP boss result card scores of each boss (or boss pair), with the mod build that
-// scored them, kept in <game>\Nioh3Training_scores.tsv (local only, never sent anywhere). The mod menu lists them (Style meter > Best scores)
-// and can delete one score or all of a boss's scores. Pure (no game access, no Win32 file calls); tests/style_scores_test.c.
+// scored them, kept in Nioh3StyleMeter_scores.tsv in the mod's own folder (local only, never sent anywhere). The mod menu lists them
+// (Style meter > Best scores) and can delete one score or all of a boss's scores. Pure (no game access, no Win32 file calls); tests/style_scores_test.c.
 // Glue: style_meter_game.h (ScRecordResult when a card is made, the Nioh3Training_Score* exports for the menu).
 //
 // Boss identity (key): the fight's boss character ids, sorted, "c:<hex>[+<hex>..]" (a duo or a second form = its own entry, same every time).

@@ -22,6 +22,7 @@ constexpr Def kDefs[] = {
     {0x2AC086, kCode, "80 BE 31 02 00 00 00 0F 10 86 50 02 00 00 F3 0F 7F 45 A7 74 19 0F 28 4D 87", 0, 0x0, 0, 0, 0, ""},  // camera.cpp
     {0x2AFC59, kCode, "83 65 D0 00 4C 8D 45 D0 48 8D 54 24", 0, 0x0, 0, 0, 0, ""},  // camera.cpp, probe.cpp
     {0x2B0E4C, kCode, "48 8B C4 48 89 58 08 48 89 70 10 48 89 78 18 4C 89 60 20 55 41 56 41 57 48 8D 68 C9 48 81 EC E0 00 00 00 F3", 0, 0x0, 0, 0, 0, ""},  // camera.cpp, probe.cpp
+    {0x2B2164, kCode, "80 BF FC 05 00 00 00 41 0F 28 F3 F3 41 0F 59 F2 F3 41 0F 59 C3 F3 0F 58 B7 A4 00 00 00", 0, 0x0, 0, 0, 0, ""},  // camera.cpp
     {0x3B4288, kCode, "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 56 48 81 EC A0 00 00 00 33 ED 0F 29 70 E8 48 8D", 0, 0x0, 0, 0, 0, ""},  // diag.cpp, probe.cpp
     {0x5A37D4, kCode, "40 53 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 48 8B 98 ?? ?? ?? ?? 48 85 DB 74 1D 48 8B 03 48 8B CB FF 90 00 01 00 00 84 C0 74 0D 48 8B 03 48 8B CB FF 50 48 84 C0 75 08 32 C0 48 83 C4 20 5B C3 B0 01 EB F6", 0, 0x0, 0, 0, 0, ""},  // probe.cpp, screen.cpp
     {0x8DAD94, kCode, "48 89 5C 24 10 55 48 8D AC 24 20 FF FF FF 48 81 EC E0 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 D0 00 00 00 0F 28 41 40 48 8D", 0, 0x0, 0, 0, 0, ""},  // camera.cpp, probe.cpp

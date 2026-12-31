@@ -16,9 +16,9 @@ using System.Windows.Controls;
 [assembly: AssemblyDescription("Mod manager, INI settings, keybind conflict resolver, and updater for Nioh 3")]
 [assembly: AssemblyCompany("nioh3-engine mods")]
 [assembly: AssemblyProduct("Nioh 3 Mod Forge")]
-[assembly: AssemblyCopyright("Open Source (https://github.com/AhmxdNYC/Nioh-3-Engine)")]
-[assembly: AssemblyVersion("2.0.31.0")]
-[assembly: AssemblyFileVersion("2.0.31.0")]
+[assembly: AssemblyCopyright("Open Source (https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge)")]
+[assembly: AssemblyVersion("1.9.34.0")]
+[assembly: AssemblyFileVersion("1.9.34.0")]
 
 namespace Shrine {
     static class Program {
@@ -28,48 +28,61 @@ namespace Shrine {
             Environment.Exit(RealMain(args));
         }
 
+        // The self-test and its pictures: a Nioh3.exe that happens to run on this PC (the real one, or the stand-in of the mods' own
+        // tests) is not looked at, signalled or ended. It put its "Nioh 3 running" badge into one of two pictures that must be the same.
+        static void NoGame() {
+            LiveBridge.GamePidsOverride = () => new int[0];
+            LiveBridge.EventNameOverride = "Local\\Nioh3Selftest_NoGame_" + Guid.NewGuid().ToString("N");
+        }
+
         static int RealMain(string[] args) {
+            UpdatePrompt.Install();
             string shot = Value(args, "--shot");
             string log = Value(args, "--log");
             string root = Value(args, "--root");
+            if (!string.IsNullOrEmpty(root)) root = EngineLayout.FindGame(root) ?? root;
             string settings = Value(args, "--settings");
             if (Has(args, "--selftest")) {
                 ForgeAudio.HeadlessSilent = true;
+                NoGame();
                 AttachConsole(-1);
                 var app = new Application();
                 return Verify.Run(app, shot, log);
             }
             if (shot != null) {
                 ForgeAudio.HeadlessSilent = true;
+                NoGame();
                 if (string.IsNullOrEmpty(root)) return 2;
                 var app = new Application();
                 var desktop = new Desktop(settings ?? Path.GetTempFileName(), root, false);
+                if (Has(args, "--report-tip")) { desktop.DrawReportTip(shot); return 0; }
                 string tab = Value(args, "--tab");
                 if (tab != null) desktop.SwitchTab(tab);
+                if (Has(args, "--expand")) desktop.SetAllGroupsOpen(true);  // pictures of the list opened, filtered, or with a mod's details
+                if (Value(args, "--open") != null) desktop.OpenGroup(Value(args, "--open"));
+                if (Value(args, "--filter") != null) desktop.SetModsFilter(Value(args, "--filter"));
+                if (Value(args, "--details") != null) desktop.ShowModDetails(Value(args, "--details"), true);
+                if (Has(args, "--categories")) desktop.ShowCategories(true);
                 string search = Value(args, "--search");  // #197566: picture of the list with a search typed
                 if (search != null) {
                     string box = desktop.ActiveTab == "settings" ? "SettingsSearchBox"
                         : desktop.ActiveTab == "keybinds" ? "KeybindsSearchBox" : "SearchBox";
                     desktop.Find<TextBox>(box).Text = search;
                 }
+                string warning = Value(args, "--warning");  // after a click on a warning: a mod file or a group key
+                if (warning != null) {
+                    var tags = desktop.WarningsOn(warning);
+                    if (tags.Count == 0) return 3;
+                    tags[Has(args, "--last") ? tags.Count - 1 : 0].RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                }
                 desktop.Capture(shot);
                 return 0;
             }
-            if (settings == null)
-                settings = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Nioh3Shrine", "game-folder.txt");
-
-            // v2.0.6: clean stale old .asi copies at every start (also the automatic one at game boot)
-            try {
-                string repairRoot = root;
-                if (string.IsNullOrEmpty(repairRoot) && File.Exists(settings)) repairRoot = File.ReadAllText(settings).Trim();
-                LegacyAsiRepair.Run(repairRoot);
-                if (!Has(args, "--selftest")) RdbSkins.RefreshBodyMasksIfStale(repairRoot);
-            } catch { }
-            if (Has(args, "--launch-game") || Has(args, "--check-update-prompt")) {
-                bool postPrompt = Has(args, "--check-update-prompt");
-                int rc = LaunchGuard.RunLaunchWrapper(settings, root, args, postPrompt);
-                if (rc != 99) return rc;
-            }
+            var start = ForgeStart.Of(args);
+            settings = start.SettingsPath;
+            start.Repair();  // also when the game starts Mod Forge
+            int? ended = start.RunWithoutWindow(args);
+            if (ended != null) return ended.Value;
 
             Desktop liveDesktop = null;
             AppDomain.CurrentDomain.UnhandledException += delegate(object s, UnhandledExceptionEventArgs ev) {
@@ -87,7 +100,8 @@ namespace Shrine {
                 ev.SetObserved();
             };
 
-            var interactive = new Application();
+            var interactive = Application.Current ?? new Application();  // the update prompt has made one when it was shown
+            interactive.ShutdownMode = ShutdownMode.OnLastWindowClose;
             interactive.DispatcherUnhandledException += delegate(object s, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs ev) {
                 if (liveDesktop != null) {
                     liveDesktop.HandleCaughtCrash(ev.Exception);
@@ -105,6 +119,11 @@ namespace Shrine {
                     var shown = liveDesktop;  // #287: reopened by the updater script; log how the updater run went
                     shown.Window.Loaded += delegate { shown.ReportUpdaterAfterRelaunch(root, afterUpdate); };
                 }
+                liveDesktop.Window.ContentRendered += delegate {
+                    liveDesktop.WindowWorks();
+                    if (Value(args, "--after-update") == null)
+                        liveDesktop.Window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(liveDesktop.ReportTipAtStart));
+                };
                 interactive.Run(liveDesktop.Window);
                 GC.KeepAlive(interactiveLock);
             }

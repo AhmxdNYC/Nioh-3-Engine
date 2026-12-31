@@ -4,7 +4,9 @@
 //                         ActorFadeStart, ActorDeadNow, ActorInTable
 //   common/scene_read.h   N3OnlineRead (85930 online / co-op), N3EventScene (DA7C0 cutscene)
 //   common/game_readers.h PlayerChar / PlayerPos / Actors / ActorByHandle / GameState / SeqState / StageState / CurWorld
-//   common/arena_tsv.h    the boss roster = Training's Nioh3Training_arenas.tsv (every boss character the pack knows)
+//   jumpscare_roster_gen.h the boss roster, built in (made from the arena table by tools/gen_roster.py; no file from Training)
+//   common/game_menu.h    "a game menu is open" from the GameState tool
+//   js_menu_sig.h         the game's own "a menu is open" getters, found by pattern: used while that tool is missing
 // Never touches Training state: no session, no practice mode, no arena teleport, no NoDeath, no HP bar, no reset.
 #include "jumpscare_calc.h"
 
@@ -26,21 +28,38 @@ static uint64_t g_js_relAt;                    // CLEANUP: when the resources ma
 static uint64_t g_js_flashEnd, g_js_flashBackAt, g_js_noteClearAt;
 static int g_js_lastGate = -1; static uint64_t g_js_gateLog;
 
-// ---- EngineFix exports (menu gate, fade, note); absent = that input is skipped with one log line ----
-static int (*p_js_menuGate)(void); static int (*p_js_fade)(int, int); static int (*p_js_fadeAlpha)(void); static int (*p_js_note)(const char*);
-static void JsResolveEf(void) {
-    static int tried;
-    if (tried) return;
-    tried = 1;
-    HMODULE ef = N3ModA("Nioh3EngineFix");
-    if (ef) {
-        p_js_menuGate = (int (*)(void))GetProcAddress(ef, "Nioh3EngineFix_GameMenuGate");
-        p_js_fade = (int (*)(int, int))GetProcAddress(ef, "Nioh3EngineFix_Fade");
-        p_js_fadeAlpha = (int (*)(void))GetProcAddress(ef, "Nioh3EngineFix_FadeAlpha");
-        p_js_note = (int (*)(const char*))GetProcAddress(ef, "Nioh3EngineFix_Note");
+// ---- own menu signal (js_menu_sig.h), used while the GameState tool has no answer: resolved once the code is decrypted (JsMenuSigInit from JsInstall) ----
+#include "js_menu_sig.h"
+typedef uint8_t (*JsMenuFn)(void);
+static JsMenuFn g_js_menuA, g_js_menuB;
+static void JsMenuSigInit(void) {
+    g_js_menuA = (JsMenuFn)JsMenuSigFind(kJsMenuAPat);
+    g_js_menuB = (JsMenuFn)JsMenuSigFind(kJsMenuBPat);
+    Log("JUMPSCARE own menu signal: getter A %s, getter B %s%s", g_js_menuA ? "found" : "NOT FOUND", g_js_menuB ? "found" : "NOT FOUND",
+        g_js_menuA || g_js_menuB ? "" : " (game menus seen only through the GameState tool; pause still is)");
+    if (!g_js_menuA) PSkip_Off("Jumpscare", "own menu signal getter A", "Enabled");
+    if (!g_js_menuB) PSkip_Off("Jumpscare", "own menu signal getter B", "Enabled");
+}
+static __attribute__((noinline)) int JsMenuOwn(void) {
+    int open = 0;
+    __try { open = (g_js_menuA && g_js_menuA()) || (g_js_menuB && g_js_menuB()); }
+    __except (EXCEPTION_EXECUTE_HANDLER) {
+        g_js_menuA = g_js_menuB = 0;
+        Log("JUMPSCARE own menu signal faulted: off for this session");
     }
-    Log("JUMPSCARE EngineFix: %s; menu gate %s, fade %s, note %s", ef ? "found" : "not loaded",
-        p_js_menuGate ? "on" : "MISSING (game menus not detected, pause still is)", p_js_fade && p_js_fadeAlpha ? "on" : "missing (no flash)",
+    return open;
+}
+
+// ---- overlay / menustate services (mod menu open, fade, note): optional extras; absent = that input is skipped with one log line ----
+static int (*p_js_modMenu)(void); static int (*p_js_fade)(int, int); static int (*p_js_fadeAlpha)(void); static int (*p_js_note)(const char*);
+static void JsResolveEf(void) {  // the overlay / menustate services (common/ef_svc.h); re-read each call
+    static int said;
+    const N3EfFns* ef = N3Ef();
+    p_js_modMenu = ef->game_menu_gate; p_js_fade = ef->fade; p_js_fadeAlpha = ef->fade_alpha; p_js_note = ef->note;
+    if (said) return;
+    said = 1;
+    Log("JUMPSCARE menu and overlay: %s; mod menu %s, fade %s, note %s", ef->from_services ? "services" : "not there",
+        p_js_modMenu ? "on" : "none", p_js_fade && p_js_fadeAlpha ? "on" : "missing (no flash)",
         p_js_note ? "on" : "missing (no text)");
 }
 
@@ -93,7 +112,14 @@ static void JsGateRead(JsGateIn* g, uint64_t now) {
     // the calls below only matter once the cheap checks pass (cutscene / menu / online / fade)
     if (!g->gameMain || !g->gsOk || g->gs2 || !g->player) { g->eventScene = 0; g->online = 0; return; }
     g->eventScene = N3EventScene();
-    g->menu = p_js_menuGate ? (p_js_menuGate() & 3) != 0 : 0;
+    {
+        const N3GameStateApi* st = N3GameStateGet("Jumpscare");
+        const int live = st ? st->menu_now() : -1;
+        const char* why;
+        const int gate = N3GameMenu("Jumpscare", N3GS_GATE_PAD, &why);
+        if (why) Log("JUMPSCARE: %s: menus are seen through the mod's own signal and the pause flags", why);
+        g->menu = N3MenuUp(live, live < 0 ? JsMenuOwn() : 0, gate, p_js_modMenu && (p_js_modMenu() & N3MS_GATE_MOD_MENU));
+    }
     g->online = N3OnlineRead();
     g->fadeAlpha = p_js_fadeAlpha && now >= g_js_flashEnd ? p_js_fadeAlpha() : 0;  // our own flash is not a fade
 }
@@ -108,6 +134,7 @@ static void JsReleaseAll(const char* why) {
 static int JsPickAndLoad(uint32_t* rng, int count) {
     uint32_t ids[JS_MAX], roster[JS_ROSTER_MAX]; int nr;
     AcquireSRWLockShared(&g_js_lock); nr = (int)g_js_nroster; memcpy(roster, g_js_roster, (size_t)nr * sizeof roster[0]); ReleaseSRWLockShared(&g_js_lock);
+    { int m = 0; for (int i = 0; i < nr; ++i) if (!N3ChrDlcBlock(roster[i])) roster[m++] = roster[i]; nr = m; }  // nobody of a DLC the player does not own
     const int k = JsPick(roster, nr, count, rng, ids);
     char list[16 * 12] = ""; int at = 0;
     memset(g_js_b, 0, sizeof g_js_b); g_js_nb = 0;
@@ -205,7 +232,7 @@ static void JsCleanupStart(int why, int engineOwns) {
                 f > 0 ? "fading out" : "no fade", JS_DEAD_DELETE_MS);
         } else {
             ActorDelete(a); b->delState = 2; ++del;
-            Log("JUMPSCARE DESPAWN chr %u handle 0x%X actor %p: native delete 2BF7E8 (%s)", b->chr, b->h, (void*)a, JsWhyName(why));
+            Log("JUMPSCARE DESPAWN chr %u handle 0x%X actor %p: queued for removal (%s)", b->chr, b->h, (void*)a, JsWhyName(why));
         }
     }
     Log("JUMPSCARE cleanup (%s): %d deleted, %d fading, %d gone / left to the engine", JsWhyName(why), del, fade, gone);
@@ -224,7 +251,7 @@ static int JsCleanupTick(uint64_t now, int loading, int areaChanged) {
             Log("JUMPSCARE DESPAWN chr %u handle 0x%X: already gone at the delayed delete", b->chr, b->h); continue;
         }
         ActorDelete(b->actor);
-        Log("JUMPSCARE DESPAWN chr %u handle 0x%X actor %p: native delete 2BF7E8 (dead boss, after the fade)", b->chr, b->h, (void*)b->actor);
+        Log("JUMPSCARE DESPAWN chr %u handle 0x%X actor %p: queued for removal (dead boss, after the fade)", b->chr, b->h, (void*)b->actor);
     }
     if (pending) return 0;
     if (!g_js_relAt) g_js_relAt = now + 1500;  // as Training's pool: release a character's refs only after its actor is deleted
@@ -250,16 +277,13 @@ static void JsStingTick(uint64_t now) {
     if (g_js_noteClearAt && now >= g_js_noteClearAt) { g_js_noteClearAt = 0; if (p_js_note) p_js_note(""); }
 }
 
-// ---- debug key: the configured virtual key, pressed while the game window has the focus ----
-static int JsDebugKey(int vk) {
-    static int was;
-    if (!vk) { was = 0; return 0; }
-    DWORD pid = 0; HWND fg = GetForegroundWindow();
-    if (fg) GetWindowThreadProcessId(fg, &pid);
-    const int down = pid == GetCurrentProcessId() && (GetAsyncKeyState(vk) & 0x8000) != 0;
-    const int edge = down && !was;
-    was = down;
-    return edge;
+// ---- the test key ([Hotkey] DebugKey in manifest.ini, off by default): the Input tool reads it, only while the game is in front ----
+static int JsTestKey(void) {
+    static N3Key k;
+    const int hit = N3KeyPressed(&k, "Jumpscare", "Jumpscare", "DebugKey") != 0;
+    const char* why = N3InputWhy();
+    if (why) Log("JUMPSCARE: %s", why);
+    return hit;
 }
 
 // ---- the tick (game thread, every frame; work every 100 ms) ----
@@ -269,7 +293,7 @@ static void JumpscareTick(void) {
     const uint64_t now = GetTickCount64();
     JsCfg c;
     AcquireSRWLockShared(&g_js_lock); c = g_js_cfg; ReleaseSRWLockShared(&g_js_lock);
-    const int key = c.enabled ? JsDebugKey(c.debugKey) : 0;
+    const int key = c.enabled ? JsTestKey() : 0;
     JsStingTick(now);
     if (!key && now - last < 100) return;
     last = now;
@@ -286,7 +310,7 @@ static void JumpscareTick(void) {
     g_js_lastGate = gate;
     JsIn in; memset(&in, 0, sizeof in);
     in.now = now; in.enabled = c.enabled; in.force = key; in.gate = gate; in.epoch = epoch; in.playerDead = gi.playerDead;
-    if (key) Log("JUMPSCARE debug key %d pressed: wave forced (now %s, gate %s)", c.debugKey, JsStateName(g_js_w.state), JsGateName(gate));
+    if (key) Log("JUMPSCARE test key pressed: wave forced (now %s, gate %s)", JsStateName(g_js_w.state), JsGateName(gate));
     if (g_js_w.state == JS_LOADING) JsReadyCount(&in.allReady, &in.anyReady);
     if (g_js_w.state == JS_ACTIVE && gi.gameMain && gi.gsOk && !gi.gs2) JsActiveRead(&in.tracked, &in.alive, &in.farAway);
     else if (g_js_w.state == JS_ACTIVE) { in.tracked = 1; in.alive = 1; }  // no table reads during a load: the epoch / gate end the wave
@@ -301,7 +325,7 @@ static void JumpscareTick(void) {
         break;
     case JS_A_FORCE: Log("JUMPSCARE trigger: forced by the debug key; waits for %d ms of safe gameplay", c.settleMs); break;
     case JS_A_LOAD:
-        if (!JsPickAndLoad(&g_js_w.rng, c.count)) { Log("JUMPSCARE trigger: no boss roster (Nioh3Training_arenas.tsv not found or empty), wave dropped"); g_js_w.state = JS_IDLE; }
+        if (!JsPickAndLoad(&g_js_w.rng, c.count)) { Log("JUMPSCARE trigger: no boss roster (every built-in boss excluded by ExcludeChr), wave dropped"); g_js_w.state = JS_IDLE; }
         break;
     case JS_A_STING: JsSting(now); break;
     case JS_A_SPAWN: JsSpawnWave(&g_js_w.rng); break;

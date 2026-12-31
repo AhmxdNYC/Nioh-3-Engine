@@ -36,6 +36,12 @@ int main() {
     for (int i = 0; i < 4; ++i) { w[i].at += 1024; memset(w[i].bytes, 0xA0 + i, sizeof w[i].bytes); }
     CHECK(codepatch::FrozenWrite<old::kMaxWrites>(w, 4));
     for (int i = 0; i < 4; ++i) CHECK(!memcmp(w[i].at, w[i].bytes, w[i].len) && !memcmp(w[i].at - 1024, w[i].bytes, w[i].len) == false);
+    {   // several writes on one page: the page's own protection comes back (restored first to last it stayed RWX)
+        uint8_t* rx = (uint8_t*)VirtualAlloc(nullptr, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READ);
+        old::Write v[3] = {}; for (int i = 0; i < 3; ++i) { v[i].at = rx + 64 * i; v[i].len = 5; memset(v[i].bytes, 0xCC, sizeof v[i].bytes); }
+        CHECK(codepatch::FrozenWrite<old::kMaxWrites>(v, 3));
+        VirtualQuery(rx, &mbi, sizeof mbi); CHECK(mbi.Protect == PAGE_EXECUTE_READ);
+    }
     CHECK(old::FrozenWrite(w, 5) == codepatch::FrozenWrite<old::kMaxWrites>(w, 5));   // too many: both refuse
     CHECK(old::FrozenWrite(w, -1) == codepatch::FrozenWrite<old::kMaxWrites>(w, -1));
     old::Write bad[1] = {}; bad[0].at = (uint8_t*)0x10; bad[0].len = 4;               // unmapped: both fail at VirtualProtect
@@ -74,6 +80,7 @@ int main() {
     static volatile LONG s_stopCall = 0, s_bad = 0, s_calls = 0;
     struct Caller { static DWORD WINAPI Run(void* f) { auto g = (int (*)())f; while (!s_stopCall) { const int v = g(); if (v != 1 && v != 2) InterlockedIncrement(&s_bad); InterlockedIncrement(&s_calls); } return 0; } };
     HANDLE ct = CreateThread(nullptr, 0, Caller::Run, fn, 0, nullptr);
+    while (!s_calls) Sleep(1);  // the caller thread runs before the first flip
     int flips = 0;
     for (int i = 0; i < 2000; ++i) flips += codepatch::Patch(fn, (i & 1) ? fA : fB, 5);
     s_stopCall = 1; WaitForSingleObject(ct, 2000);

@@ -11,7 +11,7 @@ i0 = hk.index("if (rq & (1 << BHK_REPEAT))"); blk = hk[i0:hk.index("if (rq & (1 
 check("Nioh3Training_SetRepeatChain(" in blk, "Shift + 2 arms through SetRepeatChain")
 check("now - rep_t < 2000" in blk and "rep_back + 1" in blk, "a second press within 2 s steps back one chain")
 check("SetRepeatLast(g_slot_chr[s], 0)" in blk, "a later press turns the repeat OFF (clears the combo too)")
-check("Shift + 2 again now = the one before" in blk, "toast says what was armed and how to step back")
+check("Press again now = the one before" in blk, "toast says what was armed and how to step back")
 check("MchHead(&g_ml[s].ch, act" in ml and "MchBreak(&g_ml[s].ch)" in ml, "recorder feeds the chain history")
 check(re.search(r"LASTMOVE: chr %u armed %s \(his %s chain at", ml) is not None, "log line 'LASTMOVE: armed <ids> (his last chain at hh:mm:ss)'")
 check("if (Nioh3Training_GetRepeatLast(chr)) MvRepArm(chr, 0, 0, 0);" in ml, "re-arm ends the old repeat / combo first")

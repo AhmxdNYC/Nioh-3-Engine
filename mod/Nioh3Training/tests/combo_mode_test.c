@@ -30,7 +30,8 @@ static int standing;  // drill.h MvRepStanding stand-in
 static int read_ok = 1, hook_calls;
 static uint64_t player = 0x4000, actor = 0x1000;
 // user 2026-12-25 16:2x: his AI controller for the plan-level start (algo = [ai+0x50]; DLC2 layout: recast ptr +0x1520, count +0x2080, plan +0x1436)
-static inline int TrIsDlc2(void) { return 1; }
+typedef struct { uint32_t plan, count, wait; } AiPlanOff;  // ai_offsets.h
+static const AiPlanOff* AiOffPlans(void) { static const AiPlanOff o = {0x1436, 0x2080, 0x1520}; return &o; }
 static __declspec(align(8)) uint8_t algo_buf[0x2100]; static float rec_buf[256]; static int plan_on;
 static uint64_t ActorByHandle(uint32_t id) { return id == 7 ? actor : 0; }
 static uint64_t PlayerChar(void) { return player; }
@@ -69,26 +70,24 @@ static int lift_calls, restore_calls;  // user 2026-12-25 16:0x: training_gate.h
 static inline int MvCmbLiftHold(uint32_t chr) { (void)chr; if (!held_ai) return 0; held_ai = 0; ++lift_calls; return 1; }
 static inline void MvCmbRestoreHold(int s1) { (void)s1; held_ai = 1; ++restore_calls; }
 #include "../../training/moves/move_toggle.h"
-int Nioh3Training_MoveBossState(uint32_t c) { (void)c; return -1; }  // user 2026-12-25 16:2x: move_states_game.h stand-ins (no live boss)
-int Nioh3Training_MoveStateMatch(uint32_t c, int st) { (void)c; (void)st; return 0; }
 
 static inline int MvRepStanding(uint32_t chr) { (void)chr; return standing; }
 static const uint32_t ROD = 478923;
 // one pick by the game: the model AI answers raw (+ re-asks from q); returns what the hook gave the game, which then plays it
 static uint32_t GamePick(void) { const uint32_t r = h_mvsel(0x3000, 0); if (r != MV_KEEP && r != 0xFFFF) cur_act = r; return r; }
 static void Pump(DWORD ms) { for (DWORD k = 0; k < ms; ++k) { ++fake_now; MvComboTick(0, fake_now); } }
-static void ArmF(const BprCombo* c, int force) {
+static void ArmF(const BossCombo* c, int force) {
     memset(g_cmb, 0, sizeof g_cmb);
     g_rep_chr[0] = (LONG)ROD; g_rep_id[0] = (LONG)c->ids[0]; g_rep_bmgen[0] = MvBossMatch() ? g_bm_gen : 0;
     uint32_t ids[6]; DWORD own[6]; for (int k = 0; k < c->n; ++k) { ids[k] = c->ids[k]; own[k] = c->ms[k]; }
     assert(MvComboArm(0, ids, own, c->hits, c->n, force, c->name) == c->n);
 }
-static void Arm(const BprCombo* c) { ArmF(c, BprComboForce(c)); }  // as the menu / Shift + 2 arm it
+static void Arm(const BossCombo* c) { ArmF(c, BossComboForce(c)); }  // as the menu / Shift + 2 arm it
 // user 2026-12-25 17:0x: the whole repeat pump (MvRepTick: Stand still round mode + combo tick) for ms milliseconds
 static void PumpR(DWORD ms) { for (DWORD k = 0; k < ms; ++k) { ++fake_now; MvRepTick(); } }
 // one pick while Stand still round mode runs (the game's pick hook, as the game calls it)
 static uint32_t PickR(uint32_t raw) { Ai(1, raw); return GamePick(); }
-static const BprCombo* Find(uint32_t head, int n) { for (int k = 0; k < BPR_COMBO_N; ++k) if (kBprCombos[k].ids[0] == head && kBprCombos[k].n == n) return &kBprCombos[k]; return 0; }
+static const BossCombo* Find(uint32_t head, int n) { for (int k = 0; k < BOSS_COMBO_N; ++k) if (kBossCombos[k].ids[0] == head && kBossCombos[k].n == n) return &kBossCombos[k]; return 0; }
 // own-AI log excerpts (Nioh3Training.log 2026-12-25): "<piece> ran <ms> -> <next>"
 typedef struct { uint32_t id; DWORD ms; } Piece;
 static int Parse(const char* const* lines, int n, Piece* out) {
@@ -127,15 +126,15 @@ int main(void) {
     o_mvsel = Select; o_mvcom = Commit;
     assert(MvBossChr(0x3000) == ROD);
     // the table: the 6-hit fire combo is plans 20 > 21 > 22, the 0x5604 one is the move file's automatic chain
-    const BprCombo* six = Find(0x55F0, 3); assert(six && !six->autoChain && !six->force && BprComboHits(six, 3, 0) == 6);
-    const BprCombo* fa = Find(0x5604, 3); assert(fa && fa->autoChain && !fa->force && BprComboForce(fa));  // move-file chain: head forced from rest
-    assert(!BprComboForce(six));                                                                         // AI-plan combo: his own plan
-    const BprCombo* fb = Find(0x5607, 3); assert(fb && fb->force);
-    const BprCombo* nine = Find(0x5212, 3); assert(nine && BprComboHits(nine, 3, 0) == 9);
-    { const uint32_t a[3] = {0x55F0, 0x55F1, 0x55F2}; assert(BprComboMatch(ROD, a, 3) == six && !BprComboMatch(ROD, a, 2)); }
+    const BossCombo* six = Find(0x55F0, 3); assert(six && !six->autoChain && !six->force && BossComboHits(six, 3, 0) == 6);
+    const BossCombo* fa = Find(0x5604, 3); assert(fa && fa->autoChain && !fa->force && BossComboForce(fa));  // move-file chain: head forced from rest
+    assert(!BossComboForce(six));                                                                         // AI-plan combo: his own plan
+    const BossCombo* fb = Find(0x5607, 3); assert(fb && fb->force);
+    const BossCombo* nine = Find(0x5212, 3); assert(nine && BossComboHits(nine, 3, 0) == 9);
+    { const uint32_t a[3] = {0x55F0, 0x55F1, 0x55F2}; assert(BossComboMatch(ROD, a, 3) == six && !BossComboMatch(ROD, a, 2)); }
     { char v[64]; const uint32_t w[3] = {0x55F0, 0x55F1, 0x55F2}, p[2] = {0x55F0, 0x55F2};
-      BprComboVerdict(w, 3, w, 3, v, sizeof v); assert(!strcmp(v, "3/3"));
-      BprComboVerdict(w, 3, p, 2, v, sizeof v); assert(!strcmp(v, "2/3: 0x55F1 skipped")); }
+      BossComboVerdict(w, 3, w, 3, v, sizeof v); assert(!strcmp(v, "3/3"));
+      BossComboVerdict(w, 3, p, 2, v, sizeof v); assert(!strcmp(v, "2/3: 0x55F1 skipped")); }
     puts("PASS combo table + verdict");
 
     // 1. 6-hit fire combo, own 13:59:12-13:59:20 (AIDEC plan 20 > 21 > 22)

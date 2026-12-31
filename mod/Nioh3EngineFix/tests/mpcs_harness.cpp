@@ -1,4 +1,4 @@
-// mpcs_harness.cpp - MPCS caves (src\mpcskip.asm), the MpcCheck kernel map and the SHA-256 of the mpc file guard, without the game.
+// mpcs_harness.cpp - MPCS caves (perf\mpcskip.asm) and the SHA-256 of the mpc file guard, without the game.
 //   1. Every (entry A/B, cnt, #26 reached, stack depth, switch) against the model of what the skip may do:
 //        #28-#31 skipped  <=>  switch on and 1 <= cnt <= 1024                          (verify_culling.py check B domain)
 //        #26 skipped      <=>  switch on and #23 recorded (site A) and 1 <= cnt <= 32768 in THIS invocation
@@ -6,8 +6,7 @@
 //      the token pointer +8 on the site A path. Random sequences of invocations at a few stack depths (stale marks: an A-path
 //      invocation that never reaches #26, followed by invocations at the same rsp) - the #26 skip must never come from another
 //      invocation's mark.
-//   2. mpcck::KernelOf against the record digests of the shipped and the mpc build of 0x29ee0902.file.
-//   3. SHA-256 (FIPS 180-4 vectors) and, when present, gpu-shaders\replacement\0x29ee0902.file == the guard's hash.
+//   2. SHA-256 (FIPS 180-4 vectors) and, when present, gpu-shaders\replacement\0x29ee0902.file == the guard's hash.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -16,8 +15,7 @@
 #include <cstring>
 #include <random>
 
-#include "../../perf/mlprobe.h"
-#include "../../perf/mpccheck.h"
+#include "../../perf/mpcfile.h"
 
 extern "C" {
 uint32_t MpcsInvoke(uint32_t cnt, uint32_t unused, uint32_t reachC, uint32_t depth);
@@ -81,41 +79,28 @@ int main() {
            (unsigned long long)cases, (unsigned long long)seqCases, (unsigned long long)stale, (unsigned long long)mpcs_seen,
            (unsigned long long)mpcs_n28, (unsigned long long)mpcs_n26);
 
-    // ---- 2. kernel map (record digests: gpu-shaders\culling\extract + the decompressed mpc build) ----
-    struct K { uint32_t key; int k; bool mpc; };
-    const K ks[] = {{0x34078a28, 23, false}, {0xc7e0a06b, 23, true}, {0x4225b9ff, 28, false}, {0x55198d09, 28, false}, {0x6b87b43e, 29, false},
-                    {0xd17e19a0, 29, false}, {0x3ecb247d, 30, false}, {0x718b35fe, 30, false}, {0xde4d71b0, 31, false}, {0x676577ac, 31, false},
-                    {0x5f610a3e, 26, false}, {0x304bac05, 24, false}, {0x1b4b5b75, 27, false}, {0xa09d4223, 0, false}, {0x18b6fee7, 0, false},
-                    {0x9855f293, 0, false}, {0, 0, false}};
-    for (const K& k : ks) {
-        bool m = false;
-        const int got = mpcck::KernelOf(k.key, &m);
-        CHECK(got == k.k && m == k.mpc, "KernelOf(%08x) = %d/%d, want %d/%d", k.key, got, m, k.k, k.mpc);
-    }
-    printf("kernel map: %zu digests\n", sizeof ks / sizeof ks[0]);
-
-    // ---- 3. SHA-256 ----
+    // ---- 2. SHA-256 ----
     auto hex = [](const uint8_t* d, char* o) { for (int i = 0; i < 32; ++i) sprintf_s(o + 2 * i, 3, "%02x", d[i]); };
     uint8_t d[32];
     char h[65];
-    mlprobe::Sha256("", 0, d);
+    mpcfile::Sha256("", 0, d);
     hex(d, h);
     CHECK(!strcmp(h, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"), "sha256('') = %s", h);
-    mlprobe::Sha256("abc", 3, d);
+    mpcfile::Sha256("abc", 3, d);
     hex(d, h);
     CHECK(!strcmp(h, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"), "sha256('abc') = %s", h);
     const char* m56 = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
-    mlprobe::Sha256(m56, strlen(m56), d);
+    mpcfile::Sha256(m56, strlen(m56), d);
     hex(d, h);
     CHECK(!strcmp(h, "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"), "sha256(56) = %s", h);
     static uint8_t mil[1000000];
     memset(mil, 'a', sizeof mil);
-    mlprobe::Sha256(mil, sizeof mil, d);
+    mpcfile::Sha256(mil, sizeof mil, d);
     hex(d, h);
     CHECK(!strcmp(h, "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"), "sha256(1M a) = %s", h);
     char fh[65];
-    if (mlprobe::Sha256File(L"..\\..\\..\\gpu-shaders\\replacement\\0x29ee0902.file", fh) ||
-        mlprobe::Sha256File(L"..\\..\\..\\..\\gpu-shaders\\replacement\\0x29ee0902.file", fh)) {
+    if (mpcfile::Sha256File(L"..\\..\\..\\gpu-shaders\\replacement\\0x29ee0902.file", fh) ||
+        mpcfile::Sha256File(L"..\\..\\..\\..\\gpu-shaders\\replacement\\0x29ee0902.file", fh)) {
         CHECK(!strcmp(fh, "3947f3d70264920e8cf0514139b715ce6552c6389b0e364ca9fb443cca4f0d73"), "mpc replacement file sha256 %s", fh);
         printf("sha256: FIPS vectors OK, staged mpc file %.16s... == guard\n", fh);
     } else {

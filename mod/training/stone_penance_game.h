@@ -3,22 +3,21 @@
 // Shogun's Stone 0-5, Enlightened 0-7, Stone of the Nioh 0-9 (Nioh's Journey, needs both DLCs)).
 // What it does: while a Stone is IN USE (you traded for it at a shrine), keep its +value at your pick, the same edit the game's own
 // shrine picker makes (fn 241E534 at RVA 0x241E534): +value, Penitence back to 0 (the game restarts the bar when you re-apply the
-// Stone), +0x7396 = (+value != 0). Any +value 0 .. the Stone's own cap (5 / 7 / 9; human 2026-12-17 asked for levels above the record),
+// Stone), and the flag for "+value is not 0". Any +value 0 .. the Stone's own cap (5 / 7 / 9; human 2026-12-17 asked for levels above the record),
 // but only for the Stone in use: no Stone, no DLC, no record is created or raised. Does nothing when no Stone is in use.
 // Writes only those three fields; never inputs, boss AI / HP / Ki code (the game itself applies the Stone's multipliers).
 // Saved in your save file the same way as a shrine pick (the game saves it). Carnage turns the Stone off by itself (fine).
-#include "stone_penance_read.h"  // SopState / SopRead / SopCardNow (read only; also built into Nioh3StyleMeter.dll for the card label)
+#include "../common/stone_penance_read.h"  // SopState / SopRead / SopCardNow (read only; also built into Nioh3StyleMeter.dll for the card label)
 static volatile LONG g_sop_v[SOP_KINDS] = {SOP_OFF, SOP_OFF, SOP_OFF}, g_sop_thread;
 static char g_sop_ini[MAX_PATH];
 static const char* const k_sop_key[SOP_KINDS] = {"Shogun", "Enlightened", "Nioh"};
-static __attribute__((noinline)) int SopWrite(uint64_t st, int v) {
-    const int sh = SopShift();  // human 2026-12-25: same block shift as SopRead (build 0x6B2D0427 moved it +0x10)
-    if (sh < 0) return 0;
+static __attribute__((noinline)) int SopWrite(uint64_t st, int v) {  // into data the game saves: only with proven fields
+    if (!SopFields()) return 0;
     __try {
-        uint8_t* b = (uint8_t*)(uintptr_t)st + sh;
-        *(volatile int32_t*)(b + 0x738C) = v;      // +value (fn 241E534 at RVA 241E645)
-        *(volatile uint32_t*)(b + 0x7390) = 0;     // Penitence restarts, as when the Stone is applied at a shrine (fn 23FD014)
-        *(volatile uint8_t*)(b + 0x7396) = v != 0; // the shrine sets this when the +value is not 0 (Penitence fill rate, read at RVA 241D54E)
+        uint8_t* b = (uint8_t*)(uintptr_t)st;
+        *(volatile int32_t*)(b + g_sop_o.cur) = v; // +value (fn 241E534 at RVA 241E645)
+        *(volatile uint32_t*)(b + g_sop_o.pen) = 0; // Penitence restarts, as when the Stone is applied at a shrine (fn 23FD014)
+        *(volatile uint8_t*)(b + g_sop_o.made) = v != 0; // the shrine sets this when the +value is not 0 (Penitence fill rate, read at RVA 241D54E)
     } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
     return 1;
 }

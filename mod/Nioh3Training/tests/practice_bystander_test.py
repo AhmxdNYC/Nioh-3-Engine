@@ -16,6 +16,7 @@ typedef unsigned long DWORD;
 #define Log(...) ((void)0)
 static DWORD tick = 1000; static DWORD GetTickCount(void) { return tick; }
 static struct { int active, arena, practice; float bp[3]; } g_tr;
+static int g_watch; static uint32_t g_watch_id; static struct { int active; uint32_t id; } g_bm;
 static uint8_t gs[3]; static const uint8_t* GameState(void) { return gs; }
 static float act[5][8]; static int inTable[5] = {1,1,1,1,1}; static uint64_t B;
 static uint64_t Grva(uint64_t r) { return r; }
@@ -40,7 +41,9 @@ int main(void) {
 '''
 # Build a real fake: actors are byte buffers; the AI calls go through B + Grva(rva) -> map rva to functions.
 pre = pre.replace('static float act[5][8];', 'static unsigned char act[5][0x200];')
-prod2 = prod.replace('((void (*)(uint64_t))(B + Grva(0x2BF7E8)))', 'Del').replace('((void (*)(uint64_t, float, float))(B + Grva(0x2BC5DC)))', 'FadeTo').replace('((void (*)(uint64_t))(B + Grva(0x66982C)))', 'AiOn').replace('((void (*)(uint64_t))(B + Grva(0x668D74)))', 'AiOff')
+# b779a3eef: game calls go through GrFn(rva) (any-build safety); the delete is common/boss_spawn.h ActorDelete
+prod2 = prod.replace('ActorDelete(a)', 'Del(a)').replace('((void (*)(uint64_t, float, float))GrFn(0x2BC5DC))', 'FadeTo').replace('((void (*)(uint64_t))GrFn(0x66982C))', 'AiOn').replace('((void (*)(uint64_t))GrFn(0x668D74))', 'AiOff')
+assert 'GrFn' not in prod2 and 'Del(a)' in prod2
 assert 'AiOn' in prod2 and 'AiOff' in prod2 and 'FadeTo' in prod2
 main = r'''
 static void SetPos(int i, float x, float z) { float p[4] = {x, 0, z, 0}; memcpy(act[i] + 0x110, p, sizeof p); }
@@ -63,6 +66,10 @@ int main(void) {
     assert(lastDel != (uint64_t)act[0] && lastDel != (uint64_t)act[1]);
     tick += 1000; ByTick(); assert(dels == 2);  // still in the table a second later: not deleted twice
     gs[2] = 1; ByTick(); gs[2] = 0; tick += 1000; ByTick(); assert(dels == 4);  // after a load the list is fresh
+    // our own boss before anything listed it (2026-12-23): named by the spawn being watched or by the boss mode
+    *(uint32_t*)(act[2] + 4) = 0x900; *(uint32_t*)(act[3] + 4) = 0x901; g_watch = 1; g_watch_id = 0x900; g_bm.active = 1; g_bm.id = 0x901;
+    gs[2] = 1; ByTick(); gs[2] = 0; dels = 0; tick += 1000; ByTick(); assert(dels == 0);
+    g_watch = 0; g_bm.active = 0; tick += 1000; ByTick(); assert(dels == 2);
     puts("PASS practice-bystander: Practice arena holds nearby world actors, releases on session end, drops on load, Boss Match untouched");
     return 0;
 }

@@ -13,6 +13,7 @@ ON = ROOT / "Put the mod back.cmd"
 SH_OFF = ROOT / "restore-vanilla.sh"
 SH_ON = ROOT / "put-mod-back.sh"
 SH = shutil.which("sh")
+CMD = shutil.which("cmd")
 
 
 def run(cmd, folder):
@@ -28,6 +29,10 @@ def run_sh(script, folder):
     env["NIOH3_RESTORE_SKIP_RUNNING_CHECK"] = "1"
     return subprocess.run([SH, str(script).replace("\\", "/"), str(folder).replace("\\", "/"), "--yes"],
                           env=env, capture_output=True, text=True)
+
+
+# what this machine can run: the .cmd files on Windows, the .sh files wherever there is a sh
+SCRIPTS = ([(run, OFF, ON)] if CMD else []) + ([(run_sh, SH_OFF, SH_ON)] if SH else [])
 
 
 class RestoreVanillaTest(unittest.TestCase):
@@ -55,8 +60,7 @@ class RestoreVanillaTest(unittest.TestCase):
 
     def test_layout2_round_trip_parks_the_one_loader(self):
         # Rewrite layout 2: dinput8.dll + Nioh3Engine.asi off = no module DLL loads; the module folders stay as they are.
-        scripts = [(run, OFF, ON)] + ([(run_sh, SH_OFF, SH_ON)] if SH else [])
-        for runner, off_script, on_script in scripts:
+        for runner, off_script, on_script in SCRIPTS:
             with tempfile.TemporaryDirectory() as raw:
                 game = Path(raw)
                 (game / "Nioh3.exe").write_bytes(b"game")
@@ -75,35 +79,60 @@ class RestoreVanillaTest(unittest.TestCase):
                 self.assertEqual((game / "dinput8.dll").read_bytes(), b"loader")
 
     def test_round_trip_leaves_saves_and_settings(self):
-        with tempfile.TemporaryDirectory() as raw:
-            game = Path(raw)
-            (game / "Nioh3.exe").write_bytes(b"game")
-            (game / "dinput8.dll").write_bytes(b"loader")
-            (game / "Nioh3EngineFix.asi").write_bytes(b"ef")
-            (game / "Nioh3BossRematch.asi").write_bytes(b"br")
-            (game / "Nioh3Training.asi").write_bytes(b"tr")
-            (game / "Nioh3EngineFix.ini").write_bytes(b"ini-keep")
-            (game / "SAVEDATA.BIN").write_bytes(b"save-keep")
-            off = run(OFF, game)
-            self.assertEqual(off.returncode, 0, off.stdout + off.stderr)
-            self.assertFalse((game / "dinput8.dll").exists())
-            self.assertEqual((game / "dinput8.dll.mod-off").read_bytes(), b"loader")
-            self.assertEqual((game / "Nioh3EngineFix.asi.mod-off").read_bytes(), b"ef")
-            self.assertEqual((game / "Nioh3BossRematch.asi.mod-off").read_bytes(), b"br")
-            self.assertEqual((game / "Nioh3Training.asi.mod-off").read_bytes(), b"tr")
-            self.assertEqual((game / "Nioh3EngineFix.ini").read_bytes(), b"ini-keep")
-            self.assertEqual((game / "SAVEDATA.BIN").read_bytes(), b"save-keep")
-            self.assertEqual((game / "Nioh3.exe").read_bytes(), b"game")
-            again = run(OFF, game)
-            self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
-            self.assertFalse((game / "dinput8.dll").exists())
-            back = run(ON, game)
-            self.assertEqual(back.returncode, 0, back.stdout + back.stderr)
-            self.assertEqual((game / "dinput8.dll").read_bytes(), b"loader")
-            self.assertEqual((game / "Nioh3Training.asi").read_bytes(), b"tr")
-            self.assertFalse((game / "dinput8.dll.mod-off").exists())
-            self.assertEqual((game / "SAVEDATA.BIN").read_bytes(), b"save-keep")
-            self.assertEqual((game / "Nioh3EngineFix.ini").read_bytes(), b"ini-keep")
+        for runner, off_script, on_script in SCRIPTS:
+            with tempfile.TemporaryDirectory() as raw:
+                game = Path(raw)
+                (game / "Nioh3.exe").write_bytes(b"game")
+                (game / "dinput8.dll").write_bytes(b"loader")
+                (game / "Nioh3EngineFix.asi").write_bytes(b"ef")
+                (game / "Nioh3BossRematch.asi").write_bytes(b"br")
+                (game / "Nioh3Training.asi").write_bytes(b"tr")
+                (game / "Nioh3EngineFix.ini").write_bytes(b"ini-keep")
+                (game / "SAVEDATA.BIN").write_bytes(b"save-keep")
+                off = runner(off_script, game)
+                self.assertEqual(off.returncode, 0, off.stdout + off.stderr)
+                self.assertFalse((game / "dinput8.dll").exists())
+                self.assertEqual((game / "dinput8.dll.mod-off").read_bytes(), b"loader")
+                self.assertEqual((game / "Nioh3EngineFix.asi.mod-off").read_bytes(), b"ef")
+                self.assertEqual((game / "Nioh3BossRematch.asi.mod-off").read_bytes(), b"br")
+                self.assertEqual((game / "Nioh3Training.asi.mod-off").read_bytes(), b"tr")
+                self.assertEqual((game / "Nioh3EngineFix.ini").read_bytes(), b"ini-keep")
+                self.assertEqual((game / "SAVEDATA.BIN").read_bytes(), b"save-keep")
+                self.assertEqual((game / "Nioh3.exe").read_bytes(), b"game")
+                again = runner(off_script, game)
+                self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
+                self.assertFalse((game / "dinput8.dll").exists())
+                back = runner(on_script, game)
+                self.assertEqual(back.returncode, 0, back.stdout + back.stderr)
+                self.assertEqual((game / "dinput8.dll").read_bytes(), b"loader")
+                self.assertEqual((game / "Nioh3Training.asi").read_bytes(), b"tr")
+                self.assertFalse((game / "dinput8.dll.mod-off").exists())
+                self.assertEqual((game / "SAVEDATA.BIN").read_bytes(), b"save-keep")
+                self.assertEqual((game / "Nioh3EngineFix.ini").read_bytes(), b"ini-keep")
+
+    def test_tidy_layout_from_the_nioh3engine_folder(self):
+        # 2.0.28: the scripts lie in <game>/Nioh3Engine; the two loader files and the game's shaders are one folder up
+        for runner, off_script, on_script in SCRIPTS:
+            with tempfile.TemporaryDirectory() as raw:
+                game, sd = self.shader_game(raw, b"ours")
+                eng = game / "Nioh3Engine"
+                (eng / "Common").mkdir(parents=True)
+                shutil.move(str(sd), str(eng / sd.name))
+                (eng / "Common/Core.dll").write_bytes(b"core")
+                (game / "Nioh3Engine.asi").write_bytes(b"engine")
+                for s in (off_script, on_script):
+                    shutil.copy2(s, eng / s.name)
+                off = runner(eng / off_script.name, eng)
+                self.assertEqual(off.returncode, 0, off.stdout + off.stderr)
+                self.assertEqual((game / "Nioh3Engine.asi.mod-off").read_bytes(), b"engine")
+                self.assertEqual((game / "dinput8.dll.mod-off").read_bytes(), b"loader")
+                self.assertEqual((game / "shader_dx12/0x29ee0902.file").read_bytes(), b"base")
+                self.assertFalse((eng / sd.name).exists())
+                self.assertEqual((eng / "Common/Core.dll").read_bytes(), b"core")
+                back = runner(eng / on_script.name, eng)
+                self.assertEqual(back.returncode, 0, back.stdout + back.stderr)
+                self.assertEqual((game / "Nioh3Engine.asi").read_bytes(), b"engine")
+                self.assertEqual((game / "dinput8.dll").read_bytes(), b"loader")
 
     def shader_game(self, raw, now):
         """Fake Steam folder with one swapped shader. now = bytes in shader_dx12 (b'base' = game, b'ours' = mod)."""
@@ -158,6 +187,7 @@ class RestoreVanillaTest(unittest.TestCase):
             self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
             self.assertEqual((game / "Nioh3.exe").read_bytes(), b"game")
 
+    @unittest.skipUnless(CMD, "needs cmd.exe")
     def test_restore_puts_game_shader_back(self):
         self.check_shaders(run, OFF)
 
@@ -166,10 +196,11 @@ class RestoreVanillaTest(unittest.TestCase):
         self.check_shaders(run_sh, SH_OFF)
 
     def test_refuses_a_folder_without_the_game(self):
-        with tempfile.TemporaryDirectory() as raw:
-            result = run(OFF, Path(raw))
-            self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
-            self.assertFalse(any(Path(raw).iterdir()))
+        for runner, off_script, _ in SCRIPTS:
+            with tempfile.TemporaryDirectory() as raw:
+                result = runner(off_script, Path(raw))
+                self.assertEqual(result.returncode, 3, result.stdout + result.stderr)
+                self.assertFalse(any(Path(raw).iterdir()))
 
 
 if __name__ == "__main__":

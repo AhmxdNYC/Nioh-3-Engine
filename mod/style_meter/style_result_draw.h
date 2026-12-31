@@ -1,3 +1,4 @@
+#include "../common/engine_paths.h"  // our own files: engine root / Mods folder in either layout
 #include "../common/gdi_dib.h"
 // Style meter fight result card: drawn by the style meter's draw thread in its own click-through layered window, centred near the top of the
 // game window when a boss fight ends (style_result.h). Also used by tests/style_result_demo.c to render the card offline.
@@ -117,7 +118,7 @@ static void SrLogoLoad(void) {
     if (g_sr_logo_tried) return; g_sr_logo_tried = 1;
     char path[MAX_PATH];
     if (g_sr_logo_file[0]) snprintf(path, sizeof path, "%s", g_sr_logo_file);
-    else { GetModuleFileNameA(0, path, sizeof path); char* sl = strrchr(path, '\\'); if (sl) sl[1] = 0; strncat(path, "Nioh3Training_niohrank.png", sizeof path - strlen(path) - 1); }
+    else { N3P_EngineExeA(path, sizeof path); char* sl = strrchr(path, '\\'); if (sl) sl[1] = 0; strncat(path, "Nioh3Training_niohrank.png", sizeof path - strlen(path) - 1); }
     const int own = GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;  // else the built-in logo
     if (!own) snprintf(path, sizeof path, "(built-in logo)");
     wchar_t wp[MAX_PATH]; MultiByteToWideChar(CP_ACP, 0, path, -1, wp, MAX_PATH);
@@ -347,7 +348,7 @@ static void SrComposeBase(HDC ref, uint32_t* px, const SrGeo* g, const SrResult*
     // stats: two columns, label left / value right
     SrComposeStats(ref, px, W, H, k, r);
     SrFill(px, W, H, W / 2, SRX(424), 1, SRX(SR_STAT_ROWS * 28 - 8), 0xA89A6Cu, 70);
-    {   // human 2026-12-07: Arts Proficiency section (style meter AP tracking, ap_track.h): longest AP chain / all AP time in the fight
+    {   // human 2026-12-07: Arts Proficiency section (style meter AP tracking, common/ap_track_calc.h): longest AP chain / all AP time in the fight
         const int y = SRX(424 + SR_STAT_ROWS * 28 + 4);
         SrFill(px, W, H, SRX(40), y, W - SRX(80), 1, 0xA89A6Cu, 90);
         SrText(ref, px, W, H, "Arts Proficiency", W / 2, y + SRX(8), SRX(17), FW_BOLD, 0, 1, SR_GOLD);

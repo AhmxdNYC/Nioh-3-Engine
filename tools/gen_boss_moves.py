@@ -50,4 +50,4 @@ def generate():
 
 
 if __name__ == '__main__':
-    (ROOT / 'mod/boss_moves.h').write_text(generate(), encoding='utf-8')
+    (ROOT / 'mod/common/boss_moves.h').write_text(generate(), encoding='utf-8')

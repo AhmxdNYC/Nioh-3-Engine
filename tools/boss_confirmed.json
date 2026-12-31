@@ -1,5 +1,6 @@
 {
  "about": "Live boss-entry evidence for the Boss Match 'Not recently confirmed' filter (human #84670, task #84941; ported #99050). tools/rematch_catalog.py writes the evidence date into the catalogue 'confirmed' column only while the row's current fight path equals 'path' (the catalogue fields at the time of the test, source 448b7a7c). Any path change drops the row to Not recently confirmed. Dates are report dates; no rolling expiry.",
+ "log": "An entry dated 2026-11-22 or later needs a list \"log\": the ENTER <row> lines of Nioh3Training.log. It counts only when they show the game's own boss; a fight with Training's replacement does not (tools/boss_evidence.py).",
  "scope": "Recorded working entry/active boss or native wave/lesson equivalent; per-row limitations retained. No complete lifecycle guarantee.",
  "path_fields": [
   "route",

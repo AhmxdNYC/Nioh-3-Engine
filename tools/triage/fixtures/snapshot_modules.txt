@@ -1,0 +1,18 @@
+Nioh 3 mod state snapshot (menu Report)
+time:      2030-01-05 10:00:00 (local)
+
+-- loaded modules --
+  0x00007ff000000000    1000  E:\Games\ExampleNioh\Nioh3.exe
+  0x00007ff000010000    2000  E:\Games\ExampleNioh\DINPUT8.dll
+  0x00007ff000020000    3000  E:\Games\ExampleNioh\steam_api64.dll
+  0x00007ff000030000    4000  E:\Games\ExampleNioh\Nioh3Engine.asi
+  0x00007ff000040000    5000  E:\Games\ExampleNioh\Common\Core.dll
+  0x00007ff000050000    6000  E:\Games\ExampleNioh\ExampleProxy.asi
+  0x00007ff000060000    7000  E:\Games\ExampleNioh\scripts\Nioh3Engine.asi
+  0x00007ff000070000    8000  E:\Games\ExampleNioh\update\Nioh3Engine.asi
+  0x00007ff000080000    9000  E:\Games\ExampleNioh\plugins\ExampleHotkey.dll
+  0x00007ff000090000    a000  E:\Games\ExampleNioh\Performance\EngineFix\Nioh3EngineFix.dll
+  0x00007ff0000a0000    b000  E:\Games\ExampleNioh\Mods\StyleMeter\Nioh3StyleMeter.dll
+  0x00007ff0000b0000    c000  E:\Games\ExampleNioh\plugins\ExampleLoader.dll
+  0x00007ff0000c0000    d000  E:\Games\ExampleNioh\nvngx_dlss.dll
+  0x00007ff0000d0000    e000  E:\Games\ExampleNioh\sl.common.dll

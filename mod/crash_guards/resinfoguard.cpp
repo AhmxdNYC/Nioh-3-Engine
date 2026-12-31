@@ -8,6 +8,7 @@
 
 #include "resinfoguard.h"
 #include "../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
+#include "../shared/freeze_guard.h"
 
 namespace resinfoguard {
 namespace {
@@ -50,11 +51,10 @@ bool Arm(uint8_t* site) {
     memcpy(&rel, site + 2, 4);
     if (!ColdIsAssertThenFalse(site + 6 + rel)) return false;
     const int32_t neu = rel + 0x1C;  // land on `xor al, al` instead of the assert call
-    DWORD old = 0;
-    if (!VirtualProtect(site, 8, PAGE_EXECUTE_READWRITE, &old)) return false;
+    codepatch::PageUnlock page(site, 8);
+    if (!page) return false;
     memcpy(site + 2, &neu, 4);
-    DWORD back = 0;
-    VirtualProtect(site, 8, old, &back);
+    page.Close();
     FlushInstructionCache(GetCurrentProcess(), site, 8);
     return true;
 }

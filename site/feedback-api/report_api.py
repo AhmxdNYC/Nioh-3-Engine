@@ -13,11 +13,21 @@ Storage, first that applies:
   BLOB_READ_WRITE_TOKEN set  -> Vercel Blob  reports/YYYY-MM-DD/<time>-<id8>-<rand>.json
   on Vercel (GITHUB_TOKEN)   -> one GitHub issue (label mod-report), like api/submit.py; the full JSON follows in comments
   this PC (py report_api.py) -> %LOCALAPPDATA%/nioh3-site-inbox/reports/<time>-<id8>.json
+
+Mod Forge reports (via "modforge" / "modforge-linux") also get "attach": {"url":"/api/report-attach","token":...,"max_bytes":..,
+"part_bytes":..} so Mod Forge can upload its logs bundle (zip, at most 10 MB) in parts to POST /api/report-attach:
+  headers X-Nioh3-Install (same id), X-Attach-Token, X-Attach-Part "<i>/<n>", X-Attach-Sha256 (whole zip), body = raw bytes (<= part_bytes)
+Token = "<ref>.<expiry>.<hmac>" (HMAC-SHA256 of ref|install id|expiry, key REPORT_ATTACH_SECRET, else derived from GITHUB_TOKEN; 1 hour).
+Storage: on Vercel each part is an asset of the private repo's draft release "report-attachments" (never public, no tag) and the
+last part adds a comment to the report issue; on this PC the parts go to <inbox>/attach/.
+
 Reply: 202 {"ok":true,"stored":1,"ref":"..."}; errors {"ok":false,"error":"..."} with 400 / 413 / 429 / 502 / 503.
 """
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -26,6 +36,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -44,6 +55,13 @@ SHORT = {"ver": 40, "via": 16, "t": 32}
 ID_RE = re.compile(r"^[0-9a-f]{32}$")
 PATH_RE = re.compile(r"(?i)([\\/](?:users|home)[\\/])(?!<user>)([^\\/\"'<>|\r\n\t]+)")
 STEAM_RE = re.compile(r"(?<!\d)7656119\d{10}(?!\d)")
+
+PRIVATE_REPO = "AhmxdNYC/nioh3-engine"
+
+
+def public_repo() -> str:
+    return os.environ.get("GITHUB_REPO", "AhmxdNYC/Nioh-3-Engine-Mod-Forge")
+
 
 RATE: dict[str, list[float]] = {}
 RATE_LOCK = threading.Lock()
@@ -70,8 +88,20 @@ def rate_ok(key: str, limit: int, window: float) -> bool:
         return ok
 
 
+# Issues are public: keys and mail addresses that a client let through (the clients take them out first; ForgeReport.cs has the rules).
+_SECRET_SHAPE = re.compile(r'''(?:https?://)?(?:[a-z0-9.\-]*discord(?:app)?\.com/api/webhooks|hooks\.slack\.com)/[^\s'<>`,;]+|\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9\-]{10,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{5,})''', re.I)
+_SECRET_AFTER = re.compile(r'''(?:(\bbearer[ \t]+)[A-Za-z0-9._~+/=\-]{16,}|([a-z]://)[^/\s:@'<>]+:[^/\s@'<>]+(?=@)|([?&](?:key|token|api_?key|access_token|auth|sig|signature|password)=)[^&\s'<>]+|(\b(?:password|passwd|api_?key|access_token|auth_token|client_secret)[ \t]*[=:][ \t]*)(?!\(removed\)|<)[^\s,;]+)''', re.I)
+_MAIL = re.compile(r"[A-Za-z0-9._%+\-]+@(?:[A-Za-z0-9\-]+\.)+[A-Za-z]{2,}")
+
+
+def secrets_out(s: str) -> str:
+    s = _SECRET_AFTER.sub(lambda m: (m[1] or m[2] or m[3] or m[4]) + "<secret>", _SECRET_SHAPE.sub("<secret>", s))
+    return _MAIL.sub("<mail>", s) if "@" in s else s
+
+
 def scrub(value):
     if isinstance(value, str):
+        value = secrets_out(value)
         return STEAM_RE.sub("<steamid>", PATH_RE.sub(lambda m: m.group(1) + "<user>", value))
     if isinstance(value, list):
         return [scrub(v) for v in value]
@@ -192,7 +222,7 @@ def store_blob(record: dict, name: str) -> str:
 def store_github(record: dict) -> str:
     # Self-contained in the unified site deployment; no unshipped server.py.
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
-    repo = os.environ.get("GITHUB_REPO", "AhmxdNYC/Nioh-3-Engine")
+    repo = public_repo()
     if not token:
         raise RuntimeError("GitHub token unavailable")
 
@@ -264,7 +294,159 @@ def handle(raw: bytes, ip: str) -> tuple[int, dict]:
             ref = store_file(record, name)
     except Exception as exc:  # storage down: the mod keeps its local copy
         return 502, {"ok": False, "error": f"storage failed: {str(exc)[:200]}"}
-    return 202, {"ok": True, "stored": 1, "ref": ref}
+    reply = {"ok": True, "stored": 1, "ref": ref}
+    if str(record.get("via", "")).startswith("modforge"):
+        token = attach_token(ref, record["id"])
+        if token:
+            reply["attach"] = {"url": "/api/report-attach", "token": token, "max_bytes": ATTACH_MAX, "part_bytes": ATTACH_PART}
+    return 202, reply
+
+
+# ---- Mod Forge logs bundle upload (POST /api/report-attach) ---------------------------------------------------------------
+ATTACH_MAX = 10 * 1024 * 1024
+ATTACH_PART = 3_000_000            # under Vercel's 4.5 MB request body limit
+ATTACH_TTL = 3600
+ATTACH_RELEASE = "report-attachments"
+REF_SAFE = re.compile(r"[^A-Za-z0-9_-]")
+_LOCAL_KEY = secrets.token_bytes(32)
+
+
+def attach_key() -> bytes | None:
+    secret = os.environ.get("REPORT_ATTACH_SECRET", "").strip()
+    if secret:
+        return secret.encode("utf-8")
+    gh = (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
+    if gh:
+        return hashlib.sha256(b"nioh3-report-attach|" + gh.encode("utf-8")).digest()
+    return None if on_vercel() else _LOCAL_KEY
+
+
+def _ref_id(ref: str) -> str:
+    return REF_SAFE.sub("", re.split(r"[\\/]", str(ref))[-1].replace(".json", ""))[:64]
+
+
+def _mac(key: bytes, rid: str, install: str, exp: int) -> str:
+    return hmac.new(key, f"{rid}|{install}|{exp}".encode("utf-8"), hashlib.sha256).hexdigest()[:40]
+
+
+def attach_token(ref: str, install: str, now: float | None = None) -> str | None:
+    key = attach_key()
+    rid = _ref_id(ref)
+    if not key or not rid:
+        return None
+    exp = int((now or time.time()) + ATTACH_TTL)
+    return f"{rid}.{exp}.{_mac(key, rid, install, exp)}"
+
+
+def check_token(token: str, install: str, now: float | None = None) -> str:
+    """Returns the ref id, raises ValueError when the token is bad or expired."""
+    key = attach_key()
+    parts = (token or "").split(".")
+    if not key or len(parts) != 3 or not parts[1].isdigit():
+        raise ValueError("bad attach token")
+    rid, exp = parts[0], int(parts[1])
+    if not hmac.compare_digest(parts[2], _mac(key, rid, install, exp)):
+        raise ValueError("bad attach token")
+    if (now or time.time()) > exp:
+        raise ValueError("attach token expired, send the report again")
+    return rid
+
+
+def _github(method: str, url: str, data: bytes | None = None, content_type: str = "application/json"):
+    token = (os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
+    if not token:
+        raise RuntimeError("GitHub token unavailable")
+    req = urllib.request.Request(url, data=data, method=method, headers={
+        "Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "Content-Type": content_type,
+        "X-GitHub-Api-Version": "2022-11-28"})
+    with urllib.request.urlopen(req, timeout=50) as response:
+        return json.load(response)
+
+
+def _release_id() -> int:
+    """The draft release in the private repo, never in the public one."""
+    rels = _github("GET", f"https://api.github.com/repos/{PRIVATE_REPO}/releases?per_page=100")
+    for r in rels if isinstance(rels, list) else []:
+        if r.get("name") == ATTACH_RELEASE and r.get("draft"):
+            return int(r["id"])
+    made = _github("POST", f"https://api.github.com/repos/{PRIVATE_REPO}/releases", json.dumps(
+        {"tag_name": ATTACH_RELEASE, "name": ATTACH_RELEASE, "draft": True,
+         "body": "Mod Forge report bundles (private draft, never published). Parts: cat name.zip.part* > name.zip"}).encode("utf-8"))
+    return int(made["id"])
+
+
+def store_attach_github(name: str, data: bytes) -> None:
+    q = urllib.parse.urlencode({"name": name})
+    _github("POST", f"https://uploads.github.com/repos/{PRIVATE_REPO}/releases/{_release_id()}/assets?{q}", data, "application/zip")
+
+
+def handle_attach(headers, body: bytes, ip: str, now: float | None = None) -> tuple[int, dict]:
+    install = (headers.get("X-Nioh3-Install") or "").strip().lower()
+    if not ID_RE.match(install):
+        return 400, {"ok": False, "error": "X-Nioh3-Install must be 32 lowercase hex characters"}
+    try:
+        rid = check_token(headers.get("X-Attach-Token") or "", install, now)
+    except ValueError as exc:
+        return 403, {"ok": False, "error": str(exc)}
+    m = re.match(r"^(\d{1,3})/(\d{1,3})$", (headers.get("X-Attach-Part") or "").strip())
+    sha = (headers.get("X-Attach-Sha256") or "").strip().lower()
+    if not m or not re.match(r"^[0-9a-f]{64}$", sha):
+        return 400, {"ok": False, "error": "X-Attach-Part i/n and X-Attach-Sha256 are required"}
+    i, n = int(m.group(1)), int(m.group(2))
+    if not (1 <= i <= n) or n > -(-ATTACH_MAX // ATTACH_PART):
+        return 400, {"ok": False, "error": "bad part number"}
+    if not body or len(body) > ATTACH_PART or (i < n and len(body) != ATTACH_PART and len(body) < 64 * 1024):
+        return 413, {"ok": False, "error": f"each part must be 1..{ATTACH_PART} bytes"}
+    if i == 1 and not body.startswith(b"PK\x03\x04"):
+        return 400, {"ok": False, "error": "the bundle must be a zip"}
+    if not rate_ok("attach-ip:" + ip, 40, 600) or not rate_ok("attach-id:" + install, 40, 3600):
+        return 429, {"ok": False, "error": "too many uploads, try again later"}
+    name = f"report-{rid}-{install[:8]}-{sha[:12]}.zip" + (f".part{i}of{n}" if n > 1 else "")
+    try:
+        if on_vercel():
+            store_attach_github(name, body)
+            if i == n and rid.isdigit():  # says only that there is one: the zip itself stays private
+                _github("POST", f"https://api.github.com/repos/{public_repo()}/issues/{rid}/comments",
+                        json.dumps({"body": f"Mod Forge logs bundle received ({n} part(s), private): `report-{rid}-{install[:8]}-{sha[:12]}.zip`."}).encode("utf-8"))
+        else:
+            d = inbox() / "attach"
+            d.mkdir(parents=True, exist_ok=True)
+            (d / name).write_bytes(body)
+    except Exception as exc:  # noqa: BLE001
+        return 502, {"ok": False, "error": f"storage failed: {str(exc)[:200]}"}
+    reply = {"ok": True, "part": i, "of": n}
+    if i == n:
+        reply.update({"done": True, "ref": rid})
+    return 200, reply
+
+
+class AttachHandler(BaseHTTPRequestHandler):
+    server_version = "nioh3-mod-report-attach/1.0"
+
+    def log_message(self, fmt: str, *args) -> None:
+        return
+
+    def send_json(self, code: int, payload: dict) -> None:
+        raw = json.dumps(payload).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_GET(self) -> None:  # noqa: N802
+        self.send_json(405, {"ok": False, "error": "POST a Mod Forge logs bundle part"})
+
+    def do_POST(self) -> None:  # noqa: N802
+        length = int(self.headers.get("Content-Length", "0") or "0")
+        if length <= 0 or length > ATTACH_PART:
+            self.send_json(413, {"ok": False, "error": f"each part must be 1..{ATTACH_PART} bytes"})
+            return
+        raw = self.rfile.read(length)
+        ip = (self.headers.get("x-forwarded-for") or self.client_address[0]).split(",")[0].strip()
+        code, payload = handle_attach(self.headers, raw, ip)
+        self.send_json(code, payload)
 
 
 class ReportHandler(BaseHTTPRequestHandler):
@@ -298,7 +480,11 @@ class ReportHandler(BaseHTTPRequestHandler):
 
 def main() -> None:
     port = int(os.environ.get("REPORT_PORT", "8792"))
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), ReportHandler)
+
+    class Both(ReportHandler):
+        def do_POST(self) -> None:  # noqa: N802
+            (AttachHandler if self.path.split("?", 1)[0] == "/api/report-attach" else ReportHandler).do_POST(self)
+    httpd = ThreadingHTTPServer(("127.0.0.1", port), Both)
     print(f"report api http://127.0.0.1:{port}/api/report -> {inbox()}", flush=True)
     httpd.serve_forever()
 

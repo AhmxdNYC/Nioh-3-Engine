@@ -7,8 +7,8 @@ no PYTHON* variables, so only what is inside the bundle can be imported. Nothing
 
   py -I tools/setup/smoke_artifacts.py [--old-ok] FILE...   (Nioh3-Setup.exe, Nioh3Updater.exe, *.pyz)
 
-Nioh3-Setup.exe / *.pyz : `--help` and `--self-check` (imports + payload.zip + version.txt)
-Nioh3Updater.exe        : `--help` (all of updater.py's imports run before argparse)
+Nioh3-Setup.exe / .pyz  : `--help` and `--self-check` (imports + payload.zip + version.txt)
+Nioh3Updater.exe        : `--help` (all of updater.py's imports run before argparse); the helpers of the Saves mod (*SaveSlots*.pyz) too
 --old-ok: a Setup built before --self-check existed passes on `--help` alone (for checking old releases).
 Exit 0 = every file PASS.
 """
@@ -42,7 +42,7 @@ def launch(path, args, cwd):
 
 def check(src, old_ok=False):
     src = Path(src).resolve()
-    kind = "updater" if "updater" in src.name.lower() else "setup"
+    kind = "other" if "updater" in src.name.lower() or "saveslots" in src.name.lower() else "setup"
     with tempfile.TemporaryDirectory(prefix="nioh3-smoke-") as tmp:
         exe = Path(tmp) / src.name
         shutil.copy2(src, exe)

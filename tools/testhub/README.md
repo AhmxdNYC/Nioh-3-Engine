@@ -40,7 +40,8 @@ it reproduced modeled counterexamples, not that production behavior is safe.
 
 ## The remembered map tour
 
-`tools/tour/run_tour.ps1` runs the mod's Tour mode across mission maps. Mode 1
+`tools/tour/run_tour.ps1` runs TestKit's Tour mode (`mod/tools/testkit`, not in the player release: build
+it and install its folder first, tools/README-tools.md section 6) across mission maps. Mode 1
 filters the route to unlocked/cleared missions. The wrapper backs up and restores
 saves and installed ASI/INI files, verifies hashes, captures PresentMon/mod logs,
 and handles bounded crashes/stalls. The mod blocks save writes while touring.
@@ -65,7 +66,7 @@ manual combat, death/retry, menus/controller, loading and below-cap game-speed c
 
 ## GitHub scope
 
-The private repository and public `AhmxdNYC/Nioh-3-Engine` are separate histories.
+The private repository and public `AhmxdNYC/Nioh-3-Engine-Mod-Forge` are separate histories.
 The public repository is a curated copy. This private hub must not be copied
 wholesale: stats, wrapper, bridge and device tooling are private.
 

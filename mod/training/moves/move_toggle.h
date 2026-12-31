@@ -1,5 +1,5 @@
 // Included by training.c after the training-session and boss ownership helpers.
-#include "../../boss_moves.h"
+#include "../../common/boss_moves.h"
 #include "../../shared/pattern_skip.h"  /* #163749: PSkip_Off on a pattern miss (also when a test includes this header alone) */
 #include "../../common/game_read.h"
 #include "../../common/ini_read.h"

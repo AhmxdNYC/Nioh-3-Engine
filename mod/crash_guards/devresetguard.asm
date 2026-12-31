@@ -35,7 +35,7 @@
 
 EXTERN DrgResetResult:PROC
 
-PUBLIC drgRs, drgPre, drgRfbSwap, drgRfbDev, drgPostA, drgPostB, drgFlush, drg_skipPre, drg_skipRfb, drg_skipPost, drg_skipFlush, drg_down
+PUBLIC drgRs, drgRsOlder, drgPre, drgRfbSwap, drgRfbDev, drgPostA, drgPostB, drgFlush, drg_skipPre, drg_skipRfb, drg_skipPost, drg_skipFlush, drg_down
 
 drgdata SEGMENT ALIGN(64) READ WRITE 'DATA'
 drg_skipPre DQ 0        ; renderer pre-frame calls skipped (torn-down device)
@@ -63,6 +63,24 @@ drgRs PROC FRAME
     pop     rdx
     ret
 drgRs ENDP
+
+; The same site on game 2.02: the watcher is in rdi there.
+drgRsOlder PROC FRAME
+    push    rdx
+    .pushreg rdx
+    sub     rsp, 20h
+    .allocstack 20h
+    .endprolog
+    mov     byte ptr [rdi+138h], 0                  ; the original instruction
+    mov     rcx, rdi                                ; watcher
+    movzx   edx, al                                 ; reset result
+    movzx   r8d, byte ptr [rsp+69h]                 ; watcher's [rsp+39h] (its rsp = our entry rsp + 8 = rsp + 30h)
+    mov     r9, r15                                 ; watcher's arg2 (renderer, preserved across 226D140; GH #257)
+    call    DrgResetResult
+    add     rsp, 20h
+    pop     rdx
+    ret
+drgRsOlder ENDP
 
 drgPre PROC
     mov     r10, qword ptr [rcx+70h]                ; GfxDevice

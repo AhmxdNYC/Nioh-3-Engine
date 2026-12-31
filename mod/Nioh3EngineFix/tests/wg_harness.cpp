@@ -1,4 +1,4 @@
-// WG stress harness: the real WgIndex / WgWake / WgSleep source (extracted verbatim from src\dllmain.cpp into
+// WG stress harness: the real WgIndex / WgWake / WgSleep source (extracted verbatim from ..\perf\jobwakes.cpp into
 // wg_extract.inc) driven by a model of the engine's job pools with the v2.02 memory layout:
 //   slot = pool->workers + i*458h, [slot] = WorkerThread {+8 event (auto-reset), +10h bits (bit0 = sleeping, wake me)},
 //   [slot+440h] = pool, [pool+10h] = workers, [pool+34h] = id.
@@ -19,6 +19,7 @@
 #include <thread>
 #include <vector>
 
+#include "../../shared/ef/waitspin.h"
 extern "C" uint64_t ws_iatSetEvent = 0, ws_iatWait = 0;
 static BOOL(WINAPI* g_setEv)(HANDLE) = &SetEvent;
 static DWORD(WINAPI* g_wait)(HANDLE, DWORD) = &WaitForSingleObject;

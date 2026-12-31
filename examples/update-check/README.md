@@ -6,7 +6,7 @@ and compare its version to the one the player has. No key, no account, no server
 ## Where to ask
 
 1. GitHub releases API (main source):
-   `GET https://api.github.com/repos/AhmxdNYC/Nioh-3-Engine/releases/latest`
+   `GET https://api.github.com/repos/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/latest`
    - `tag_name`: version, like `v1.9.1`
    - `published_at`: release time (UTC)
    - `body`: release notes (Markdown); the first plain line is a one-sentence summary
@@ -42,7 +42,7 @@ Example output:
 update: yes
 latest: v1.9.1  (you have v1.8.98)
 released: 2026-12-13T02:18:27Z
-link: https://github.com/AhmxdNYC/Nioh-3-Engine/releases/tag/v1.9.1
+link: https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/tag/v1.9.1
 notes: The enemy AI log added in v1.9.0 now has a size limit and no longer writes from the game's AI thread.
 source: github
 ```

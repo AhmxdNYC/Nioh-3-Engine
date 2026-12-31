@@ -3,7 +3,7 @@
 #include <cstring>
 #include <cstdlib>
 #include <windows.h>
-#include "../../input/inputlog.h"
+#include "inputlog.h"
 
 static int fails = 0;
 #define CHECK(x) do { if (!(x)) { ++fails; fprintf(stderr, "FAIL %s\n", #x); } } while (0)
@@ -99,6 +99,19 @@ int main() {
         const char* h = vu ? strstr(vu, "\"held\":") : nullptr;
         CHECK(h && atoi(h + 7) >= 25);
         printf("KB SAMPLE\n%s\n", kbuf);
+    }
+    {   // the table other features read through gives the same answers
+        const inputlog::Reader& r = inputlog::kReader;
+        static char a[8192], b[8192];
+        CHECK(r.count() == inputlog::Count());
+        CHECK(r.writeTail(a, (int)sizeof a, 5) == inputlog::WriteTail(b, (int)sizeof b, 5) && a[0] && !strcmp(a, b));
+        long long age = -1, held = -1;
+        CHECK(r.lastRelease(&age, &held) && age >= 0 && held >= 0);
+        CHECK(!r.anyDown());
+        inputlog::ObservePad(0, 0x1000, 0, 0, 0, 0, 0, 0);
+        CHECK(r.anyDown());
+        inputlog::ObservePad(0, 0, 0, 0, 0, 0, 0, 0);
+        CHECK(!r.anyDown());
     }
     printf("SAMPLE\n%s\n", buf);
     if (fails) { fprintf(stderr, "%d failed\n", fails); return 1; }

@@ -5,6 +5,7 @@
 #include <string.h>
 #undef NDEBUG // Zig -O2 defines it; harness assertions must execute, including API calls.
 #include <assert.h>
+#define TrIniPath(o) snprintf((o), MAX_PATH, "%s\\Nioh3Training.ini", g_dir)
 #define N3T_API
 static uintptr_t B;
 static uintptr_t Grva(uintptr_t rva) { return rva; }  // AOB build: identity in the fixture
@@ -53,15 +54,13 @@ static int native_live;
 static int SlotAlive(int s) { return native_live && s == 0; }
 static int NativeSlotsActive(void) { return native_live; }
 #include "../../training/moves/auto_moves_cmp.h"
-#include "../../move_catalog.h"
-static int held_ai;  // user 2026-12-25: training_gate.h MvCmbAiHeld stand-in (slot hold keeps the AI off)
-static inline int MvCmbAiHeld(uint32_t chr) { (void)chr; return held_ai; }
-static inline int MvCmbLiftHold(uint32_t chr) { (void)chr; return 0; }  // training_gate.h stand-ins (no slot hold here)
+#include "../../common/move_catalog.h"
+typedef struct { uint32_t plan, count, wait; } AiPlanOff;  // ai_offsets.h
+static const AiPlanOff* AiOffPlans(void) { return 0; }  // not proven: no plan is held
+static inline int MvCmbAiHeld(uint32_t chr) { (void)chr; return 0; }  // move_combo_hold.h: no boss stands still here
+static inline int MvCmbLiftHold(uint32_t chr) { (void)chr; return 0; }
 static inline void MvCmbRestoreHold(int s1) { (void)s1; }
-static inline int TrIsDlc2(void) { return 0; }  // user 2026-12-25 16:2x: move_combo.h plan hold (AiDecRead layout)
 #include "../../training/moves/move_toggle.h"
-int Nioh3Training_MoveBossState(uint32_t c) { (void)c; return -1; }  // user 2026-12-25 16:2x: move_states_game.h stand-ins (no live boss)
-int Nioh3Training_MoveStateMatch(uint32_t c, int st) { (void)c; (void)st; return 0; }
 static inline int MvRepStanding(uint32_t chr) { (void)chr; return standing; }
 
 static void Pick(uint32_t id) {

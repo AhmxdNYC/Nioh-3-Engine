@@ -50,7 +50,7 @@ int main() {
                             L"Mods/EnemyAI/Nioh3EnemyAI.dll", L"Mods/ExtraWeapons/Nioh3ExtraWeapons.dll", L"Mods/FrameMeter/Nioh3FrameMeter.dll",
                             L"Mods/PlayerLog/Nioh3PlayerLog.dll", L"Mods/SoulCores/Nioh3SoulCores.dll", L"Mods/StyleMeter/Nioh3StyleMeter.dll",
                             L"Mods/TokoyamiWatch/Nioh3TokoyamiWatch.dll", L"Mods/Training/Nioh3Training.dll", L"Mods/Weather/Nioh3Weather.dll",
-                            L"Mods/Jumpscare/Nioh3Jumpscare.dll", L"Performance/Diagnostics/Nioh3Diagnostics.dll",
+                            L"Mods/Jumpscare/Nioh3Jumpscare.dll", L"Mods/BossRush/Nioh3BossRush.dll", L"Performance/Diagnostics/Nioh3Diagnostics.dll",
                             L"Performance/EngineFix/Nioh3EngineFix.dll", L"Performance/FpsShaders/Nioh3FpsShaders.dll",
                             L"Performance/FramePacing/Nioh3FramePacing.dll", L"Performance/Streaming/Nioh3Streaming.dll"});
     Facts f = full.Run(L"Performance\\EngineFix\\Nioh3EngineFix.dll", true);

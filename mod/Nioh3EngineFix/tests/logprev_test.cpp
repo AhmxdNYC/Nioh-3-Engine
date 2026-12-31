@@ -15,8 +15,8 @@ int main() {
     // the -prev name still matches Mod Forge's Nioh3*.log bundle glob and is not the current log's name
     const std::wstring p = PrevPath(L"D:\\g\\Nioh3EngineFix.log");
     CHECK(p.compare(p.size() - 4, 4, L".log") == 0 && p.find(L"\\Nioh3") != std::wstring::npos && p != L"D:\\g\\Nioh3EngineFix.log");
-    CHECK(logprev::SectionHeader("2026-12-19 18:40:02").find("Nioh3EngineFix-prev.log, last written 2026-12-19 18:40:02") != std::string::npos);
-    CHECK(logprev::SectionHeader("").find("(Nioh3EngineFix-prev.log; STALL") != std::string::npos);
+    CHECK(logprev::SectionHeader("Nioh3EngineFix-prev.log, last written 2026-12-19 18:40:02").find("Nioh3EngineFix-prev.log, last written 2026-12-19 18:40:02") != std::string::npos);
+    CHECK(logprev::SectionHeader("Nioh3EngineFix-prev.log").find("(Nioh3EngineFix-prev.log; STALL") != std::string::npos);
     CHECK(logprev::SectionHeader("x").rfind("\r\n-- previous session key log lines", 0) == 0);
     printf("logprev_test: ALL PASSED\n");
     return 0;

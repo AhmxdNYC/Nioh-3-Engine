@@ -34,8 +34,11 @@ prefix=$(CDPATH= cd -- "$prefix" && pwd -P)
 wine=$proton/files/bin/wine
 [ -x "$wine" ] || wine=$proton/dist/bin/wine
 [ -x "$wine" ] || fail 'No files/bin/wine or dist/bin/wine in the selected Proton directory.'
-[ -n "$updater" ] || updater=$game/Nioh3Updater.exe
-[ -f "$updater" ] || fail 'Put Nioh3Updater.exe from the mod website in the game folder (or use --updater).'
+if [ -z "$updater" ]; then
+    updater=$game/Nioh3Updater.exe
+    [ -f "$updater" ] || updater=$game/Nioh3Engine/Nioh3Updater.exe
+fi
+[ -f "$updater" ] || fail 'Put Nioh3Updater.exe from the mod website in the game folder or its Nioh3Engine folder (or use --updater).'
 updater_dir=$(CDPATH= cd -- "$(dirname -- "$updater")" && pwd -P)
 updater=$updater_dir/$(basename -- "$updater")
 command -v timeout >/dev/null 2>&1 || fail 'The timeout command is required (GNU coreutils).'

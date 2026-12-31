@@ -7,7 +7,10 @@
 //   GRV_GLOBAL  data slot: rip-relative anchor instruction found by pattern; rva = anchor + insnLen + disp32 + addend
 //   GRV_IAT     import slot dll!func (or dll!#ordinal): found in the import directory by name (no pattern)
 //   GRV_NONE    no unique pattern exists: known build only, 0 elsewhere
-// Included once, by training.c, right after <windows.h>. GrInit(B, Log) in DllMain; GrVerify() once .text is decrypted.
+// Older builds: where an older game version compiled the same code differently, the row has that version's pattern as well (rvas.json "older"
+// -> k_grolder, GR_OLDER_COUNT rows). It is looked for only when the row's own pattern has NO match at all; the own patterns are never loosened.
+// Included once, by training.c, right after <windows.h>. GrInit(B, Log) in DllMain; GrVerify() once .text is decrypted
+// (code_wait.h GrWaitCode).
 #pragma once
 #include <windows.h>
 #include <stdint.h>
@@ -17,6 +20,7 @@
 #include "rvas_gen.h"
 #include "../shared/known_build.h"
 #include "../shared/pattern_skip.h"  /* #159253 */
+#include "../shared/code_settle.h"
 
 static int g_gr_known = 1;
 static uintptr_t g_gr_base;
@@ -26,6 +30,13 @@ static const char* g_gr_mod = "Training";  // owner named in GrVerify's Report l
 static struct { const uint8_t* p; size_t n; } g_gr_exec[16];
 static int g_gr_nexec;
 static volatile LONG g_gr_cache[GR_COUNT];  // resolved rva + 1 (0 = not tried, 1 = failed); a race only repeats the same lookup
+// A miss before GrVerify is not remembered for the session (the code may still be encrypted): g_gr_miss[i] = the code sample it was
+// made on, scanned for again only once the code has changed. GrVerify ends this (g_gr_settled): from then on a miss is final.
+static volatile LONG g_gr_miss[GR_COUNT];
+static volatile LONG g_gr_settled;
+static volatile LONG g_gr_sample_tick, g_gr_sample_since;  // when the last sample was taken / when its id was first seen
+static volatile LONG g_gr_sample_id;                       // 0 = encrypted
+static volatile LONG g_gr_scans;        // whole-exe scans made (tests)
 
 typedef struct { uint8_t b[160]; uint8_t m[160]; size_t n; } GrPat;
 static int GrParse(const char* s, GrPat* p) {
@@ -59,6 +70,7 @@ static __attribute__((noinline)) int GrScan(const GrPat* p, const uint8_t** hit)
     size_t ao, al;
     GrAnchor(p, &ao, &al);
     if (!al) return -1;
+    InterlockedIncrement(&g_gr_scans);
     int n = 0;
     for (int k = 0; k < g_gr_nexec; ++k) {
         const uint8_t* lo = g_gr_exec[k].p;
@@ -100,12 +112,7 @@ static uint32_t GrIatSlot(const char* name) {  // "KERNEL32.dll!ReadFile" or "XI
     return 0;
 }
 static uint32_t GrExpected(const GrDef* d) { return (d->kind == GRV_GLOBAL ? d->anchor : d->rva) - d->offset; }  // v2.02 match start
-static uint32_t GrResolveOne(int i) {
-    const GrDef* d = &k_grdefs[i];
-    if (d->kind == GRV_IAT) return GrIatSlot(d->iat);
-    if (d->kind == GRV_NONE) return 0;
-    GrPat p; const uint8_t* hit = 0;
-    if (!GrParse(d->pattern, &p) || GrScan(&p, &hit) != 1) return 0;
+static uint32_t GrFromHit(const GrDef* d, const uint8_t* hit) {  // the only match of d's pattern -> the rva it stands for
     const uintptr_t site = (uintptr_t)hit + d->offset;
     if (d->kind == GRV_CODE) return (uint32_t)(site - g_gr_base);
     int32_t disp = 0;
@@ -113,15 +120,61 @@ static uint32_t GrResolveOne(int i) {
     const int64_t r = (int64_t)(site - g_gr_base) + d->insnLen + disp + d->addend;
     return r > 0 && (uint64_t)r < g_gr_hi ? (uint32_t)r : 0;
 }
+static uint32_t GrResolveOne(int i) {
+    const GrDef* d = &k_grdefs[i];
+    if (d->kind == GRV_IAT) return GrIatSlot(d->iat);
+    if (d->kind == GRV_NONE) return 0;
+    GrPat p; const uint8_t* hit = 0;
+    if (!GrParse(d->pattern, &p)) return 0;
+    const int n = GrScan(&p, &hit);
+    if (n == 1) return GrFromHit(d, hit);
+#ifdef GR_OLDER_COUNT
+    for (int k = 0; n == 0 && k < GR_OLDER_COUNT; ++k) {
+        const GrDef* o = &k_grolder[k];
+        if (o->rva != d->rva || !GrParse(o->pattern, &p) || GrScan(&p, &hit) != 1) continue;
+        const uint32_t r = GrFromHit(o, hit);
+        if (r) return r;
+    }
+#endif
+    return 0;
+}
 static int GrIndex(uint32_t rva) {  // k_grdefs is sorted by rva
     int lo = 0, hi = GR_COUNT - 1;
     while (lo <= hi) { int mid = (lo + hi) / 2; if (k_grdefs[mid].rva == rva) return mid; if (k_grdefs[mid].rva < rva) lo = mid + 1; else hi = mid - 1; }
     return -1;
 }
+static N3CodeSample GrSampleNow(void) {  // of the largest code section (.text)
+    int big = -1;
+    for (int k = 0; k < g_gr_nexec; ++k)
+        if (big < 0 || g_gr_exec[k].n > g_gr_exec[big].n) big = k;
+    const N3CodeSample s = n3cs_sample(big < 0 ? 0 : g_gr_exec[big].p, big < 0 ? 0 : g_gr_exec[big].n);
+    const LONG id = s.encrypted ? 0 : (LONG)s.id, now = (LONG)GetTickCount();
+    if (InterlockedExchange(&g_gr_sample_id, id) != id) InterlockedExchange(&g_gr_sample_since, now);
+    InterlockedExchange(&g_gr_sample_tick, now);
+    return s;
+}
+// Lookup of a code / global entry before GrVerify: 0 = not found yet, ask again.
+static uint32_t GrResolveUnsettled(int i) {
+    const DWORD now = GetTickCount();
+    if (g_gr_sample_tick != (LONG)now || !g_gr_sample_id || now - (DWORD)g_gr_sample_since < N3CS_STABLE_MS) GrSampleNow();
+    const LONG seen = g_gr_sample_id;
+    if (!seen || seen == g_gr_miss[i]) return 0;
+    for (int tries = 0; tries < 3; ++tries) {
+        const N3CodeSample before = GrSampleNow();
+        if (before.encrypted) return 0;
+        const uint32_t r = GrResolveOne(i);
+        if (!r) { g_gr_miss[i] = (LONG)before.id; return 0; }
+        if (GrSampleNow().id != before.id) continue;  // code changed during the scan: "exactly one match" is not proven
+        g_gr_cache[i] = (LONG)r + 1;
+        return r;
+    }
+    return 0;
+}
 static uint32_t Gr_Resolve(uint32_t rva) {
     const int i = GrIndex(rva);
     if (i < 0) return 0;  // not in rvas.json: never guess on a foreign build
     LONG c = g_gr_cache[i];
+    if (!c && !g_gr_settled && (k_grdefs[i].kind == GRV_CODE || k_grdefs[i].kind == GRV_GLOBAL)) return GrResolveUnsettled(i);
     if (!c) { c = (LONG)GrResolveOne(i) + 1; g_gr_cache[i] = c; }
     return (uint32_t)c - 1;
 }
@@ -141,6 +194,20 @@ static __attribute__((unused)) uintptr_t GrFnAt(uintptr_t base, uint32_t rva) {
     return (uintptr_t)&GrNoFn;
 }
 #define GrFn(rva) GrFnAt((uintptr_t)B, (rva))
+
+// A mod's per-frame tick from Core's tick_add. It is skipped while the mod's own thread still looks its addresses up (addr_ahead.h), so
+// that no lookup, which is a search of the whole game code, runs on the game's thread. Same order, gate and handle as tick_add.
+static volatile LONG g_gr_ahead_busy;  // 1 = that thread is not done yet
+typedef struct { void (*fn)(void*); void* ctx; } GrTick;
+static __attribute__((unused)) void GrTickRun(void* t) { const GrTick* k = (const GrTick*)t; if (!g_gr_ahead_busy) k->fn(k->ctx); }
+static __attribute__((unused)) int GrTickAdd(int (*add)(int, void (*)(void*), void*, volatile long*, const char*), int order, void (*fn)(void*), void* ctx, volatile long* gate, const char* owner) {
+    if (!g_gr_ahead_busy) return add(order, fn, ctx, gate, owner);  // no lookup, or done already
+    static GrTick k[4]; static volatile LONG n;
+    const LONG i = InterlockedIncrement(&n) - 1;
+    if (i >= (LONG)(sizeof k / sizeof *k)) { if (g_gr_log) g_gr_log("%s: too many ticks, one is not added", owner); return 0; }
+    k[i].fn = fn; k[i].ctx = ctx;
+    return add(order, GrTickRun, &k[i], gate, owner);
+}
 
 // DllMain: right after the image base is known (PE header only; .text may still be encrypted).
 static void GrInit(uintptr_t base, void (*log)(const char*, ...)) {
@@ -191,26 +258,25 @@ static __attribute__((noinline)) int GrScanSectionBatch(
         return 0;
     }
 }
-static void GrResolveAllBatch(void) {
-    if (g_gr_nexec <= 0 || GR_COUNT <= 0) return;
-    GrPat* pats = (GrPat*)calloc((size_t)GR_COUNT, sizeof(GrPat));
-    uint16_t* aoff = (uint16_t*)calloc((size_t)GR_COUNT, sizeof(uint16_t));
+// One pass over the code for the rows of `defs` with batched[i] != 0; a row that cannot be looked for gets batched[i] = 0. hits[i] = its
+// matches (stops at 2), firstHit[i] = the first one. 0 = nothing was searched, or the code could not be read.
+static int GrBatchRows(const GrDef* defs, int count, uint8_t* batched, int* hits, const uint8_t** firstHit) {
+    GrPat* pats = (GrPat*)calloc((size_t)count, sizeof(GrPat));
+    uint16_t* aoff = (uint16_t*)calloc((size_t)count, sizeof(uint16_t));
     int32_t* head = (int32_t*)malloc(65536 * sizeof(int32_t));
-    int32_t* next = (int32_t*)malloc((size_t)GR_COUNT * sizeof(int32_t));
-    uint8_t* batched = (uint8_t*)calloc((size_t)GR_COUNT, 1);
-    int* hits = (int*)calloc((size_t)GR_COUNT, sizeof(int));
-    const uint8_t** firstHit = (const uint8_t**)calloc((size_t)GR_COUNT, sizeof(const uint8_t*));
-    if (!pats || !aoff || !head || !next || !batched || !hits || !firstHit) {
-        free(pats); free(aoff); free(head); free(next); free(batched); free(hits); free(firstHit);
-        return;
+    int32_t* next = (int32_t*)malloc((size_t)count * sizeof(int32_t));
+    if (!pats || !aoff || !head || !next) {
+        free(pats); free(aoff); free(head); free(next);
+        return 0;
     }
     for (int k = 0; k < 65536; ++k) head[k] = -1;
-    for (int i = 0; i < GR_COUNT; ++i) next[i] = -1;
+    for (int i = 0; i < count; ++i) next[i] = -1;
 
     int queued = 0;
-    for (int i = 0; i < GR_COUNT; ++i) {
-        if (g_gr_cache[i] != 0) continue;
-        const GrDef* d = &k_grdefs[i];
+    for (int i = 0; i < count; ++i) {
+        if (!batched[i]) continue;
+        batched[i] = 0;
+        const GrDef* d = &defs[i];
         if (d->kind != GRV_CODE && d->kind != GRV_GLOBAL) continue;
         if (!GrParse(d->pattern, &pats[i])) continue;
         int best = -1, bestScore = -1;
@@ -240,53 +306,59 @@ static void GrResolveAllBatch(void) {
         if (!GrScanSectionBatch(g_gr_exec[s].p, g_gr_exec[s].p + g_gr_exec[s].n, head, next, pats, aoff, hits, firstHit))
             ok = 0;
     }
-    if (ok) {
-        for (int i = 0; i < GR_COUNT; ++i) {
-            if (!batched[i] || g_gr_cache[i] != 0) continue;
-            uint32_t resolved = 0;
-            if (hits[i] == 1 && firstHit[i]) {
-                const GrDef* d = &k_grdefs[i];
-                const uintptr_t site = (uintptr_t)firstHit[i] + d->offset;
-                if (d->kind == GRV_CODE) {
-                    resolved = (uint32_t)(site - g_gr_base);
-                } else {
-                    int32_t disp = 0;
-                    memcpy(&disp, (const void*)(site + d->dispOff), 4);
-                    const int64_t r = (int64_t)(site - g_gr_base) + d->insnLen + disp + d->addend;
-                    if (r > 0 && (uint64_t)r < g_gr_hi) resolved = (uint32_t)r;
-                }
-            }
-            g_gr_cache[i] = (LONG)resolved + 1;
+    free(pats); free(aoff); free(head); free(next);
+    return ok;
+}
+#ifdef GR_OLDER_COUNT
+// The rows without any match, once more with the patterns of older builds: a second pass, made only if such a row has one.
+static void GrBatchOlder(const uint8_t* batched, const int* hits, uint32_t* found) {
+    uint8_t want[GR_OLDER_COUNT] = {0};
+    int h[GR_OLDER_COUNT] = {0}, any = 0;
+    const uint8_t* at[GR_OLDER_COUNT] = {0};
+    for (int k = 0; k < GR_OLDER_COUNT; ++k) {
+        const int i = GrIndex(k_grolder[k].rva);
+        if (i >= 0 && batched[i] && !hits[i]) want[k] = 1, any = 1;
+    }
+    if (!any || !GrBatchRows(k_grolder, GR_OLDER_COUNT, want, h, at)) return;
+    for (int k = 0; k < GR_OLDER_COUNT; ++k) {
+        const int i = GrIndex(k_grolder[k].rva);
+        if (want[k] && h[k] == 1 && !found[i]) found[i] = GrFromHit(&k_grolder[k], at[k]);
+    }
+}
+#endif
+// Every entry with out[i] == 0: out[i] = rva + 1, or 1 = not (uniquely) found.
+static void GrBatchInto(volatile LONG* out) {
+    if (g_gr_nexec <= 0 || GR_COUNT <= 0) return;
+    uint8_t* batched = (uint8_t*)calloc((size_t)GR_COUNT, 1);
+    int* hits = (int*)calloc((size_t)GR_COUNT, sizeof(int));
+    const uint8_t** firstHit = (const uint8_t**)calloc((size_t)GR_COUNT, sizeof(const uint8_t*));
+    uint32_t* found = (uint32_t*)calloc((size_t)GR_COUNT, sizeof(uint32_t));
+    if (batched && hits && firstHit && found) {
+        for (int i = 0; i < GR_COUNT; ++i) batched[i] = out[i] == 0;
+        if (GrBatchRows(k_grdefs, GR_COUNT, batched, hits, firstHit)) {
+            for (int i = 0; i < GR_COUNT; ++i)
+                if (batched[i] && hits[i] == 1 && firstHit[i]) found[i] = GrFromHit(&k_grdefs[i], firstHit[i]);
+#ifdef GR_OLDER_COUNT
+            GrBatchOlder(batched, hits, found);
+#endif
+            for (int i = 0; i < GR_COUNT; ++i)
+                if (batched[i] && out[i] == 0) out[i] = (LONG)found[i] + 1;
         }
     }
-    free(pats); free(aoff); free(head); free(next); free(batched); free(hits); free(firstHit);
+    free(batched); free(hits); free(firstHit); free(found);
 }
+static void GrResolveAllBatch(void) { GrBatchInto(g_gr_cache); }
 
-// Raw-byte decrypt check for a few rvas.json entries (GRV_CODE / GRV_GLOBAL): 1 when every entry's pattern matches at its v2.02 place
-// (known build) or exactly once in the executable sections (other build). Never calls Gr_Resolve, so a check made while SteamStub
-// has not decrypted .text yet cannot cache 0 for those entries (call GrVerify after it returns 1, or after the wait gives up).
-static int GrCodeReady(const uint32_t* rvas, int n) {
-    if (!g_gr_base) return 0;
-    for (int k = 0; k < n; ++k) {
-        const int i = GrIndex(rvas[k]);
-        if (i < 0) return 0;
-        const GrDef* d = &k_grdefs[i];
-        GrPat p; const uint8_t* hit = 0;
-        if ((d->kind != GRV_CODE && d->kind != GRV_GLOBAL) || !GrParse(d->pattern, &p)) return 0;
-        if (g_gr_known) {
-            int ok = 0;
-            __try { ok = GrMatchAt((const uint8_t*)(g_gr_base + GrExpected(d)), &p, 0, 0); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }
-            if (!ok) return 0;
-        } else if (GrScan(&p, &hit) != 1) return 0;
-    }
-    return 1;
-}
 // Once .text is decrypted: logs "game RVAs (rvas.json, N entries): ..."; returns the number of entries NOT found at their expected
 // place (known build) / not resolved (other build, which also fills the cache so later lookups are a table read).
 static int GrVerify(void) {
     if (!g_gr_base) return -1;
     const DWORD t0 = GetTickCount();
-    if (!g_gr_known) GrResolveAllBatch();
+    if (!g_gr_known && !GrSampleNow().encrypted) {
+        // the caller says the code is ready; from here on a miss is final - unless it is plainly still encrypted (a wait gave up)
+        InterlockedExchange(&g_gr_settled, 1);
+        GrResolveAllBatch();
+    }
     int ok = 0, iat = 0, none = 0, bad = 0, hooked = 0;
     char miss[512] = "";
     for (int i = 0; i < GR_COUNT; ++i) {

@@ -88,6 +88,7 @@ static const AmTable* AmFor(uint32_t chr) {
     for (int i = (int)g_amc_n - 1; i >= 0; --i) if (g_amc[i].chr == chr) return g_ami[g_amc[i].img].t;
     return 0;
 }
+static int MstIsAttack(uint32_t chr, uint32_t id);  // move_states_game.h
 static void AmFinal(int s, const char* why) {
     if (g_ams[s].w.done) return;
     g_ams[s].w.done = 1;
@@ -103,7 +104,8 @@ static void AmFinal(int s, const char* why) {
             g_ami[g_ami_n].base = 0; g_ami[g_ami_n].n = u->n; g_ami[g_ami_n].t = u; best = g_ami_n++;
         }
     }
-    const AmTable* t = g_ami[best].t;
+    AmTable* t = g_ami[best].t;
+    for (int i = 0; i < t->n; ++i) if (t->m[i].kind == 'M' && MstIsAttack(chr, t->m[i].id)) { t->m[i].kind = 'A'; t->m[i].nohit = 0; }
     int atk = 0, blk = 0, great = 0, hk = 0, links = 0, seq = 0, idle = 0, mov = 0, proj = 0;
     for (int i = 0; i < t->n; ++i) { atk += t->m[i].attack; blk += t->m[i].block; great += t->m[i].great; hk += t->m[i].hits > 0; links += t->m[i].link; seq += AmSeqHead(t, i); idle += t->m[i].kind == 'I'; mov += t->m[i].kind == 'M'; proj += t->m[i].proj; }
     Log("AUTOMOVES spawn #%d chr %u: FINAL action data %p (0 = union of the files seen): %d moves (attack %d, attack block %d, unblockable %d, hit count known %d, movement %d, idle %d, projectile %d), "

@@ -65,4 +65,4 @@ with open(MAIN, 'w', encoding='utf-8', newline='') as f:
 os.makedirs(os.path.join(INC, 'merged'), exist_ok=True)
 for fn in files:
     shutil.move(os.path.join(INC, fn), os.path.join(INC, 'merged', time.strftime('%Y%m%d-%H%M%S_') + fn))
-subprocess.run([sys.executable, '-I', os.path.join(HERE, 'build_exports.py')])
+subprocess.run([sys.executable, '-I', os.path.join(HERE, 'build_exports.py')], check=True)

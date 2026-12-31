@@ -1,6 +1,6 @@
 """Shrine keybind discovery, conflict detection, rebinding, and auto-resolution (Linux/Proton).
 
-Mirrors launcher/shrine/Keybinds.cs feature-for-feature using Python stdlib only
+Mirrors launcher/forge-core/Keybinds.cs feature-for-feature using Python stdlib only
 (zero external dependencies):
 - Formats: KeyName, VkDecimal, VkHexOrAuto, ReshadeTuple, Gamepad, SkillModYaml.
 - Sources: EngineFix, BossRematch, Training, Manifest Type=key rows, OptiScaler.ini,
@@ -16,11 +16,15 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum
 import os
+import re
 from typing import Dict, List, Optional, Set, Tuple
 import uuid
 
+import forge_layout
+import mod_catalog
 import shrine_lib as lib
 import shrine_settings as settings_mod
+import ini_defaults
 
 MAX_THIRD_PARTY_INI_BYTES = 262144  # 256 KB fail-soft cap
 
@@ -30,8 +34,11 @@ class KeybindFormat(str, Enum):
     VK_DECIMAL = "VkDecimal"        # Training / manifest.ini / FrameGenToggle
     VK_HEX_OR_AUTO = "VkHexOrAuto"  # OptiScaler: 0x2D, auto, 0
     RESHADE_TUPLE = "ReshadeTuple"  # ReShade: 36,0,0,0 (vk,ctrl,shift,alt)
-    GAMEPAD = "Gamepad"             # EngineFix HoldButton / BossRematch PadGesture / Training ReturnGate
+    GAMEPAD = "Gamepad"             # EngineFix HoldButton / Training ReturnGate
     SKILL_MOD_YAML = "SkillModYaml" # Nioh3SkillMod/SkillMod.yaml: general -> menu_key: F5
+
+
+FORMATS = {f.value: f for f in KeybindFormat}
 
 
 @dataclass
@@ -53,9 +60,11 @@ class KeybindEntry:
     format: KeybindFormat = KeybindFormat.KEY_NAME
     requires_shift: bool = False
     is_triple_tap: bool = False
+    menu_gesture: Optional[str] = None  # the mod menu's controller row: [Menu] Gesture, "TripleTap" or "Hold"
     supports_modifiers: bool = False
     editable: bool = True
-    restrict_to_engine_keys: bool = False
+    keys: Optional[Tuple[int, ...]] = None  # the key codes its mod reads; None = every key with a code, see takes()
+    never_off: bool = False  # the mod has no "no key": it takes its default instead
     needs_engine_signal: bool = False
     auto_default_name: str = ""
 
@@ -68,6 +77,28 @@ class KeybindEntry:
     display_key: str = "Off"
     conflict_group: int = 0
     conflicts_with: List[str] = field(default_factory=list)
+
+    @property
+    def keys_text(self) -> str:
+        """What the player can press: "F1–F12, Insert, or Home"."""
+        if self.keys is None:
+            text = "any key except the arrow keys"
+        elif all(k in self.keys for k in KeyMap.F_KEYS):
+            rest = [KeyMap.vk_to_display(k) for k in self.keys if k not in KeyMap.F_KEYS]
+            text = "F1–F12" + "".join(f", {r}" for r in rest[:-1]) + (f", or {rest[-1]}" if rest else "")
+        else:
+            text = " or ".join(KeyMap.vk_to_display(k) for k in self.keys)
+        return text + (" (optionally with Ctrl, Shift, or Alt)" if self.supports_modifiers else "")
+
+    def takes(self, vk: int) -> bool:
+        """The same rules as KeybindEntry.Takes in forge-core/Keybinds.cs: a key goes into an ini only when its mod reads it."""
+        if vk <= 0:
+            return not self.never_off
+        if self.keys is not None:
+            return vk in self.keys
+        if self.format == KeybindFormat.KEY_NAME and vk not in KeyMap.BY_VK:
+            return False  # these mods read a name
+        return not 0x25 <= vk <= 0x28  # a controller layout that sends the arrow keys would press it
 
     @property
     def is_active(self) -> bool:
@@ -239,10 +270,8 @@ class KeyMap:
         "shift_r": 0xA1,
     }
 
-    @classmethod
-    def is_safe_for_engine_name(cls, vk: int) -> bool:
-        d = cls.BY_VK.get(vk)
-        return bool(d and d.safe_for_engine_name)
+    MENU_KEYS: Tuple[int, ...] = tuple(k.vk for k in ALL_KEYS if k.safe_for_engine_name)
+    F_KEYS: Tuple[int, ...] = tuple(range(0x70, 0x7C))
 
     @classmethod
     def vk_to_ini_name(cls, vk: int) -> str:
@@ -253,6 +282,15 @@ class KeyMap:
             return d.name
         return f"0x{vk:02X}"
 
+    # Keys that are only shown. No _KeyDef: a name for them would go into the inis of mods that may not know it.
+    OTHER_KEYS = {
+        0x01: "Left mouse button", 0x02: "Right mouse button", 0x04: "Middle mouse button", 0x10: "Shift", 0x11: "Ctrl", 0x12: "Alt",
+        0x14: "Caps Lock", 0x25: "Left arrow", 0x26: "Up arrow", 0x27: "Right arrow", 0x28: "Down arrow", 0x2C: "Print Screen",
+        0x5B: "Left Windows", 0x5C: "Right Windows", 0x5D: "Menu key", 0x6E: "Num .", 0x90: "Num Lock", 0xBA: ";",
+        0xBC: ",", 0xBE: ".", 0xBF: "/", 0xDB: "[", 0xDC: "\\", 0xDD: "]",
+        0xDE: "'", 0xE2: "< >"
+    }
+
     @classmethod
     def vk_to_display(cls, vk: int) -> str:
         if vk <= 0:
@@ -260,6 +298,8 @@ class KeyMap:
         d = cls.BY_VK.get(vk)
         if d is not None:
             return d.display
+        if vk in cls.OTHER_KEYS:
+            return cls.OTHER_KEYS[vk]
         return f"VK 0x{vk:02X}"
 
     @classmethod
@@ -470,7 +510,7 @@ for _k in KeyMap.ALL_KEYS:
 NON_KEY_GENERIC_NAMES: Set[str] = {
     n.lower() for n in (
         "PadListGuard", "PadMapLock", "HoldKeyGap", "ButtonStyle", "PadDebug", "PadLatency",
-        "PadLatencyReportSec", "VirtualPad", "VirtualPadIdleReleaseSec", "SteamKeyboard",
+        "PadLatencyReportSec", "SteamKeyboard",
         "BindFlushProbe", "MergeAcrossBinds", "IK_PadWaitCapMs", "PadPollFast", "KeyScanFast",
         "ComboMs", "ComboStep", "ComboBonus", "ComboBonusStep", "ComboBonusMax",
         "OverlayMenu", "FormKey", "FormSizeTriggerX", "FormHugeTriggerX", "Hotkeys",
@@ -628,7 +668,7 @@ def write_skill_mod_yaml_menu_key(root: str, yaml_path: str, new_value: str) -> 
     if os.path.lexists(full_target) and (os.path.isdir(full_target) or lib._is_link(full_target)):
         raise lib.ShrineError("SkillMod.yaml is a link. It was left alone.")
 
-    default_yaml = _find_regular_file(parent, "SkillMod.default.yaml")
+    default_yaml = _find_regular_file(parent, lib.SKILL.settings + ".default.yaml")
     enc = "utf-8"
     nl = "\r\n" if os.name == "nt" else "\n"
     if os.path.isfile(full_target):
@@ -703,6 +743,8 @@ def parse_entry(entry: KeybindEntry) -> None:
         except ValueError:
             entry.canonical_key = KeyMap.normalize_gamepad(raw)
             entry.display_key = raw if entry.canonical_key else "Off"
+            if entry.menu_gesture is not None:
+                _show_gesture(entry, raw)
         else:
             entry.display_key = KeyMap.format_gamepad_xinput_mask(raw)
             entry.canonical_key = f"PADMASK:{mask:04X}" if mask > 0 else ""
@@ -728,6 +770,16 @@ def parse_entry(entry: KeybindEntry) -> None:
     entry.display_key = KeyMap.build_display_keyboard(vk, ctrl, shift, alt, entry.is_triple_tap, is_auto)
 
 
+def _show_gesture(entry: KeybindEntry, button: str) -> None:
+    """"Start ×3" or "Hold Start": the button and what to do with it. Only shown; the ini keeps the button alone."""
+    if not entry.canonical_key:
+        entry.help = "No controller button opens the mod menu. Pick one here, for example Start."
+        return
+    hold = (entry.menu_gesture or "").strip().lower() == "hold"
+    entry.display_key = f"Hold {button}" if hold else f"{button} ×3"
+    entry.help = (f"Hold {button}" if hold else f"Press {button} 3 times quickly") + " on the controller to open or close the mod menu."
+
+
 class KeybindStore:
     def __init__(self, game_root: str):
         self.root = os.path.abspath(game_root)
@@ -736,7 +788,7 @@ class KeybindStore:
 
     def _rel(self, full_path: str) -> str:
         try:
-            return os.path.relpath(full_path, self.root).replace("\\", "/")
+            return (forge_layout.rel(self.root, full_path) or os.path.relpath(full_path, self.root)).replace("\\", "/")
         except ValueError:
             return os.path.basename(full_path)
 
@@ -788,147 +840,60 @@ class KeybindStore:
 
         covered_inis: Set[str] = set()
 
-        # 1. Engine Fix
+        # 1. The mod menu: a tool with its own ini. Engine Fix has no key.
         try:
-            ef_ini = settings_store.resolve_module_ini("Nioh3EngineFix")
-            ef_exists = os.path.isfile(ef_ini) or is_mod_on("EngineFix", "Nioh3EngineFix.asi")
-            if ef_exists:
+            ef_ini = settings_store.resolve_module_ini(mod_catalog.MAIN.stem)
+            if os.path.isfile(ef_ini):
                 covered_inis.add(_norm_path(ef_ini))
-                ef_on = is_mod_on("EngineFix", "Nioh3EngineFix.asi")
-                menu_enabled = read_ini(ef_ini, "Menu", "Enabled", "1") != "0"
-                ef_disp = self._rel(ef_ini)
+            menu_ini = settings_store.resolve_module_ini(mod_catalog.MENU.stem)
+            tool = next((t for t in lib.shown_tools(self.root) if _norm_path(t[1]) == _norm_path(os.path.dirname(menu_ini))), None)
+            menu_dll = bool(tool) or os.path.isfile(os.path.splitext(menu_ini)[0] + ".dll")
+            menu_mod, menu_name = (tool[0] if tool else mod_catalog.MENU.name), mod_catalog.MENU.shown
+            menu_on = menu_dll and engine_asi_on
+            menu_enabled = read_ini(menu_ini, "Menu", "Enabled", "1") != "0"
+            if menu_dll or os.path.isfile(menu_ini):
+                covered_inis.add(_norm_path(menu_ini))
+                menu_disp = self._rel(menu_ini)
                 self._add_entry(KeybindEntry(
-                    id="EngineFix:Menu.Key", mod_key="EngineFix", mod_display_name="Engine Fix",
-                    is_mod_enabled=ef_on, is_feature_enabled=menu_enabled, priority=1,
+                    id="Menu:Menu.Key", mod_key=menu_mod, mod_display_name=menu_name,
+                    is_mod_enabled=menu_on, is_feature_enabled=menu_enabled, priority=1,
                     label="Open in-game Mod Menu", help="Opens and closes the main in-game overlay menu.",
-                    ini_path=ef_ini, ini_display=ef_disp, section="Menu", key="Key",
-                    default_value="F10", raw_value=read_ini(ef_ini, "Menu", "Key", "F10"),
-                    format=KeybindFormat.KEY_NAME, restrict_to_engine_keys=True, needs_engine_signal=True,
+                    ini_path=menu_ini, ini_display=menu_disp, section="Menu", key="Key",
+                    default_value="F10", raw_value=read_ini(menu_ini, "Menu", "Key", "F10"),
+                    format=KeybindFormat.KEY_NAME, keys=KeyMap.MENU_KEYS, needs_engine_signal=True,
                 ))
                 self._add_entry(KeybindEntry(
-                    id="EngineFix:Menu.KeyTripleTap", mod_key="EngineFix", mod_display_name="Engine Fix",
-                    is_mod_enabled=ef_on, is_feature_enabled=menu_enabled, priority=1,
-                    label="Triple-tap Mod Menu key", help="Press 3 times quickly to open or close the mod menu.",
-                    ini_path=ef_ini, ini_display=ef_disp, section="Menu", key="KeyTripleTap",
-                    default_value="Escape", raw_value=read_ini(ef_ini, "Menu", "KeyTripleTap", "Escape"),
-                    format=KeybindFormat.KEY_NAME, is_triple_tap=True, needs_engine_signal=False,
-                ))
-                self._add_entry(KeybindEntry(
-                    id="EngineFix:Menu.FrameGenToggle", mod_key="EngineFix", mod_display_name="Engine Fix",
-                    is_mod_enabled=ef_on, is_feature_enabled=True, priority=1,
-                    label="Toggle Frame Generation", help="Live keyboard shortcut to switch Frame Generation on/off.",
-                    ini_path=ef_ini, ini_display=ef_disp, section="Menu", key="FrameGenToggle",
-                    default_value="0", raw_value=read_ini(ef_ini, "Menu", "FrameGenToggle", "0"),
-                    format=KeybindFormat.VK_DECIMAL, needs_engine_signal=False,
-                ))
-                self._add_entry(KeybindEntry(
-                    id="EngineFix:Menu.HoldButton", mod_key="EngineFix", mod_display_name="Engine Fix",
-                    is_mod_enabled=ef_on, is_feature_enabled=menu_enabled, priority=1,
-                    label="Gamepad Mod Menu gesture",
-                    help="Controller button or combo (e.g. Start, Back+Start, L3+R3) for the mod menu.",
-                    ini_path=ef_ini, ini_display=ef_disp, section="Menu", key="HoldButton",
-                    default_value="Start", raw_value=read_ini(ef_ini, "Menu", "HoldButton", "Start"),
+                    id="Menu:Menu.HoldButton", mod_key=menu_mod, mod_display_name=menu_name,
+                    is_mod_enabled=menu_on, is_feature_enabled=menu_enabled, priority=1,
+                    label="Open Mod Menu (controller)", help="",  # parse_entry writes it
+                    menu_gesture=read_ini(menu_ini, "Menu", "Gesture", "TripleTap"),
+                    ini_path=menu_ini, ini_display=menu_disp, section="Menu", key="HoldButton",
+                    default_value="Start", raw_value=read_ini(menu_ini, "Menu", "HoldButton", "Start"),
                     format=KeybindFormat.GAMEPAD, needs_engine_signal=False,
                 ))
+                self._add_entry(KeybindEntry(
+                    id="Menu:Menu.KeyTripleTap", mod_key=menu_mod, mod_display_name=menu_name,
+                    is_mod_enabled=menu_on, is_feature_enabled=menu_enabled, priority=1,
+                    label="Open Mod Menu (second keyboard key)", help="Press 3 times quickly to open or close the mod menu.",
+                    ini_path=menu_ini, ini_display=menu_disp, section="Menu", key="KeyTripleTap",
+                    default_value="Escape", raw_value=read_ini(menu_ini, "Menu", "KeyTripleTap", "Escape"),
+                    format=KeybindFormat.KEY_NAME, keys=(0x1B,), is_triple_tap=True, needs_engine_signal=False,  # Escape or None
+                ))
+            # No row for [Menu] FrameGenToggle: no value of it is a key any more.
         except Exception:
             pass
 
-        # 2. Boss Rematch
-        try:
-            br_ini = settings_store.resolve_module_ini("Nioh3BossRematch")
-            br_exists = os.path.isfile(br_ini) or is_mod_on("BossRematch", "Nioh3BossRematch.asi")
-            if br_exists:
-                covered_inis.add(_norm_path(br_ini))
-                br_on = is_mod_on("BossRematch", "Nioh3BossRematch.asi")
-                overlay_on = read_ini(br_ini, "Menu", "Overlay", "1") != "0"
-                br_disp = self._rel(br_ini)
-                self._add_entry(KeybindEntry(
-                    id="BossRematch:Menu.Hotkey", mod_key="BossRematch", mod_display_name="Boss Rematch",
-                    is_mod_enabled=br_on, is_feature_enabled=overlay_on, priority=2,
-                    label="Boss Rematch menu hotkey", help="Opens the standalone Boss Rematch overlay when active.",
-                    ini_path=br_ini, ini_display=br_disp, section="Menu", key="Hotkey",
-                    default_value="F7", raw_value=read_ini(br_ini, "Menu", "Hotkey", "F7"),
-                    format=KeybindFormat.KEY_NAME, restrict_to_engine_keys=True,
-                ))
-                pad_gest = read_ini(br_ini, "Menu", "PadGesture", "1") != "0"
-                self._add_entry(KeybindEntry(
-                    id="BossRematch:Menu.PadGesture", mod_key="BossRematch", mod_display_name="Boss Rematch",
-                    is_mod_enabled=br_on, is_feature_enabled=overlay_on and pad_gest, priority=2,
-                    label="Boss Rematch gamepad gesture",
-                    help="Hold Back/View + D-pad Up for 1 s to open Boss Rematch.",
-                    ini_path=br_ini, ini_display=br_disp, section="Menu", key="PadGesture",
-                    default_value="1", raw_value="Back+DpadUp" if pad_gest else "None",
-                    format=KeybindFormat.GAMEPAD, editable=False,
-                ))
-        except Exception:
-            pass
-
-        # 3. Training
-        try:
-            tr_ini = settings_store.resolve_module_ini("Nioh3Training")
-            tr_exists = os.path.isfile(tr_ini) or is_mod_on("Training", "Nioh3Training.asi")
-            if tr_exists:
-                covered_inis.add(_norm_path(tr_ini))
-                tr_on = is_mod_on("Training", "Nioh3Training.asi")
-                dbg_keys_on = read_ini(tr_ini, "Debug", "Hotkeys", "1") != "0"
-                prac_keys_on = read_ini(tr_ini, "Practice", "BossHotkeys", "1") != "0"
-                prac_shift = read_ini(tr_ini, "Practice", "BossHotkeysShift", "1") != "0"
-                tr_disp = self._rel(tr_ini)
-
-                self._add_entry(KeybindEntry(
-                    id="Training:Debug.FreezeKey", mod_key="Training", mod_display_name="Training",
-                    is_mod_enabled=tr_on, is_feature_enabled=dbg_keys_on, priority=3,
-                    label="Practice Freeze toggle",
-                    help="Freezes the fight and logs boss action state + screenshot.",
-                    ini_path=tr_ini, ini_display=tr_disp, section="Debug", key="FreezeKey",
-                    default_value="120", raw_value=read_ini(tr_ini, "Debug", "FreezeKey", "120"),
-                    format=KeybindFormat.VK_DECIMAL,
-                ))
-                self._add_entry(KeybindEntry(
-                    id="Training:Debug.BugKey", mod_key="Training", mod_display_name="Training",
-                    is_mod_enabled=tr_on, is_feature_enabled=dbg_keys_on, priority=3,
-                    label="Diagnostic bug mark",
-                    help="Writes a BUG HERE marker and screenshot for debugging.",
-                    ini_path=tr_ini, ini_display=tr_disp, section="Debug", key="BugKey",
-                    default_value="119", raw_value=read_ini(tr_ini, "Debug", "BugKey", "119"),
-                    format=KeybindFormat.VK_DECIMAL,
-                ))
-
-                practice_keys = (
-                    ("BossKeyStill", "49", "Boss stand still"),
-                    ("BossKeyRepeat", "50", "Boss repeat current move"),
-                    ("BossKeyThirdHp", "51", "Set boss to 1/3 HP"),
-                    ("BossKeyKiBreak", "52", "Break boss Ki"),
-                    ("BossKeyInfHp", "53", "Boss infinite HP"),
-                    ("BossKeyInfKi", "54", "Boss infinite Ki"),
-                    ("BossKeyDarkNow", "55", "Trigger Dark Realm now"),
-                    ("BossKeyDarkKeep", "56", "Keep Dark Realm active"),
-                    ("PlayerKeyCantDie", "57", "Player cannot die"),
-                    ("BossKeyKill", "48", "Kill active boss"),
-                )
-                for pkey, pdef, plbl in practice_keys:
-                    self._add_entry(KeybindEntry(
-                        id=f"Training:Practice.{pkey}", mod_key="Training", mod_display_name="Training",
-                        is_mod_enabled=tr_on, is_feature_enabled=prac_keys_on, priority=3,
-                        label=plbl,
-                        help="Practice hotkey (requires Shift while BossHotkeysShift=1)." if prac_shift else "Practice hotkey.",
-                        ini_path=tr_ini, ini_display=tr_disp, section="Practice", key=pkey,
-                        default_value=pdef, raw_value=read_ini(tr_ini, "Practice", pkey, pdef),
-                        format=KeybindFormat.VK_DECIMAL, requires_shift=prac_shift,
-                    ))
-
-                gate_raw = read_ini(tr_ini, "Return", "ReturnGateOpenButtons", "4096")
-                self._add_entry(KeybindEntry(
-                    id="Training:Return.ReturnGateOpenButtons", mod_key="Training", mod_display_name="Training",
-                    is_mod_enabled=tr_on, is_feature_enabled=True, priority=3,
-                    label="Return Gate open button",
-                    help="Gamepad XInput button bitmask used at the arena Return Gate.",
-                    ini_path=tr_ini, ini_display=tr_disp, section="Return", key="ReturnGateOpenButtons",
-                    default_value="4096", raw_value=gate_raw,
-                    format=KeybindFormat.GAMEPAD, editable=False,
-                ))
-        except Exception:
-            pass
+        # 2. Our other mods (rules.json "linux": the new Mod Forge takes these from their manifests and the catalog)
+        linux = mod_catalog.NAMES["linux"]
+        for stem, name in linux["coveredInis"].items():  # no key of its own; an old line for one is not listed
+            ini = settings_store.resolve_module_ini(stem)
+            if os.path.isfile(ini) or is_mod_on(name, stem + ".asi"):
+                covered_inis.add(_norm_path(ini))
+        for table in linux["keyTables"]:
+            ini = settings_store.resolve_module_ini(table["stem"])
+            on = is_mod_on(table["modName"], table["mod"])
+            if os.path.isfile(ini) or on:
+                self._add_table(table, ini, self._rel(ini), on, read_ini, covered_inis)
 
         # 4. Manifest-defined key rows (Type=key in Mods/<Folder>/manifest.ini)
         try:
@@ -954,192 +919,80 @@ class KeybindStore:
                         ini_path=it.ini_path, ini_display=it.ini_display,
                         section=it.section, key=it.key,
                         default_value=it.default, raw_value=it.value,
-                        format=KeybindFormat.VK_DECIMAL,
+                        format=KeybindFormat.VK_DECIMAL, keys=tuple(int(r) for r, _ in it.choices if int(r) > 0),
                     ))
         except Exception:
             pass
 
-        # 5. OptiScaler (when OptiScaler.ini is present in game root)
-        try:
-            opti_ini = _find_regular_file(self.root, "OptiScaler.ini")
-            if opti_ini:
-                covered_inis.add(_norm_path(opti_ini))
-                opti_menu_on = read_ini(opti_ini, "Menu", "OverlayMenu", "auto").lower() != "false"
-                opti_on = any(
-                    _file_exists_ci(self.root, f) for f in ("dxgi.dll", "winmm.dll", "version.dll", "OptiScaler.asi")
-                )
-                opti_keys = (
-                    ("ShortcutKey", "Insert", "OptiScaler overlay menu"),
-                    ("FpsShortcutKey", "PageUp", "OptiScaler FPS overlay"),
-                    ("FpsCycleShortcutKey", "PageDown", "OptiScaler FPS cycle"),
-                    ("FGShortcutKey", "Home", "OptiScaler Frame Gen toggle"),
-                )
-                for okey, odef, olbl in opti_keys:
-                    self._add_entry(KeybindEntry(
-                        id=f"OptiScaler:Menu.{okey}", mod_key="OptiScaler", mod_display_name="OptiScaler",
-                        is_mod_enabled=opti_on, is_feature_enabled=opti_menu_on, priority=5,
-                        label=olbl, help=f"OptiScaler shortcut key (auto = {odef}).",
-                        ini_path=opti_ini, ini_display="OptiScaler.ini", section="Menu", key=okey,
-                        default_value="auto", raw_value=read_ini(opti_ini, "Menu", okey, "auto"),
-                        format=KeybindFormat.VK_HEX_OR_AUTO, auto_default_name=odef,
-                    ))
-        except Exception:
-            pass
-
-        # 6. ReShade (when ReShade.ini is present in game root)
-        try:
-            reshade_ini = _find_regular_file(self.root, "ReShade.ini")
-            if reshade_ini:
-                covered_inis.add(_norm_path(reshade_ini))
-                reshade_on = any(
-                    _file_exists_ci(self.root, f) for f in ("dxgi.dll", "d3d12.dll", "ReShade64.dll", "ReShade.asi")
-                )
-                self._add_entry(KeybindEntry(
-                    id="ReShade:INPUT.KeyOverlay", mod_key="ReShade", mod_display_name="ReShade",
-                    is_mod_enabled=reshade_on, is_feature_enabled=True, priority=5,
-                    label="ReShade overlay menu", help="Opens the ReShade shader overlay (default Home = 36,0,0,0).",
-                    ini_path=reshade_ini, ini_display="ReShade.ini", section="INPUT", key="KeyOverlay",
-                    default_value="36,0,0,0", raw_value=read_ini(reshade_ini, "INPUT", "KeyOverlay", "36,0,0,0"),
-                    format=KeybindFormat.RESHADE_TUPLE, supports_modifiers=True,
-                ))
-                self._add_entry(KeybindEntry(
-                    id="ReShade:INPUT.KeyEffects", mod_key="ReShade", mod_display_name="ReShade",
-                    is_mod_enabled=reshade_on, is_feature_enabled=True, priority=5,
-                    label="ReShade toggle effects", help="Toggles all active ReShade effects on/off.",
-                    ini_path=reshade_ini, ini_display="ReShade.ini", section="INPUT", key="KeyEffects",
-                    default_value="0,0,0,0", raw_value=read_ini(reshade_ini, "INPUT", "KeyEffects", "0,0,0,0"),
-                    format=KeybindFormat.RESHADE_TUPLE, supports_modifiers=True,
-                ))
-                self._add_entry(KeybindEntry(
-                    id="ReShade:INPUT.KeyScreenshot", mod_key="ReShade", mod_display_name="ReShade",
-                    is_mod_enabled=reshade_on, is_feature_enabled=True, priority=5,
-                    label="ReShade screenshot",
-                    help="Captures a ReShade screenshot (default PrintScreen = 44,0,0,0).",
-                    ini_path=reshade_ini, ini_display="ReShade.ini", section="INPUT", key="KeyScreenshot",
-                    default_value="44,0,0,0", raw_value=read_ini(reshade_ini, "INPUT", "KeyScreenshot", "44,0,0,0"),
-                    format=KeybindFormat.RESHADE_TUPLE, supports_modifiers=True,
-                ))
-        except Exception:
-            pass
-
-        # 7a. Nioh3SkillMod (the mod's settings file: SkillMod_<ver>.yaml / SkillMod.yaml, fallback SkillMod.default.yaml)
-        try:
-            skill_mod_installed = any(m.name.lower() == "nioh3skillmod.asi" for m in mods)
-            skill_dir = lib._named(self.root, "Nioh3SkillMod") or os.path.join(self.root, "Nioh3SkillMod")
-            skill_yaml = lib.skill_mod_settings_yaml(skill_dir)
-            skill_yaml_display = "Nioh3SkillMod/" + os.path.basename(skill_yaml)
-            skill_default_yaml = _find_regular_file(skill_dir, "SkillMod.default.yaml")
-            if skill_mod_installed or os.path.isfile(skill_yaml) or (skill_default_yaml is not None):
-                skill_on = is_mod_on("Nioh3SkillMod", "Nioh3SkillMod.asi")
-                read_yaml_path = skill_yaml if (os.path.isfile(skill_yaml) and not lib._is_link(skill_yaml)) else (skill_default_yaml or "")
-                raw_menu_key = read_skill_mod_yaml_menu_key(read_yaml_path) or "F5"
-                self._add_entry(KeybindEntry(
-                    id="Nioh3SkillMod:general.menu_key", mod_key="Nioh3SkillMod.asi",
-                    mod_display_name="Nioh 3 Skill Mod",
-                    is_mod_enabled=skill_on, is_feature_enabled=True, priority=4,
-                    label="Open Skill Mod options window",
-                    help="Configured in " + skill_yaml_display + " under general.menu_key (F1..F12, ctrl+F5, shift+F9).",
-                    ini_path=skill_yaml, ini_display=skill_yaml_display,
-                    section="general", key="menu_key",
-                    default_value="F5", raw_value=raw_menu_key,
-                    format=KeybindFormat.SKILL_MOD_YAML, supports_modifiers=True, editable=True,
-                ))
-        except Exception:
-            pass
-
-        # 7b. YokaiMorphRevival (plugins/YokaiMorphRevival.ini)
-        try:
-            plugins_dir = lib._named(self.root, "plugins") or os.path.join(self.root, "plugins")
-            yokai_ini = _find_regular_file(plugins_dir, "YokaiMorphRevival.ini")
-            yokai_installed = bool(yokai_ini) or any(
-                m.name.lower() == "plugins/yokaimorphrevival.dll" for m in mods
-            )
-            if yokai_installed and yokai_ini:
-                covered_inis.add(_norm_path(yokai_ini))
-                yokai_on = is_mod_on("YokaiMorphRevival", "plugins/YokaiMorphRevival.dll")
-                yokai_feat_on = read_ini(yokai_ini, "General", "Enabled", "1") != "0"
-                mod_key_raw = read_ini(yokai_ini, "General", "KbmYokaiModKey", "LAlt")
-                yokai_keys = (
-                    ("KbmYokaiModKey", "LAlt", "Yokai Ability modifier key", "Held with Slot 1/2/3, Burst, and Ult GS keys on KB/M."),
-                    ("KbmSlot1Key", "Q", "Yokai Ability Slot 1 (with modifier)", f"Used as {mod_key_raw} + key on keyboard/mouse."),
-                    ("KbmSlot2Key", "E", "Yokai Ability Slot 2 (with modifier)", f"Used as {mod_key_raw} + key on keyboard/mouse."),
-                    ("KbmSlot3Key", "M4", "Yokai Ability Slot 3 (with modifier)", f"Used as {mod_key_raw} + key on keyboard/mouse."),
-                    ("KbmBurstKey", "F", "Yokai Burst Counter (with modifier)", f"Used as {mod_key_raw} + key on keyboard/mouse."),
-                    ("KbmUltGsKey", "M5", "Ame-no-Mitori Ultimate GS (with modifier)", f"Used as {mod_key_raw} + key on keyboard/mouse."),
-                    ("KbmShrineMenuKey", "L", "Yokai Shrine Attunement menu", "Standalone KB/M hotkey to open the Yokai Morph attunement menu."),
-                )
-                for ykey, ydef, ylbl, yhelp in yokai_keys:
-                    self._add_entry(KeybindEntry(
-                        id=f"YokaiMorphRevival:General.{ykey}", mod_key="plugins/YokaiMorphRevival.dll",
-                        mod_display_name="Yokai Morph Revival",
-                        is_mod_enabled=yokai_on, is_feature_enabled=yokai_feat_on, priority=4,
-                        label=ylbl, help=yhelp,
-                        ini_path=yokai_ini, ini_display="plugins/YokaiMorphRevival.ini",
-                        section="General", key=ykey,
-                        default_value=ydef, raw_value=read_ini(yokai_ini, "General", ykey, ydef),
-                        format=KeybindFormat.KEY_NAME,
-                    ))
-        except Exception:
-            pass
-
-        # 7c. Nioh3fps (nioh3fps.ini)
-        try:
-            nioh_fps_ini = _find_regular_file(self.root, "nioh3fps.ini")
-            if nioh_fps_ini:
-                covered_inis.add(_norm_path(nioh_fps_ini))
-                fps_on = _file_exists_ci(self.root, "dinput8.dll") or _file_exists_ci(self.root, "nioh3fps.asi")
-                fps_feat_on = read_ini(nioh_fps_ini, "nioh3fps", "Enabled", "1") != "0"
-                fps_keys = (
-                    ("ToggleKey", "F10", "Nioh3fps toggle smoothing"),
-                    ("DumpKey", "Ctrl+F10", "Nioh3fps log dump"),
-                    ("MarkerKey", "F9", "Nioh3fps log marker"),
-                )
-                for fkey, fdef, flbl in fps_keys:
-                    self._add_entry(KeybindEntry(
-                        id=f"Nioh3fps:nioh3fps.{fkey}", mod_key="nioh3fps.ini",
-                        mod_display_name="Nioh3fps",
-                        is_mod_enabled=fps_on, is_feature_enabled=fps_feat_on, priority=5,
-                        label=flbl, help="Shortcut from nioh3fps.ini (supports Ctrl+/Shift+/Alt+ combinations).",
-                        ini_path=nioh_fps_ini, ini_display="nioh3fps.ini",
-                        section="nioh3fps", key=fkey,
-                        default_value=fdef, raw_value=read_ini(nioh_fps_ini, "nioh3fps", fkey, fdef),
-                        format=KeybindFormat.KEY_NAME, supports_modifiers=True,
-                    ))
-        except Exception:
-            pass
-
-        # 7d. Cancel Mod (cancel.ini: [cancel] hotkey_vk, default 118 = F7, even when commented out)
-        try:
-            cancel_ini = _find_regular_file(self.root, "cancel.ini")
-            if cancel_ini:
-                covered_inis.add(_norm_path(cancel_ini))
-                cancel_mod = next((m for m in mods if m.name.lower() == "cancel.asi"), None)
-                if cancel_mod is not None:
-                    cancel_on = cancel_mod.enabled
-                else:
+        # 5. Other people's tools and mods whose shortcuts we know (rules.json "keyTables")
+        for table in mod_catalog.NAMES["keyTables"] + linux["lateKeyTables"]:
+            try:
+                if table.get("skillMod"):
+                    self._add_skill_mod(mods, is_mod_on)
+                    continue
+                folder, _, file = table["ini"].rpartition("/")
+                where = (lib._named(self.root, folder) or os.path.join(self.root, folder)) if folder else self.root
+                ini = _find_regular_file(where, file)
+                if not ini:
+                    continue
+                if "mod" in table:
+                    on = is_mod_on(table["id"], table["mod"])
+                elif table.get("onLikeProxy"):  # its .asi, or as the dinput8.dll that is no ASI loader
+                    mod = next((m for m in mods if m.name.lower() == table["file"]), None)
                     dinput = lib._named(self.root, "dinput8.dll")
-                    cancel_on = bool(dinput and os.path.isfile(dinput) and not lib._is_ual(lib._read_limited(dinput)))
-                raw_vk = read_ini(cancel_ini, "cancel", "hotkey_vk", "118")
-                self._add_entry(KeybindEntry(
-                    id="CancelMod:cancel.hotkey_vk", mod_key="cancel.asi",
-                    mod_display_name="Cancel Mod",
-                    is_mod_enabled=cancel_on, is_feature_enabled=True, priority=5,
-                    label="Toggle cancels",
-                    help="In-game hotkey from cancel.ini (Windows virtual-key code; default 118 = F7, 0 = always on).",
-                    ini_path=cancel_ini, ini_display="cancel.ini",
-                    section="cancel", key="hotkey_vk",
-                    default_value="118", raw_value=raw_vk,
-                    format=KeybindFormat.VK_DECIMAL, supports_modifiers=False,
-                ))
-        except Exception:
-            pass
+                    on = mod.enabled if mod is not None else bool(dinput and os.path.isfile(dinput) and not lib._is_ual(lib._read_limited(dinput)))
+                else:
+                    on = any(_file_exists_ci(self.root, f) for f in table["on"])
+                self._add_table(table, ini, table["ini"], on, read_ini, covered_inis)
+            except Exception:
+                pass
 
-        # 8. Auto-discovered installed .asi / plugins/*.dll companion INIs
+        # 6. Auto-discovered installed .asi / plugins/*.dll companion INIs
         self._scan_third_party_mod_inis(mods, covered_inis)
 
         self.recompute_conflicts()
 
+    def _add_table(self, table: dict, ini: str, shown: str, on: bool, read_ini, covered_inis: Set[str]) -> None:
+        """The shortcuts of one ini, as rules.json says them (= AddTable in Keybinds.cs)."""
+        covered_inis.add(_norm_path(ini))
+        section, off_by, shift = table["section"], table.get("switch"), table.get("shift")
+        defaults = {r["key"]: r["default"] for r in table["rows"]}
+        switched_on = not off_by or read_ini(ini, section, off_by["key"], off_by["default"]).lower() != off_by["off"]
+        with_shift = bool(shift) and read_ini(ini, section, shift["key"], shift["default"]) != shift["off"]
+        for row in table["rows"]:
+            key, default = row["key"], row["default"]
+            told = re.sub(r"\{(\w+)\}", lambda m: read_ini(ini, section, m.group(1), defaults[m.group(1)]), row["help"])
+            self._add_entry(KeybindEntry(
+                id=f"{table['id']}:{section}.{key}", mod_key=table["modKey"], mod_display_name=table["shown"],
+                is_mod_enabled=on, is_feature_enabled=switched_on, priority=table["priority"],
+                label=row["label"], help=shift["help"] if with_shift else told,
+                ini_path=ini, ini_display=shown, section=section, key=key,
+                default_value=default, raw_value=read_ini(ini, section, key, default), format=FORMATS[table["format"]],
+                supports_modifiers=bool(table.get("modifiers")), requires_shift=with_shift, editable=not table.get("fixed"),
+                auto_default_name=row.get("auto", ""),
+            ))
+
+    def _add_skill_mod(self, mods: List[lib.Mod], is_mod_on) -> None:
+        """The Skill Mod keeps its key in a YAML file of its own form."""
+        skill = lib.SKILL
+        asi, folder = skill.stem + ".asi", lib._named(self.root, skill.dir) or os.path.join(self.root, skill.dir)
+        yaml = lib.skill_mod_settings_yaml(folder)
+        shown, defaults = skill.dir + "/" + os.path.basename(yaml), _find_regular_file(folder, skill.settings + ".default.yaml")
+        if not any(m.name.lower() == asi.lower() for m in mods) and not os.path.isfile(yaml) and defaults is None:
+            return
+        read_from = yaml if os.path.isfile(yaml) and not lib._is_link(yaml) else (defaults or "")
+        self._add_entry(KeybindEntry(
+            id=skill.name + ":general.menu_key", mod_key=asi, mod_display_name=skill.shown,
+            is_mod_enabled=is_mod_on(skill.name, asi), is_feature_enabled=True, priority=4,
+            label="Open Skill Mod options window",
+            help="Configured in " + shown + " under general.menu_key (F1..F12, ctrl+F5, shift+F9).",
+            ini_path=yaml, ini_display=shown, section="general", key="menu_key",
+            default_value="F5", raw_value=read_skill_mod_yaml_menu_key(read_from) or "F5",
+            format=KeybindFormat.SKILL_MOD_YAML, keys=KeyMap.F_KEYS, supports_modifiers=True, editable=True,
+        ))
+
     def _scan_third_party_mod_inis(self, mods: List[lib.Mod], covered_inis: Set[str]) -> None:
+        first_seen = ini_defaults.load(self.root)
         for m in mods:
             if m.is_module:
                 continue
@@ -1184,7 +1037,7 @@ class KeybindStore:
                             help=f"Auto-detected shortcut from {rel_disp}.",
                             ini_path=ini_path, ini_display=rel_disp,
                             section=sec_name, key=key_name,
-                            default_value=val_str, raw_value=val_str,
+                            default_value=ini_defaults.lookup(first_seen, rel_disp, sec_name, key_name, val_str), raw_value=val_str,
                             format=fmt, supports_modifiers=(fmt == KeybindFormat.RESHADE_TUPLE),
                         ))
             except Exception:
@@ -1227,6 +1080,8 @@ class KeybindStore:
             group_id += 1
 
     def _write_keybind_value(self, entry: KeybindEntry, formatted: str) -> None:
+        if entry.id.startswith("ThirdParty:"):
+            ini_defaults.record_if_missing(self.root, entry.ini_display, entry.section, entry.key, entry.default_value)
         if entry.format == KeybindFormat.SKILL_MOD_YAML:
             write_skill_mod_yaml_menu_key(self.root, entry.ini_path, formatted)
         else:
@@ -1245,18 +1100,10 @@ class KeybindStore:
             ctrl = False
             alt = False
             shift = bool(entry.requires_shift and vk > 0)
-        if (
-            entry.format == KeybindFormat.KEY_NAME
-            and entry.restrict_to_engine_keys
-            and vk > 0
-            and not entry.is_triple_tap
-            and not KeyMap.is_safe_for_engine_name(vk)
-        ):
-            raise lib.ShrineError(
-                f"{entry.label} supports F1–F12, Insert, Home, End, Page Up, Page Down, Pause, or Scroll Lock."
-            )
-        if entry.format == KeybindFormat.SKILL_MOD_YAML and vk > 0 and not (0x70 <= vk <= 0x7B):
-            raise lib.ShrineError(f"{entry.label} supports F1–F12 (optionally with Ctrl, Shift, or Alt).")
+        if not entry.takes(vk):
+            if vk <= 0:
+                raise lib.ShrineError(f"{entry.label} cannot be turned off here: its mod uses {entry.default_value} when no key is set.")
+            raise lib.ShrineError(f"{entry.label} supports {entry.keys_text}.")
 
         formatted = KeyMap.format_value_for_ini(entry, vk, ctrl, shift, alt)
         self._write_keybind_value(entry, formatted)
@@ -1317,6 +1164,25 @@ class KeybindStore:
             message=f"{entry.mod_display_name} · {entry.label} reset to {entry.display_key}.",
         )
 
+    def disable_entry(self, entry: KeybindEntry) -> settings_mod.SaveOutcome:
+        if entry is not None and entry.format == KeybindFormat.GAMEPAD:
+            return self.rebind_gamepad(entry, "None")
+        return self.rebind_keyboard(entry, 0)
+
+    def reset_all(self, mod_display_name: str = "") -> settings_mod.SaveOutcome:
+        """Every changed keybind back to its default, or only those of one mod."""
+        want = mod_display_name.lower()
+        targets = [e for e in self.entries if e.editable and e.is_modified and (not want or e.mod_display_name.lower() == want)]
+        label = f"{mod_display_name} keybinds" if want else "All mod keybinds"
+        running = settings_mod.is_game_running()
+        if not targets:
+            return settings_mod.SaveOutcome(running, False, False, f"{label} are already at defaults.")
+        live = wrote_trigger = False
+        for e in targets:
+            res = self.reset_entry(e)
+            live, wrote_trigger = live or res.applied_live, wrote_trigger or res.wrote_trigger
+        return settings_mod.SaveOutcome(running, live, wrote_trigger, f"{label} reset to defaults ({len(targets)} changed).")
+
     def auto_resolve_conflicts(self) -> ResolveOutcome:
         outcome = ResolveOutcome()
         self.recompute_conflicts()
@@ -1361,14 +1227,7 @@ class KeybindStore:
                 chosen_vk = 0
                 shift = victim.requires_shift
                 for cand_vk in KeyMap.SAFE_AUTO_RESOLVE_POOL:
-                    if (
-                        victim.format == KeybindFormat.KEY_NAME
-                        and victim.restrict_to_engine_keys
-                        and not victim.is_triple_tap
-                        and not KeyMap.is_safe_for_engine_name(cand_vk)
-                    ):
-                        continue
-                    if victim.format == KeybindFormat.SKILL_MOD_YAML and not (0x70 <= cand_vk <= 0x7B):
+                    if not victim.takes(cand_vk):
                         continue
                     cand_canon = KeyMap.build_canonical_keyboard(cand_vk, False, shift, False, victim.is_triple_tap)
                     if cand_canon.lower() not in used:

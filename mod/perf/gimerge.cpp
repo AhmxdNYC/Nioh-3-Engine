@@ -13,9 +13,10 @@
 #include <unordered_map>
 
 #include "gimerge.h"
-#include "d3dpso.h"
+#include "../common/d3dpso.h"
 #include "gimerge_test.h"
-#include "cmdlist_slots.h"
+#include "../shared/cmdlist_slots.h"
+#include "../shared/freeze_guard.h"
 
 namespace gimerge {
 namespace {
@@ -42,7 +43,7 @@ constexpr int kPsoTab = 1 << 16; // open-addressing PSO -> target table (power o
 using d3dpso::kIID_Device;  // d3dpso.h (rewrite M5 F8)
 
 // ---- targets: every shader of the Ally/PC dump whose $Globals holds gv_mask_param (shaderdump_172\asm) ----------------
-// container digest (psoswap / GP2 key) + DXIL HASH-part digest; $Globals size, gv_mask_param and gv_info_out offsets.
+// container digest (ShaderSwap / GP2 key) + DXIL HASH-part digest; $Globals size, gv_mask_param and gv_info_out offsets.
 // Only #121 and #414 have the exactness proof of notes\gi-highest-audit.md s2 (every UAV store after the test,
 // gv_mask_param.x/.y used only by the test, no read of what the other group writes); the rest are probe-only.
 struct TargetDef { const char* name; const char* dig; const char* hash; uint16_t cbSize, maskOff, infoOff; bool mergeable; };
@@ -721,13 +722,12 @@ void STDMETHODCALLTYPE HkUnmap(ID3D12Resource* self, UINT sub, const D3D12_RANGE
 }
 
 bool Patch(void** slot, void* hook, void** orig) {
-    DWORD old;
-    if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &old)) return false;
+    codepatch::PageUnlock page(slot, sizeof(void*), PAGE_READWRITE);
+    if (!page) return false;
     *orig = *slot;
     MemoryBarrier();
     InterlockedExchangePointer(slot, hook);
-    DWORD t;
-    VirtualProtect(slot, sizeof(void*), old, &t);
+    page.Close();
     return true;
 }
 
@@ -822,17 +822,6 @@ HRESULT WINAPI HkCreateDevice(IUnknown* adapter, D3D_FEATURE_LEVEL fl, REFIID ri
     return hr;
 }
 
-bool InSelf(const void* p) {
-    HMODULE self = nullptr, m = nullptr;
-    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                            reinterpret_cast<LPCWSTR>(&InSelf), &self))
-        return false;
-    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                            reinterpret_cast<LPCWSTR>(p), &m))
-        return false;
-    return m == self;
-}
-
 int ArmImportHooks() {
     auto* base = reinterpret_cast<uint8_t*>(GetModuleHandleW(nullptr));
     auto* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(base);
@@ -850,9 +839,9 @@ int ArmImportHooks() {
         void* bound = dm ? (void*)GetProcAddress(dm, "D3D12CreateDevice") : nullptr;
         for (int i = 0; names[i].u1.AddressOfData; ++i) {
             if (IMAGE_SNAP_BY_ORDINAL64(names[i].u1.Ordinal)) {
-                // ordinal import (d3d12.lib links D3D12CreateDevice as ordinal 101): the slot holds the bound export, or
-                // psoswap's hook (inside this module) when psoswap armed first on the same slot
-                if (!slots[i] || (slots[i] != bound && !InSelf(slots[i]))) continue;
+                // ordinal import (d3d12.lib links D3D12CreateDevice as ordinal 101): the ordinal names the same export. The slot
+                // itself may already hold the Pso tool's hook
+                if (!bound || (void*)GetProcAddress(dm, MAKEINTRESOURCEA(IMAGE_ORDINAL64(names[i].u1.Ordinal))) != bound) continue;
             } else {
                 auto* ibn = reinterpret_cast<IMAGE_IMPORT_BY_NAME*>(base + names[i].u1.AddressOfData);
                 if (strcmp(reinterpret_cast<const char*>(ibn->Name), "D3D12CreateDevice") != 0) continue;

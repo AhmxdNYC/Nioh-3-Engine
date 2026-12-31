@@ -17,12 +17,11 @@ Pick one, open an issue or draft pull request saying you are on it, and send cha
 
 ## Build and tests (make the repo usable outside the original machine)
 
-- [ ] One-command build for all four mods; remove the hard-coded `tools/msvc/setup_x64.bat` and Steam paths from test
+- [ ] One-command build for all modules; remove the hard-coded `tools/msvc/setup_x64.bat` and Steam paths from test
       runners (`NIOH3_DIR`-style overrides). [SETUP.md](docs/engineer/SETUP.md) §12, [TESTS.md](docs/engineer/TESTS.md).
 - [ ] Single source list for EngineFix (`build.bat` vs `CMakeLists.txt`); replace the outdated GitHub workflow.
 - [ ] Hosted CI lane with the dump-free checks (`gen_header.py --check`, load harnesses). [TESTS.md](docs/engineer/TESTS.md).
 - [ ] Make `mod/settings/test_catalog.py` pass on a shallow clone.
-- [ ] Remove stale packaging scripts (`release/package_final.py`, `release/package.py`).
 
 ## Game-update safety
 

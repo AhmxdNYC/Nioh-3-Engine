@@ -1,0 +1,58 @@
+{
+ "title": "Constant upload fix (CBN + CBT): big on a slow link, nothing elsewhere",
+ "conditions": "On/off pairs inside one launch, October 2026. PC 2 has its card behind a link of about 0.8 GB/s, so it is a worst case. PC difference +0.55 % with a standard error of 0.46 %; PC 2 +15.9 %.",
+ "source": "docs/BENCHMARKS.md section (a)",
+ "cols": 2,
+ "panels": [
+  {
+   "title": "PC 2 (build 1.7.60)",
+   "unit": "fps",
+   "mark": "bar",
+   "lim": [
+    0,
+    115
+   ],
+   "rows": [
+    {
+     "label": "Off",
+     "values": [
+      38.2
+     ],
+     "role": "base"
+    },
+    {
+     "label": "On",
+     "values": [
+      44.3
+     ],
+     "role": "change"
+    }
+   ]
+  },
+  {
+   "title": "PC (build 1.7.61)",
+   "unit": "fps",
+   "mark": "bar",
+   "lim": [
+    0,
+    115
+   ],
+   "rows": [
+    {
+     "label": "Off",
+     "values": [
+      101.9
+     ],
+     "role": "base"
+    },
+    {
+     "label": "On",
+     "values": [
+      102.5
+     ],
+     "role": "change"
+    }
+   ]
+  }
+ ]
+}

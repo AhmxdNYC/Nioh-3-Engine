@@ -1,0 +1,60 @@
+{
+ "title": "A frame limit during loads made loads slower",
+ "conditions": "PC, game 3.00.02, 23 Dec 2026. One load without the limit, two with it, per map. Lower is better. The change was removed.",
+ "source": "docs/loading-ideas.md",
+ "cols": 2,
+ "panels": [
+  {
+   "title": "Map 7356",
+   "unit": "seconds",
+   "mark": "dot",
+   "lim": [
+    0,
+    7
+   ],
+   "rows": [
+    {
+     "label": "No limit",
+     "values": [
+      5.42
+     ],
+     "role": "base"
+    },
+    {
+     "label": "With limit",
+     "values": [
+      6.01,
+      5.83
+     ],
+     "role": "change"
+    }
+   ]
+  },
+  {
+   "title": "Map 13587",
+   "unit": "seconds",
+   "mark": "dot",
+   "lim": [
+    0,
+    7
+   ],
+   "rows": [
+    {
+     "label": "No limit",
+     "values": [
+      5.84
+     ],
+     "role": "base"
+    },
+    {
+     "label": "With limit",
+     "values": [
+      6.46,
+      6.29
+     ],
+     "role": "change"
+    }
+   ]
+  }
+ ]
+}

@@ -12,9 +12,10 @@ class HookRegistry {
 public:
     int add(uintptr_t target, int order, void* cb, const char* owner) {
         if (!target || !cb) return -1;
+        const std::string who = owner ? owner : "";  // read before the lock: a bad pointer must not leave it held
         std::lock_guard<std::mutex> g(m_);
         for (auto& e : v_) if (e.target == target && e.cb == cb) return -2;  // duplicate
-        v_.push_back({target, order, cb, owner ? owner : "", seq_++});
+        v_.push_back({target, order, cb, who, seq_++});
         std::stable_sort(v_.begin(), v_.end(), [](const HookEntry& a, const HookEntry& b) {
             if (a.target != b.target) return a.target < b.target;
             if (a.order != b.order) return a.order < b.order;
@@ -24,10 +25,13 @@ public:
         return 0;
     }
     int list(uintptr_t target, void** out, int max) const {
-        std::lock_guard<std::mutex> g(m_);
-        int n = 0;
-        for (auto& e : v_) if (e.target == target) { if (n < max && out) out[n] = e.cb; ++n; }
-        return n;
+        std::vector<void*> hit;
+        {
+            std::lock_guard<std::mutex> g(m_);
+            for (auto& e : v_) if (e.target == target) hit.push_back(e.cb);
+        }
+        for (int i = 0; out && i < max && i < (int)hit.size(); ++i) out[i] = hit[(size_t)i];
+        return (int)hit.size();
     }
 private:
     mutable std::mutex m_;

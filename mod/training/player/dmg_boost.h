@@ -1,9 +1,8 @@
+// dmg_boost.h - 'Your damage x100' (KeyDamageBoost, Shift + J): to get through a mission quickly. Never saved, off at every game start, offline only, not in a
+// Boss Rush or Roguelike run. HP and Ki damage of the player's own hits on others; summons, soul cores and bosses as always. While it is on the hits carry
+// N3CB_HIT_NO_SCORE (the Style Meter waits) and records see your damage as changed (assist_ctx_game.h). The key and the once-a-second check:
+// boss_ai/boss_hotkeys_game.h. First made by Zack7214 in public v2.0.30. Test: Nioh3Training/tests/dmg_boost_test.c.
 #pragma once
-// user 2026-12-25: Shift + J = "Your damage x100" on / off, to speed through a mission.
-// Session only (never saved, off at every game start), offline only (the key refuses online / co-op and the tick turns it off if the game goes
-// online). Scales the HP damage (PstDmgScale, hit apply 329890) and the Ki damage (PstKiDamage, 329E9D) of hits whose ATTACKER is the player
-// (325F40(hit) == the player) and whose victim is not the player. Summons, soul cores, bosses: untouched. Boss stats / AI untouched.
-// While it is on, the style meter gets no hit events (no fake scores).
 static volatile LONG g_dmgx = 1;  // 1 = off, else the multiplier
 static inline int DmgxScale(int dmg, int mul, int atkPlayer, int vicPlayer) {
     if (mul <= 1 || !atkPlayer || vicPlayer || dmg <= 0) return dmg;

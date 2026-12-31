@@ -4,11 +4,11 @@
 //   MvComboPick   h_mvsel: the AI's own pick for that boss, before the ordinary repeat logic (1 = handled, *out = the answer)
 //   MvComboTick   game-thread pump: follows what really plays, one summary line + on-screen check per round, the gap
 #pragma once
-#include "../../shared/boss_phase_rules.h"  // BprComboVerdict
+#include "boss_combos.h"  // BossComboVerdict
 static inline int MvRepStanding(uint32_t chr);  // drill.h: 1 = Stand still holds this boss
-static inline int MvCmbAiHeld(uint32_t chr);    // drill.h: 1 = the slot hold (Stand still / Training idle) keeps this boss's AI off
-static inline int MvCmbLiftHold(uint32_t chr);  // training_gate.h: lifts that slot hold (his own AI runs), returns slot + 1, 0 = none
-static inline void MvCmbRestoreHold(int slot1); // training_gate.h: Stand still again for that slot (slot + 1)
+static inline int MvCmbAiHeld(uint32_t chr);    // move_combo_hold.h: 1 = the slot hold (Stand still / Training idle) keeps this boss's AI off
+static inline int MvCmbLiftHold(uint32_t chr);  // move_combo_hold.h: lifts that slot hold (his own AI runs), returns slot + 1, 0 = none
+static inline void MvCmbRestoreHold(int slot1); // move_combo_hold.h: Stand still again for that slot (slot + 1)
 // user 2026-12-25 16:01 ("I did the repeat on the 6 hit combo but only the 4 hit last part occurred"): Stand still (Shift + 1 at 16:01:02)
 // held his AI, so the hand-over above forced the head 0x5604 as an ordinary repeat. Rodrigo's move file chains 0x5604 > 0x5605 by itself,
 // but 0x5605 runs a second time only while transition condition 0x6C holds (t242 0x5605 > 0x5605 [0x6C], else t243 > 0x5606). Today's
@@ -51,25 +51,26 @@ static uint64_t MvCmbAlgoOfActor(uint64_t a) {
     return algo > 0x10000 && !(algo & 7) ? algo : 0;
 }
 static uint64_t MvCmbAlgo(uint64_t st) { return MvCmbAlgoOfActor(MvCmbActorOf(st)); }
-// the per-plan recast floats and their count (AiDecRead offsets), 0 = none
+// the per-plan recast floats and their count (ai_offsets.h AiOffPlans), 0 = none
 static int MvCmbRecast(uint64_t algo, float** rec) {
-    *rec = 0; int n = 0;
+    *rec = 0; int n = 0; const AiPlanOff* o = AiOffPlans();
+    if (!o) return 0;  // not proven on this version: no plan is held, his picks are asked again
     __try {
-        const int d = TrIsDlc2();
-        const uint64_t p = *(volatile uint64_t*)(algo + (d ? 0x1520u : 0x14F0u));
-        n = *(volatile unsigned char*)(algo + (d ? 0x2080u : 0x1FF8u));
+        const uint64_t p = *(volatile uint64_t*)(algo + o->wait);
+        n = *(volatile unsigned char*)(algo + o->count);
         if (!p || (p & 3) || p < 0x10000) n = 0; else *rec = (float*)(uintptr_t)p;
     } __except (EXCEPTION_EXECUTE_HANDLER) { n = 0; *rec = 0; }
     return n;
 }
 static int MvCmbPlanNow(uint64_t algo) {
-    int p = -1; __try { p = *(volatile short*)(algo + (TrIsDlc2() ? 0x1436u : 0x1426u)); } __except (EXCEPTION_EXECUTE_HANDLER) { p = -1; }
+    int p = -1; const AiPlanOff* o = AiOffPlans();
+    if (!o) return -1;
+    __try { p = *(volatile short*)(algo + o->plan); } __except (EXCEPTION_EXECUTE_HANDLER) { p = -1; }
     return p;
 }
 // an attack plan for the hold: named fire attacks + combo pieces (some are kind 'M' in game data), else catalogue kind 'A' >= 0x4E20
 static int MvCmbHoldAtk(uint32_t chr, uint32_t a) {
-    if (BprAttackNameOf(chr, a)) return 1;
-    for (int k = 0;; ++k) { const BprCombo* c = BprComboAt(chr, k); if (!c) break; for (int q = 0; q < c->n; ++q) if (c->ids[q] == a) return 1; }
+    for (int k = 0;; ++k) { const BossCombo* c = BossComboAt(chr, k); if (!c) break; for (int q = 0; q < c->n; ++q) if (c->ids[q] == a) return 1; }
     if (a < 0x4E20 || MvRest(chr, a)) return 0;
     const int k = N3MoveFind(chr, a);
     return k < 0 || kN3Moves[k].kind == 'A';
@@ -167,7 +168,7 @@ static void MvComboReport(int i, uint32_t chr) {
     char line[320]; size_t o = 0;
     o += (size_t)snprintf(line, sizeof line, "COMBO REPEAT chr %u #%ld %s: played", chr, r, c->name);
     for (int k = 0; k < c->np && o < sizeof line; ++k) o += (size_t)snprintf(line + o, sizeof line - o, "%s 0x%X (%lu ms)", k ? " >" : "", c->played[k], c->pms[k]);
-    char verdict[64]; BprComboVerdict(c->ids, c->n, c->played, c->np, verdict, sizeof verdict);
+    char verdict[64]; BossComboVerdict(c->ids, c->n, c->played, c->np, verdict, sizeof verdict);
     int hits = 0, unk = 0;
     for (int k = 0; k < c->np; ++k) { const int j = MvCmbIdx(c, c->played[k]); if (j < 0) continue; if (c->hits[j] == 0xFF) unk = 1; else hits += c->hits[j]; }
     // durations vs his own combos (the last piece: own = until he leaves it)

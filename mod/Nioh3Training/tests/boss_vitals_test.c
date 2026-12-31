@@ -8,8 +8,11 @@ int main(void) {
     const uint64_t M = 51712; const float K = 1040.0f;  // live log 'Boss HP 51712/51712 Ki 1040/1040'
     BvCfg c; BvDefaults(&c);
     // defaults: everything OFF, levels 100 %: no write ever
-    // human #122116: Training dummies start infinite; a Boss Match (session active, not practice) does not; ini 0 = off
-    assert(BvDummyInf(1, 1, 1) && !BvDummyInf(1, 0, 0) && !BvDummyInf(1, 1, 0) && !BvDummyInf(0, 1, 1) && !BvDummyInf(0, 0, 0));  // 2026-11-29: no session = native vitals
+    // human #122116 / 2026-12-23: a boss put there in Practice or without a session is a dummy; one of a Boss Match / Boss Rush is not
+    assert(BvDummy(1, 1, 0) && BvDummy(1, 1, 1) && BvDummy(0, 0, 0) && !BvDummy(1, 0, 0) && !BvDummy(1, 0, 1) && !BvDummy(0, 0, 1));
+    // lowest HP of an infinite boss: 5 %, half of a lower level, never 0 or (on a real boss) the 1 HP of the death blow
+    assert(BvHpLowest(47280, 100) == 2364 && BvHpLowest(47280, 33) == 2364 && BvHpLowest(47280, 1) == 236 && BvHpLowest(1, 1) == 1 && BvHpLowest(0, 100) == 1);
+    assert(BvHpFloorDmg(1, 3323, BvHpLowest(47280, 100), 1285) == 959 && BvHpFloorDmg(1, 2364, 2364, 1285) == 0);  // the log's 'hit of 1285 cut to 322 (HP 323, floor 1)'
     uint64_t h = 0; float k = 0;
     assert(c.infHp == 0 && c.infKi == 0 && c.hpPct == 100 && c.kiPct == 100);
     assert(!BvHpHold(&c, 0, 0, 1, M, &h) && !BvKiHold(&c, 0, 0, 0, 1.0f, K, &k));
@@ -47,6 +50,18 @@ int main(void) {
     // Ki ceiling loss (+0x88, #22592 live: 2.91 on 1664 -> KiSetCur stopped at 1661.1): cleared only when the target is above max - loss
     assert(BvKiCeilClear(1664.0f, 1664.0f, 2.91f) && !BvKiCeilClear(1661.0f, 1664.0f, 2.91f) && !BvKiCeilClear(832.0f, 1664.0f, 2.91f));
     assert(!BvKiCeilClear(1664.0f, 1664.0f, 0.0f) && !BvKiCeilClear(1664.0f, 1664.0f, -1.0f) && !BvKiCeilClear(1664.0f, 1664.0f, 5000.0f));
+    {   // the boss of a run with infinite health: no hit ever meets him under half, none is as big as what he has, so the game never sees a deadly one
+        uint64_t fill = 0, cur = M; const int hits[] = {900, 2600, 20000, 30000, 5000000, 1, 25846, 25857};
+        for (int k = 0; k < 4000; ++k) {
+            const int raw = hits[k % 8], d = BvRunHit(cur, M, raw, &fill); if (fill) cur = fill;
+            assert(d > 0 && d <= raw && (uint64_t)d < cur); cur -= (uint64_t)d; assert(cur >= M / 2);
+        }
+        assert(BvRunHit(M, M, 900, &fill) == 900 && !fill && BvRunHit(M / 2 + 100, M, 900, &fill) == 900 && fill == M);
+        assert(BvRunHit(300, M, 900, &fill) == 900 && fill == M);                                      // switched on when he is low already
+        assert(BvRunHit(1, M, 900, &fill) == 900 && !fill && BvRunHit(0, M, 900, &fill) == 900 && !fill);  // he waits for his final blow: it kills him
+        assert(BvRunHit(M, M, -50, &fill) == -50 && !fill && BvRunHit(5, 0, 9, &fill) == 9 && !fill);
+        assert(BvRunFill(M - 1, M, 1) && !BvRunFill(M - 1, M, 0) && BvRunFill(M / 2 - 1, M, 0) && !BvRunFill(M, M, 1) && !BvRunFill(1, M, 1) && !BvRunFill(0, M, 1));
+    }
     puts("PASS: boss vitals: defaults OFF, infinite health / Ki hold at the set level, Ki left alone while broken, NOFIN reserve kept (#14320)");
     return 0;
 }

@@ -59,6 +59,21 @@ static Result Run(int mode, int delayUs, int reps) {
     return {cyc[cyc.size() / 2], lat[lat.size() / 2], lat[lat.size() * 95 / 100], g_testKicks - k0, early};
 }
 
+// Cycles a thread burns per us while it spins and keeps its core: the best of 200 short spins, so another program's thread does not matter.
+static double SpinCyclesPerUs() {
+    double best = 0;
+    for (int i = 0; i < 200; ++i) {
+        ULONG64 c0 = 0, c1 = 0;
+        const int64_t t0 = Now();
+        QueryThreadCycleTime(GetCurrentThread(), &c0);
+        while (Now() < t0 + g_f / 5000) YieldProcessor();  // 200 us
+        QueryThreadCycleTime(GetCurrentThread(), &c1);
+        const double us = (double)(Now() - t0) * 1e6 / (double)g_f;
+        best = (std::max)(best, (double)(c1 - c0) / us);
+    }
+    return best;
+}
+
 int main() {
     LARGE_INTEGER q; QueryPerformanceFrequency(&q); g_f = q.QuadPart; g_fwpQpf = g_f;
     g_fwpTimer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
@@ -68,6 +83,10 @@ int main() {
     *reinterpret_cast<Job**>(g_obj + 0x1C8) = &g_job;
     HANDLE w = CreateThread(nullptr, 0, Worker, nullptr, 0, nullptr);
     int fails = 0;
+    // What the stock wait costs in the game is the whole wait. Its measured cycles are only that on an idle PC: every 256th poll is a
+    // Sleep(0), which hands the core to any program that waits for one. So the parked wait is held against the wait itself.
+    const double perUs = SpinCyclesPerUs();
+    printf("a spinning thread burns %.0f cycles per us\n", perUs);
     const int delays[] = {5, 50, 300, 1000, 3000};
     printf("%-8s %-6s %14s %12s %12s %10s\n", "delay_us", "mode", "cycles_median", "lat_us_med", "lat_us_p95", "kicks/wait");
     for (int d : delays) {
@@ -76,7 +95,7 @@ int main() {
         printf("%-8d %-6s %14.0f %12.1f %12.1f %10.1f\n", d, "stock", s.cyclesMedian, s.latUsMedian, s.latUsP95, (double)s.kicks / reps);
         printf("%-8d %-6s %14.0f %12.1f %12.1f %10.1f\n", d, "park", p.cyclesMedian, p.latUsMedian, p.latUsP95, (double)p.kicks / reps);
         if (s.early || p.early) { printf("FAIL delay %d: returned while bit 0 still set (stock %d, park %d)\n", d, s.early, p.early); ++fails; }
-        if (d >= 1000 && !(p.cyclesMedian < s.cyclesMedian * 0.5)) { printf("FAIL delay %d: park does not halve caller cycles\n", d); ++fails; }
+        if (d >= 1000 && !(p.cyclesMedian < perUs * d * 0.5)) { printf("FAIL delay %d: park does not halve caller cycles\n", d); ++fails; }
         if (d >= 300 && !(p.kicks * 10 < s.kicks)) { printf("FAIL delay %d: park kicks not 10x fewer\n", d); ++fails; }
     }
     // job pointer null / bit already clear: returns at once, no kick needed for correctness

@@ -1,0 +1,460 @@
+# what the wait hooks, the governor, the online guard and the stats lines do with a fake 10 MHz clock
+# made by py -I mod/Nioh3EngineFix/tests/waits_golden.py regen; do not edit
+## L1: frame limiter sleep
+margin 1000 us, minimum sleep 500 us
+switch off
+  returns 0, sleeps 0, switch 0
+clock frequency 0
+  returns 0, sleeps 0, switch 1
+frame time already over
+  returns 0, sleeps 0, switch 1
+frame time over by far
+  returns 0, sleeps 0, switch 1
+60 fps, 2 ms used
+  SetWaitableTimer L1-timer due -136667 period 0 -> ok
+  WaitForSingleObject L1-timer 100 ms
+  profiler: wait site 2, 136677 ticks
+  returns 1, sleeps 1, switch 1
+120 fps, 1 ms used
+  SetWaitableTimer L1-timer due -63333 period 0 -> ok
+  WaitForSingleObject L1-timer 100 ms
+  profiler: wait site 2, 63343 ticks
+  returns 1, sleeps 2, switch 1
+exactly margin + minimum left
+  returns 0, sleeps 2, switch 1
+one tick more than margin + minimum left
+  SetWaitableTimer L1-timer due -5001 period 0 -> ok
+  WaitForSingleObject L1-timer 100 ms
+  profiler: wait site 2, 5011 ticks
+  returns 1, sleeps 3, switch 1
+clock of 3.58 MHz
+  SetWaitableTimer L1-timer due -137112 period 0 -> ok
+  WaitForSingleObject L1-timer 100 ms
+  profiler: wait site 2, 137122 ticks
+  returns 1, sleeps 4, switch 1
+interval too long for the arithmetic
+  returns 0, sleeps 4, switch 1
+margin 300 us, minimum 200 us
+  SetWaitableTimer L1-timer due -143667 period 0 -> ok
+  WaitForSingleObject L1-timer 100 ms
+  profiler: wait site 2, 143677 ticks
+  returns 1, sleeps 5, switch 1
+no profiler
+  SetWaitableTimer L1-timer due -143667 period 0 -> ok
+  WaitForSingleObject L1-timer 100 ms
+  returns 1, sleeps 6, switch 1
+the timer cannot be set: L1 switches itself off
+  SetWaitableTimer L1-timer due -143667 period 0 -> fails
+  returns 0, sleeps 6, switch 0
+the next frame
+  returns 0, sleeps 6, switch 0
+## W3: empty message queue
+a message is there
+  PeekMessageA window 7 1 2 1 -> 1
+  returns 1, message 200, waits 0
+queue empty
+  PeekMessageA window 7 1 2 1 -> 0
+  MsgWaitForMultipleObjectsEx 0 handles 1 ms mask 4FF flags 4
+  profiler: wait site 1, 10010 ticks
+  returns 0, message 200, waits 1
+queue empty, 4 ms
+  PeekMessageA window 7 1 2 1 -> 0
+  MsgWaitForMultipleObjectsEx 0 handles 4 ms mask 4FF flags 4
+  profiler: wait site 1, 40010 ticks
+  returns 0, message 200, waits 2
+queue empty, Wine, 4 ms
+  PeekMessageA window 7 1 2 1 -> 0
+  Sleep 4
+  profiler: wait site 1, 40010 ticks
+  returns 0, message 200, waits 3
+queue empty, Wine, 0 ms
+  PeekMessageA window 7 1 2 1 -> 0
+  Sleep 1
+  profiler: wait site 1, 10010 ticks
+  returns 0, message 200, waits 4
+switch off
+  PeekMessageA window 7 1 2 1 -> 0
+  returns 0, message 200, waits 4
+## F1: frame generation pacing
+target already reached
+  back 0 ticks after the target, spun 0, waits +0, sleeps 0, switch 1
+0.5 ms left
+  back 0 ticks after the target, spun 5000, waits +1, sleeps 0, switch 1
+exactly margin + minimum left
+  back 0 ticks after the target, spun 15000, waits +1, sleeps 0, switch 1
+one tick more
+  SetWaitableTimer F1-timer due -5001 period 0 -> ok
+  WaitForSingleObject F1-timer 100 ms
+  profiler: wait site 3, 5011 ticks
+  back 0 ticks after the target, spun 9970, waits +1, sleeps 1, switch 1
+8 ms left
+  SetWaitableTimer F1-timer due -70000 period 0 -> ok
+  WaitForSingleObject F1-timer 100 ms
+  profiler: wait site 3, 70010 ticks
+  back 0 ticks after the target, spun 9970, waits +1, sleeps 2, switch 1
+8 ms left, the timer is 0.4 ms late
+  SetWaitableTimer F1-timer due -70000 period 0 -> ok
+  WaitForSingleObject F1-timer 100 ms
+  profiler: wait site 3, 74010 ticks
+  back 0 ticks after the target, spun 5970, waits +1, sleeps 3, switch 1
+8 ms left, the timer is later than the target
+  SetWaitableTimer F1-timer due -70000 period 0 -> ok
+  WaitForSingleObject F1-timer 100 ms
+  profiler: wait site 3, 90010 ticks
+  back 10040 ticks after the target, spun 10, waits +1, sleeps 4, switch 1
+1 s left or more
+  back 0 ticks after the target, spun 10000000, waits +1, sleeps 4, switch 1
+trim: on time
+  SetWaitableTimer F1-timer due -77000 period 0 -> ok
+  WaitForSingleObject F1-timer 100 ms
+  profiler: wait site 3, 77010 ticks
+  back 0 ticks after the target, spun 2970, waits +1, sleeps 5, switch 1
+  margin 3000, raises 0 lowers 0 overshoots 0
+trim: margin + minimum left
+  back 0 ticks after the target, spun 8000, waits +1, sleeps 5, switch 1
+  margin 3000, raises 0 lowers 0 overshoots 0
+trim: one tick more
+  SetWaitableTimer F1-timer due -5001 period 0 -> ok
+  WaitForSingleObject F1-timer 100 ms
+  profiler: wait site 3, 5011 ticks
+  back 0 ticks after the target, spun 2970, waits +1, sleeps 6, switch 1
+  margin 3000, raises 0 lowers 0 overshoots 0
+trim: late, near the margin
+  SetWaitableTimer F1-timer due -77000 period 0 -> ok
+  WaitForSingleObject F1-timer 100 ms
+  profiler: wait site 3, 79510 ticks
+  back 0 ticks after the target, spun 470, waits +1, sleeps 7, switch 1
+  margin 6000, raises 1 lowers 0 overshoots 0
+trim: later than the target
+  SetWaitableTimer F1-timer due -74000 period 0 -> ok
+  WaitForSingleObject F1-timer 100 ms
+  profiler: wait site 3, 104010 ticks
+  back 24040 ticks after the target, spun 10, waits +1, sleeps 8, switch 1
+  margin 10000, raises 1 lowers 0 overshoots 1
+switch off
+  back 0 ticks after the target, spun 80000, waits +1, sleeps 8, switch 0
+the timer cannot be set: F1 switches itself off
+  SetWaitableTimer F1-timer due -70000 period 0 -> fails
+  back 0 ticks after the target, spun 80000, waits +1, sleeps 8, switch 0
+the next frame
+  back 0 ticks after the target, spun 80000, waits +1, sleeps 8, switch 0
+## W6: wait for the Present thread
+switch off
+  Sleep 0
+  waits 0, slept 0, +0 ticks, waiting count 0, flag 5
+Present is already back
+  profiler: wait site 4, 10 ticks
+  waits 1, slept 0, +10 ticks, waiting count 0, flag 0
+Present comes back while spinning
+  profiler: wait site 4, 100 ticks
+  waits 2, slept 0, +100 ticks, waiting count 0, flag 0
+spin runs out, woken in the first round
+  WaitOnAddress the flag, compare 5, 1 byte(s), 3 ms, waiting count 1
+  profiler: wait site 4, 30510 ticks
+  waits 3, slept 1, +30510 ticks, waiting count 0, flag 0
+spin runs out, three rounds
+  WaitOnAddress the flag, compare 5, 1 byte(s), 3 ms, waiting count 1
+  WaitOnAddress the flag, compare 5, 1 byte(s), 3 ms, waiting count 1
+  WaitOnAddress the flag, compare 5, 1 byte(s), 3 ms, waiting count 1
+  profiler: wait site 4, 90510 ticks
+  waits 4, slept 2, +90510 ticks, waiting count 0, flag 0
+no spin
+  WaitOnAddress the flag, compare 5, 1 byte(s), 3 ms, waiting count 1
+  profiler: wait site 4, 30010 ticks
+  waits 5, slept 3, +30010 ticks, waiting count 0, flag 0
+## GF: wait for the GPU fence
+switch off
+  Sleep 0
+  waits 0, fallbacks 0, +0 ticks
+no event can be made
+  CreateEvent manual 0 set 0 -> fails
+  Sleep 0
+  waits 0, fallbacks 1, +0 ticks
+first wait on this thread makes its event
+  CreateEvent manual 0 set 0 -> ok
+  SetEventOnCompletion value 42 fence-event -> 00000000
+  WaitForSingleObject fence-event 77 ms
+  profiler: wait site 5, 7010 ticks
+  waits 1, fallbacks 1, +7010 ticks
+second wait uses the same event
+  SetEventOnCompletion value 42 fence-event -> 00000000
+  WaitForSingleObject fence-event 77 ms
+  profiler: wait site 5, 7010 ticks
+  waits 2, fallbacks 1, +7010 ticks
+no fence pointer
+  Sleep 0
+  waits 2, fallbacks 2, +0 ticks
+no fence
+  Sleep 0
+  waits 2, fallbacks 3, +0 ticks
+the fence refuses the event
+  SetEventOnCompletion value 42 fence-event -> 80004005
+  Sleep 0
+  waits 2, fallbacks 4, +0 ticks
+no thread slot
+  Sleep 0
+  waits 2, fallbacks 5, +0 ticks
+## DS: the main loop's 1 ms retry spin
+switch off
+  returns 1, clock 0 ticks on, sleeps 0, +0 ticks, late 0, skipped 0, probes 0, overshoot 0 us, not this thread's
+no timer
+  returns 1, clock 0 ticks on, sleeps 0, +0 ticks, late 0, skipped 0, probes 0, overshoot 0 us, not this thread's
+another thread owns the timer
+  returns 1, clock 0 ticks on, sleeps 0, +0 ticks, late 0, skipped 0, probes 0, overshoot 0 us, not this thread's
+engine timer not found on this build
+  returns 1, clock 0 ticks on, sleeps 0, +0 ticks, late 0, skipped 0, probes 0, overshoot 0 us
+engine timer not made yet
+  returns 1, clock 0 ticks on, sleeps 0, +0 ticks, late 0, skipped 0, probes 0, overshoot 0 us
+engine clock frequency 0
+  returns 1, clock 0 ticks on, sleeps 0, +0 ticks, late 0, skipped 0, probes 0, overshoot 0 us
+start lies in the future
+  returns 1, clock 0 ticks on, sleeps 0, +0 ticks, late 0, skipped 0, probes 0, overshoot 0 us
+0.1 ms used
+  SetWaitableTimer DS-timer due -7500 period 0 -> ok
+  WaitForSingleObject DS-timer 2 ms
+  profiler: wait site 6, 7510 ticks
+  returns 1, clock 7510 ticks on, sleeps 1, +7510 ticks, late 0, skipped 0, probes 0, overshoot 0 us
+exactly 200 us left after the margin
+  returns 1, clock 0 ticks on, sleeps 1, +0 ticks, late 0, skipped 0, probes 0, overshoot 0 us
+one tick more
+  SetWaitableTimer DS-timer due -2001 period 0 -> ok
+  WaitForSingleObject DS-timer 2 ms
+  profiler: wait site 6, 2011 ticks
+  returns 1, clock 2011 ticks on, sleeps 2, +2011 ticks, late 0, skipped 0, probes 0, overshoot 0 us
+the millisecond is over
+  returns 1, clock 0 ticks on, sleeps 2, +0 ticks, late 0, skipped 0, probes 0, overshoot 0 us
+0.1 ms used, the timer wakes 0.5 ms late
+  SetWaitableTimer DS-timer due -7500 period 0 -> ok
+  WaitForSingleObject DS-timer 2 ms
+  profiler: wait site 6, 12510 ticks
+  returns 1, clock 12510 ticks on, sleeps 3, +12510 ticks, late 0, skipped 0, probes 0, overshoot 0 us
+the engine counts twice as fast
+  SetWaitableTimer DS-timer due -7500 period 0 -> ok
+  WaitForSingleObject DS-timer 2 ms
+  profiler: wait site 6, 7510 ticks
+  returns 1, clock 7510 ticks on, sleeps 4, +7510 ticks, late 0, skipped 0, probes 0, overshoot 0 us
+the timer cannot be set
+  SetWaitableTimer DS-timer due -7500 period 0 -> fails
+  returns 1, clock 0 ticks on, sleeps 4, +0 ticks, late 0, skipped 0, probes 0, overshoot 0 us
+DQ: 200 us quantum, 10 us used
+  SetWaitableTimer DS-timer due -1100 period 0 -> ok
+  WaitForSingleObject DS-timer 2 ms
+  profiler: wait site 6, 1110 ticks
+  returns 1, clock 1110 ticks on, sleeps 5, +1110 ticks, late 0, skipped 0, probes 0, overshoot 0 us
+DQ: 200 us quantum, 100 us used
+  returns 1, clock 0 ticks on, sleeps 5, +0 ticks, late 0, skipped 0, probes 0, overshoot 0 us
+DQ: the timer wakes past the quantum
+  SetWaitableTimer DS-timer due -1100 period 0 -> ok
+  WaitForSingleObject DS-timer 2 ms
+  profiler: wait site 6, 6110 ticks
+  returns 1, clock 6110 ticks on, sleeps 6, +6110 ticks, late 1, skipped 0, probes 0, overshoot 0 us
+DQ: 100 us quantum halves the margin
+  SetWaitableTimer DS-timer due -500 period 0 -> ok
+  WaitForSingleObject DS-timer 2 ms
+  profiler: wait site 6, 510 ticks
+  returns 1, clock 510 ticks on, sleeps 7, +510 ticks, late 1, skipped 0, probes 0, overshoot 0 us
+adaptive: first sleep, 0.3 ms late
+  SetWaitableTimer DS-timer due -7500 period 0 -> ok
+  WaitForSingleObject DS-timer 2 ms
+  profiler: wait site 6, 10510 ticks
+  returns 1, clock 10510 ticks on, sleeps 8, +10510 ticks, late 1, skipped 0, probes 0, overshoot 301 us
+adaptive: shorter by what was learned
+  SetWaitableTimer DS-timer due -4490 period 0 -> ok
+  WaitForSingleObject DS-timer 2 ms
+  profiler: wait site 6, 7500 ticks
+  returns 1, clock 7500 ticks on, sleeps 9, +7500 ticks, late 1, skipped 0, probes 0, overshoot 301 us
+adaptive: not enough left, spins
+  returns 1, clock 0 ticks on, sleeps 9, +0 ticks, late 1, skipped 1, probes 0, overshoot 301 us
+adaptive: 1.9 ms late
+  SetWaitableTimer DS-timer due -4490 period 0 -> ok
+  WaitForSingleObject DS-timer 2 ms
+  profiler: wait site 6, 23500 ticks
+  returns 1, clock 23500 ticks on, sleeps 10, +23500 ticks, late 1, skipped 1, probes 0, overshoot 501 us
+adaptive: 1.9 ms late again
+  SetWaitableTimer DS-timer due -2490 period 0 -> ok
+  WaitForSingleObject DS-timer 2 ms
+  profiler: wait site 6, 21500 ticks
+  returns 1, clock 21500 ticks on, sleeps 11, +21500 ticks, late 1, skipped 1, probes 0, overshoot 676 us
+adaptive: 1.9 ms late again
+  SetWaitableTimer DS-timer due -740 period 0 -> ok
+  WaitForSingleObject DS-timer 2 ms
+  profiler: wait site 6, 19750 ticks
+  returns 1, clock 19750 ticks on, sleeps 12, +19750 ticks, late 1, skipped 1, probes 0, overshoot 829 us
+adaptive: 1.9 ms late again
+  returns 1, clock 0 ticks on, sleeps 12, +0 ticks, late 1, skipped 2, probes 0, overshoot 829 us
+adaptive: 1.9 ms late again
+  returns 1, clock 0 ticks on, sleeps 12, +0 ticks, late 1, skipped 3, probes 0, overshoot 829 us
+adaptive: timer too coarse, spins
+  returns 1, clock 0 ticks on, sleeps 12, +0 ticks, late 1, skipped 4, probes 0, overshoot 829 us
+adaptive: one probe after a second
+  SetWaitableTimer DS-timer due -300 period 0 -> ok
+  WaitForSingleObject DS-timer 2 ms
+  profiler: wait site 6, 410 ticks
+  returns 1, clock 410 ticks on, sleeps 13, +410 ticks, late 1, skipped 4, probes 1, overshoot 727 us
+## TG: tick governor
+switch off
+  rendered 30.0: cap 0, state 0, waiting to lower no, seen 1
+L1 not installed
+  log: [enginefix][warn][fps] TG: refused - L1 is not active (it must be installed and switched on; under Proton L1OnWine = 1) (logic ticks: stock limiter)
+  rendered 30.0: cap 0, state 2, waiting to lower no, seen 1
+L1 switched off
+  rendered 30.0: cap 0, state 2, waiting to lower no, seen 1
+VRR off
+  log: [enginefix][info][fps] TG: waiting - VRR not armed (logic ticks: stock limiter)
+  rendered 30.0: cap 0, state 3, waiting to lower no, seen 1
+VRR has no rate yet
+  rendered 30.0: cap 0, state 3, waiting to lower no, seen 1
+rendered near the cap
+  log: [enginefix][info][fps] TG: idle - nothing to govern (logic ticks: stock limiter)
+  rendered 59.0: cap 0, state 4, waiting to lower no, seen 1
+no frames
+  rendered 0.5: cap 0, state 4, waiting to lower no, seen 1
+rendered 30: wants less, waits
+  rendered 30.0: cap 0, state 4, waiting to lower yes, seen 1
+0.5 s later
+  rendered 30.0: cap 0, state 4, waiting to lower yes, seen 1
+1.0 s
+  rendered 30.0: cap 0, state 4, waiting to lower yes, seen 1
+1.5 s
+  rendered 30.0: cap 0, state 4, waiting to lower yes, seen 1
+1.999 s
+  rendered 30.0: cap 0, state 4, waiting to lower yes, seen 1
+2 s: lowers
+  log: [enginefix][info][fps] TG: governing
+  rendered 30.0: cap 40, state 1, waiting to lower no, seen 1
+rendered 36: raises at once
+  rendered 36.0: cap 47, state 1, waiting to lower no, seen 1
+1 below the cap: stays
+  rendered 35.0: cap 47, state 1, waiting to lower no, seen 1
+2 below the cap: stays
+  rendered 34.0: cap 47, state 1, waiting to lower no, seen 1
+3 below the cap: starts to wait
+  rendered 33.5: cap 47, state 1, waiting to lower yes, seen 1
+back at 1 below
+  rendered 35.0: cap 47, state 1, waiting to lower no, seen 1
+rendered 20: starts to wait
+  rendered 20.0: cap 47, state 1, waiting to lower yes, seen 1
+back up before 2 s: the wait starts over
+  rendered 35.0: cap 47, state 1, waiting to lower no, seen 1
+rendered 20 again
+  rendered 20.0: cap 47, state 1, waiting to lower yes, seen 1
+1.9 s
+  rendered 20.0: cap 47, state 1, waiting to lower yes, seen 1
+2 s: the floor of 30
+  rendered 20.0: cap 30, state 1, waiting to lower no, seen 1
+ratio 105 %: headroom of 1
+  rendered 40.0: cap 43, state 1, waiting to lower no, seen 1
+120 tier: raises
+  rendered 60.0: cap 77, state 1, waiting to lower no, seen 1
+rendered 20
+  rendered 20.0: cap 77, state 1, waiting to lower yes, seen 1
+120 tier, 2 s: the floor is one above its own clamp of 40
+  rendered 20.0: cap 41, state 1, waiting to lower no, seen 1
+no clamp known: 24 fps
+  rendered 60.0: cap 77, state 1, waiting to lower no, seen 1
+30 tier: at the cap
+  log: [enginefix][info][fps] TG: idle - nothing to govern (logic ticks: stock limiter)
+  rendered 28.0: cap 0, state 4, waiting to lower no, seen 1
+30 tier: floor from the clamp
+  rendered 5.0: cap 0, state 4, waiting to lower yes, seen 1
+30 tier, 2 s
+  log: [enginefix][info][fps] TG: governing
+  rendered 5.0: cap 21, state 1, waiting to lower no, seen 1
+switched off while governing
+  log: [enginefix][info][fps] TG: off (logic ticks: stock limiter)
+  rendered 5.0: cap 0, state 0, waiting to lower no, seen 1
+## TG watchdog
+the watchdog sleeps 100 ms
+presents run
+  cap 48, waiting to lower yes
+TG switched off
+  cap 0, waiting to lower no
+L1 not installed
+  cap 0, waiting to lower no
+L1 switched off
+  cap 0, waiting to lower no
+VRR switched off
+  cap 0, waiting to lower no
+no present yet
+  cap 0, waiting to lower no
+last present 0.25 s ago
+  cap 48, waiting to lower yes
+last present a little over 0.25 s ago
+  cap 0, waiting to lower no
+cap 0 stays
+  cap 0, waiting to lower yes
+## GovTrace
+switch off
+first values
+  log: [enginefix][info][fps] GOV: level 1 acc 20 thr 2000 (fps in 60, stock GetFps) cooldown 3
+nothing changed
+changed within a second
+a second is over
+  log: [enginefix][info][fps] GOV: level 1 acc 21 thr 2000 (fps in 60, stock GetFps) cooldown 3
+another rate
+  log: [enginefix][info][fps] GOV: level 1 acc 21 thr 1566 (fps in 47, tier) cooldown 3
+no governor object
+unreadable governor object
+## VRR online guard
+  after poll 0: timing 1, state 0
+polls every 100 ms
+poll 1: offline: no game objects yet
+poll 3: objects there, offline
+poll 5: connected
+  log: [enginefix][info][fps] VRR: online session detected - variable-dt timing suspended (stock timing), will restore when offline
+  after poll 5: timing 0, state 1
+poll 10: offline again
+poll 30: a flicker online: the 5 s start over
+poll 31: offline
+  log: [enginefix][info][fps] VRR: back offline - variable-dt timing restored (on)
+  after poll 80: timing 1, state 0
+poll 100: co-op play mode
+  log: [enginefix][info][fps] VRR: online session detected - variable-dt timing suspended (stock timing), will restore when offline
+  after poll 100: timing 0, state 1
+poll 101: offline; the player switched VRR off meanwhile
+  log: [enginefix][info][fps] VRR: back offline - variable-dt timing restored (off as before)
+  after poll 150: timing 0, state 0
+poll 200: state cannot be read
+  log: [enginefix][info][fps] VRR: online session detected (unreadable state) - variable-dt timing suspended (stock timing), will restore when offline
+  after poll 200: timing 0, state 1
+poll 201: readable again
+  log: [enginefix][info][fps] VRR: back offline - variable-dt timing restored (on)
+  after poll 250: timing 1, state 0
+poll 300: the mode object cannot be read
+  log: [enginefix][info][fps] VRR: online session detected (unreadable state) - variable-dt timing suspended (stock timing), will restore when offline
+  after poll 300: timing 0, state 1
+poll 301: end
+## stats lines, 90 s
+second 15: counters move
+  log: [enginefix][info][fps] stats F1: per 30 s pacing waits 3630, spun 50.0 ms/s (0.050 core), margin 1000 us (trim off; raises 3 lowers 2 overshoots 1)
+  log: [enginefix][info][fps] stats latency (TS medians over the last 240 probes, ms): K->C input age 2.00 | C->L update+limiter 5.10 | L->W 0.70 | W->B waitable wait 2.15 | B->P render 4.15 | C->C logic frame 16.70 | P->P present 16.70 | K->P sample->present 14.10 | input->display B(n+1)-K(n) 26.65 (+ half a refresh for mid-screen; vkd3d latency-1 semantics)
+  log: [enginefix][info][fps] stats latency: IK ON, kicks/s at frame end 3 / at frame start 62, input age K->C mean 8.30 ms (max since start 21.00 ms), pad-stage wait timeouts 5
+  log: [enginefix][info][fps] stats/s DS: retry-spin timer sleeps 400, avg 600 us, late wakes (past the DQ quantum) 11/30s, skipped (timer too coarse) 30/s, probes 13/30s, wake overshoot 510 us (switch ON)
+  log: [enginefix][info][fps] stats/s GF: fence waits 80, avg wait 900 us, fallbacks to Sleep(0) 2 (switch ON)
+  log: [enginefix][info][fps] stats/s TG: switch ON, state governing, logic tick cap 48 (0 = stock), game ticks 48.5/s vs rendered 39.2/s, L1 timer sleeps 60/s
+  log: [enginefix][info][fps] stats/s WL: waitable handles closed 61 (total 1830, switch ON; 0 = no waitable swapchain, e.g. Proton); dropped unclosed on a swapchain change 1
+  log: [enginefix][info][fps] stats/s exp: W6 waits 50 avg 400 us (slept 20, spun 30, wakes 22) | PP scans 11 skipped 13 | FPC hits 200 misses 66 (75 %) bypass 23 | M1 refreshes 14 | X1 skipped 15 passed 16 | E1 passes 17 updated 18 skipped 19
+  log: [enginefix][info][fps] stats/s: W3 waits 1001 (MsgWait), L1 timer sleeps 60, F1 timer sleeps 120, WK wakes kept 300 / skipped 400 (head re-check kept 7 in 30 s)
+  input to display 26650 us
+second 45: counters move
+  log: [enginefix][info][fps] stats F1: per 30 s pacing waits 10890, spun 150.0 ms/s (0.150 core), margin 400 us (trim ON; raises 9 lowers 6 overshoots 3)
+  log: [enginefix][info][fps] stats latency (TS medians over the last 480 probes, ms): K->C input age 2.00 | C->L update+limiter 5.10 | L->W 0.70 | W->B waitable wait 2.15 | B->P render 4.15 | C->C logic frame 16.90 | P->P present 16.90 | K->P sample->present 14.10 | input->display B(n+1)-K(n) 26.80 (+ half a refresh for mid-screen; vkd3d latency-1 semantics)
+  log: [enginefix][info][fps] stats latency: IK ON, kicks/s at frame end 9 / at frame start 186, input age K->C mean 8.30 ms (max since start 63.00 ms), pad-stage wait timeouts 15
+  log: [enginefix][info][fps] stats/s DS: retry-spin timer sleeps 1200, avg 600 us, late wakes (past the DQ quantum) 33/30s, skipped (timer too coarse) 90/s, probes 39/30s, wake overshoot 1530 us (switch ON)
+  log: [enginefix][info][fps] stats/s GF: fence waits 240, avg wait 900 us, fallbacks to Sleep(0) 6 (switch ON)
+  log: [enginefix][info][fps] stats/s TG: switch ON, state VRR not armed, logic tick cap 0 (0 = stock), game ticks 50.5/s vs rendered 41.2/s, L1 timer sleeps 180/s
+  log: [enginefix][info][fps] stats/s WL: waitable handles closed 183 (total 7320, switch ON; 0 = no waitable swapchain, e.g. Proton); dropped unclosed on a swapchain change 4
+  log: [enginefix][info][fps] stats/s exp: W6 waits 150 avg 400 us (slept 60, spun 90, wakes 66) | PP scans 33 skipped 39 | FPC hits 600 misses 200 (75 %) bypass 69 | M1 refreshes 42 | X1 skipped 45 passed 48 | E1 passes 51 updated 54 skipped 57
+  log: [enginefix][info][fps] stats/s: W3 waits 3003 (MsgWait), L1 timer sleeps 180, F1 timer sleeps 360, WK wakes kept 900 / skipped 1200 (head re-check kept 21 in 30 s)
+  input to display 26800 us
+second 75: switches off, counters stand still
+  log: [enginefix][info][fps] stats latency (TS medians over the last 0 probes, ms): K->C input age -1.00 | C->L update+limiter -1.00 | L->W -1.00 | W->B waitable wait -1.00 | B->P render -1.00 | C->C logic frame -1.00 | P->P present -1.00 | K->P sample->present -1.00 | input->display B(n+1)-K(n) -1.00 (+ half a refresh for mid-screen; vkd3d latency-1 semantics)
+  log: [enginefix][info][fps] stats latency: IK off, kicks/s at frame end 0 / at frame start 0, input age K->C mean 0.00 ms (max since start 63.00 ms), pad-stage wait timeouts 0
+  log: [enginefix][info][fps] stats/s DS: retry-spin timer sleeps 0, avg 0 us, late wakes (past the DQ quantum) 0/30s, skipped (timer too coarse) 0/s, probes 0/30s, wake overshoot 1530 us (switch off)
+  log: [enginefix][info][fps] stats/s GF: fence waits 0, avg wait 0 us, fallbacks to Sleep(0) 0 (switch off)
+  log: [enginefix][info][fps] stats/s TG: switch off, state off, logic tick cap 0 (0 = stock), game ticks 50.5/s vs rendered 41.2/s, L1 timer sleeps 0/s
+  log: [enginefix][info][fps] stats/s WL: waitable handles closed 0 (total 7320, switch off; 0 = no waitable swapchain, e.g. Proton); dropped unclosed on a swapchain change 4
+  log: [enginefix][info][fps] stats/s exp: W6 waits 0 avg 0 us (slept 0, spun 0, wakes 0) | PP scans 0 skipped 0 | FPC hits 0 misses 0 (0 %) bypass 0 | M1 refreshes 0 | X1 skipped 0 passed 0 | E1 passes 0 updated 0 skipped 0
+  log: [enginefix][info][fps] stats/s: W3 waits 0 (Sleep), L1 timer sleeps 0, F1 timer sleeps 0, WK wakes kept 0 / skipped 0 (head re-check kept 0 in 30 s)
+  input to display -1 us
+END

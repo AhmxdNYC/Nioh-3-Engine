@@ -1,4 +1,3 @@
-#include "../boss_rematch/staged_start.h"
 // user #14320 / #14323 / #14324: per-boss HP / Ki controls, game side. Included by training.c after the KiBreakNoFinisher block (g_nf, g_nf_off)
 // and aggro.h; BvTick runs on the game thread (h_pump, after TrainTick). Decisions: boss_vitals.h.
 // Fields (the same ones the boss HP / Ki logs read, e.g. 'KIBREAK watch boss .. HP 51712/51712 Ki 1040/1040'):
@@ -13,6 +12,8 @@ static BvCfg g_bv[BV_SLOTS]; static volatile LONG g_bv_inited;
 static volatile LONG g_bv_req[BV_SLOTS]; static DWORD g_bv_kiWait[BV_SLOTS];
 static struct { volatile int live; volatile uint32_t chr; volatile uint64_t hc, hm; volatile float kc, km; } g_bv_live[BV_SLOTS];
 static volatile LONG g_bv_logs; static DWORD g_bv_t;
+static volatile LONG g_bv_run;  // 1 = a run or a match, and its boss has infinite health (boss_rules_host.h, each tick)
+static void PhJudgeWant(void);  // training_nofinisher.h
 // human #127382: [Training] BossRefillDelayMs (boss_vitals.h BvRefillDue). Per slot HP / Ki 'last drop' timers, reset when the slot's actor changes.
 static int g_cfg_bv_delay = 2000;
 static BvTimer g_bv_ht[BV_SLOTS], g_bv_kt[BV_SLOTS]; static uint64_t g_bv_ta[BV_SLOTS]; static volatile LONG g_bv_cut_logs;
@@ -76,6 +77,7 @@ static __attribute__((noinline)) void BvSlotTick(int s, DWORD now) {
     else if (req & BV_REQ_HP1) BvLog("BOSSVITALS Boss %c %p: 1 HP skipped (KiBreakNoFinisher HP-0 window owns the HP)", 'A' + s, (void*)a);
     else if ((req & BV_REQ_HP) && !window) BvWriteHp(s, a, st, BvHpTarget(hm, c->hpPct), hm, "Set boss HP %");
     else if (req & BV_REQ_HP) BvLog("BOSSVITALS Boss %c %p: HP set skipped (KiBreakNoFinisher HP-0 window owns the HP)", 'A' + s, (void*)a);
+    else if (g_bv_run) { if (!window && BvRunFill(shown, hm, hpDue)) BvWriteHp(s, a, st, hm, hm, "Boss infinite health"); }
     else if (hpDue && BvHpHold(c, dead, window, shown, hm, &ht)) BvWriteHp(s, a, st, ht, hm, delay > 0 ? "infinite health, refill after the hits stopped" : "infinite health");
     if (req & BV_REQ_KI) {
         if (!broken && !window) { BvWriteKi(s, a, st, BvKiTarget(km, c->kiPct), km, "Set boss Ki %"); g_bv_kiWait[s] = 0; }
@@ -91,8 +93,13 @@ static void BvTick(void) {
     const DWORD now = GetTickCount();
     if (now - g_bv_t < 50) return;  // 20 Hz: a hit shows on the bar for at most ~50 ms with infinite health / Ki
     g_bv_t = now;
+    if (!TrModOn()) {  // no refill, no set value, no floor hook; what was asked for is dropped, so it does not come later
+        for (int s = 0; s < N3T_SLOTS; ++s) { g_bv_live[s].live = 0; g_bv_kiWait[s] = 0; InterlockedExchange(&g_bv_req[s], 0); }
+        return;
+    }
     if (GameState() && GameState()[2]) return;  // loading
     for (int s = 0; s < N3T_SLOTS; ++s) BvSlotTick(s, now);  // also keeps g_bv_live fresh for the menu rows
+    if (g_bv_run) { if (!g_hpdmg_hooked) HpDmgHookInstall("Boss infinite health"); PhJudgeWant(); }
     if (g_cfg_bv_delay > 0) {  // #127382: the death / Ki-break floors ride on the HP and Ki damage hooks; install them once a delayed boss is live
         int hp = 0, ki = 0;
         for (int s = 0; s < N3T_SLOTS; ++s) if (g_bv_live[s].live) { hp |= g_bv[s].infHp; ki |= g_bv[s].infKi; }
@@ -100,25 +107,43 @@ static void BvTick(void) {
         if (ki) PstKiHookInstall();  // returns at once after the first try
     }
 }
-// #127382 HP floor, called from NfHpDamage (HP damage 329890) for every hit: a delayed infinite-health boss keeps the bar at >= 1 HP. Floor = real HP
-// 1, or above the KiBreakNoFinisher limits when that watches the boss (reserve + 1; no reserve: 2, its own floor) so NOFIN never sees an HP-0 hit.
+// #127382 HP floor, called from NfHpDamage (HP damage 329890) for every hit: a delayed infinite-health boss keeps the bar at >= BvHpLowest. Floor = that
+// real HP, or above the KiBreakNoFinisher limits when that watches the boss (the reserve on top; at least 2, its own floor) so NOFIN never sees an HP-0 hit.
 static __attribute__((noinline)) int BvHpDmgFloor(uint64_t hp, int dmg) {
-    if (dmg <= 0 || !hp || g_cfg_bv_delay <= 0) return dmg;
+    const int run = g_bv_run != 0;
+    if (dmg <= 0 || !hp || (g_cfg_bv_delay <= 0 && !run)) return dmg;
     for (int s = 0; s < N3T_SLOTS; ++s) {
-        if (!g_bv[s].infHp) continue;
+        if (!g_bv[s].infHp && !run) continue;
         const uint64_t a = BvActor(s); uint64_t st = 0;
         if (!a || !Rd64(a + 0x3A0, &st) || !st || st + 0x38 != hp) continue;
         if (a == g_kill_act) return dmg;  // human 2026-12-06: our own force kill (BossKeyKill / NOFIN / BossTick) is never floored
         const int nf = BvNfSlot(a);
         if (nf >= 0 && g_nf[nf].win == 1) return dmg;  // the HP-0 window owns the HP
-        uint64_t cur = 0; int dead = 0;
-        __try { cur = *(volatile uint64_t*)(st + 0x58); dead = *(volatile int32_t*)(st + 0x48) == 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return dmg; }
-        if (dead) return dmg;
+        uint64_t cur = 0, max = 0; int dead = 0;
+        __try { cur = *(volatile uint64_t*)(st + 0x58); max = *(volatile uint64_t*)(st + 0x50); dead = *(volatile int32_t*)(st + 0x48) == 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return dmg; }
+        if (dead || (run && cur <= 1)) return dmg;
         const int64_t off = nf >= 0 ? g_nf_off[nf] : 0;
-        const uint64_t floor = nf >= 0 ? (off > 0 ? (uint64_t)off + 1 : 2) : 1;
-        const int r = BvHpFloorDmg(BvFloorOn(1, g_cfg_bv_delay), cur, floor, dmg);
+        const uint64_t low = BvHpLowest(max, run ? 100 : g_bv[s].hpPct), floor = nf >= 0 ? (off > 0 ? (uint64_t)off + low : low < 2 ? 2 : low) : low;
+        const int r = BvHpFloorDmg(run || BvFloorOn(1, g_cfg_bv_delay), cur, floor, dmg);
         if (r != dmg && InterlockedIncrement(&g_bv_cut_logs) <= 40) Log("BOSSVITALS Boss %c %p: hit of %d cut to %d (HP %llu, floor %llu: infinite health never lets it die, #127382)", 'A' + s, (void*)a, dmg, r, cur, floor);
         return r;
+    }
+    return dmg;
+}
+// The boss of a run with infinite health, before the game decides whether this hit kills (TrHpJudge): BvRunHit.
+static __attribute__((noinline)) int BvRunJudge(uint64_t hp, int dmg) {
+    if (!g_bv_run || dmg <= 0 || !hp) return dmg;
+    for (int s = 0; s < N3T_SLOTS; ++s) {
+        const uint64_t a = BvActor(s); uint64_t st = 0, cur = 0, max = 0, fill = 0; int dead = 0;
+        if (!a || !Rd64(a + 0x3A0, &st) || !st || st + 0x38 != hp) continue;
+        const int nf = BvNfSlot(a);
+        if (a == g_kill_act || (nf >= 0 && g_nf[nf].win == 1)) return dmg;  // our own kill; the HP-0 window has his health
+        __try { cur = *(volatile uint64_t*)(st + 0x58); max = *(volatile uint64_t*)(st + 0x50); dead = *(volatile int32_t*)(st + 0x48) == 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return dmg; }
+        if (dead) return dmg;
+        const int64_t off = nf >= 0 ? g_nf_off[nf] : 0;
+        const int d = BvRunHit(off > 0 ? (cur > (uint64_t)off ? cur - (uint64_t)off : 0) : cur, max, dmg, &fill);
+        if (fill) BvWriteHp(s, a, st, fill, max, "Boss infinite health, before a hit");
+        return d;
     }
     return dmg;
 }
@@ -157,13 +182,14 @@ N3T_API int Nioh3Training_BossVitalsGet(int slot, uint64_t* hc, uint64_t* hm, fl
     return live;
 }
 // Set: what = BV_INF_HP / BV_INF_KI (value 1 / 0, -1 flips), BV_HP_PCT / BV_KI_PCT (value = %, clamped; applied once on the game thread and the new
-// infinite level), BV_REFILL (both levels 100 %, both applied). Returns the new value (REFILL: 1), -1 = bad slot / what. Session only (not saved).
-N3T_API int Nioh3Training_BossVitalsSet(int slot, int what, int value) {
+// infinite level), BV_REFILL (both levels 100 %, both applied). Returns the new value (REFILL: 1), -1 = bad slot / what. Only infinite health is kept and saved.
+static void BvKeepChoice(int slot, int on);  // training_field.h: the player's infinite health choice for the next bosses
+static int BvSetEx(int slot, int what, int value, int keep) {  // keep 0 = not a choice of the player's (boss to 1 HP turns it off for that boss only)
     BvInit();
     if (slot < 0 || slot >= BV_SLOTS) return -1;
     BvCfg* c = &g_bv[slot]; int r = -1;
     switch (what) {
-    case BV_INF_HP: r = c->infHp = value < 0 ? !c->infHp : value != 0; break;
+    case BV_INF_HP: r = c->infHp = value < 0 ? !c->infHp : value != 0; if (keep) BvKeepChoice(slot, r); break;
     case BV_INF_KI: r = c->infKi = value < 0 ? !c->infKi : value != 0; break;
     case BV_HP_PCT: r = c->hpPct = BvClampPct(value, 1); InterlockedOr(&g_bv_req[slot], BV_REQ_HP); break;
     case BV_KI_PCT: r = c->kiPct = BvClampPct(value, 0); g_bv_kiWait[slot] = 0; InterlockedOr(&g_bv_req[slot], BV_REQ_KI); break;
@@ -176,36 +202,4 @@ N3T_API int Nioh3Training_BossVitalsSet(int slot, int what, int value) {
         r, c->infHp, c->hpPct, c->infKi, c->kiPct);
     return r;
 }
-// #88778: one catalogue placement, this session's memory only. No mission flag and no save.
-// 1 = written, 0 = actor not live yet or the write did not stick, -1 = bad arguments.
-N3T_API int Nioh3Training_SetPlacementHpPct(uint32_t placement, int thou) {
-    if (!placement || thou < 1 || thou > 1000) return -1;
-    const uint64_t a = ActorByHandle(placement);
-    uint64_t st = 0;
-    if (!a || !Rd64(a + 0x3A0, &st) || !st) return 0;
-    uint64_t max = 0;
-    int dead = 0;
-    __try {
-        max = *(volatile uint64_t*)(st + 0x50);
-        dead = *(volatile int32_t*)(st + 0x48) == 1;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
-    if (dead || !max) return 0;
-    const uint64_t target = StagedHpFromThou(max, thou);
-    if (!target) return -1;
-    const int nf = BvNfSlot(a);
-    const int64_t off = nf >= 0 ? g_nf_off[nf] : 0;
-    int keep = 0;
-    const uint64_t raw = BvHpRaw(target, max, off, &keep);
-    uint64_t back = 0;
-    __try {
-        ((void (*)(uint64_t, uint64_t))GrFn(0x66C188))(st + 0x38, raw);
-        back = *(volatile uint64_t*)(st + 0x58);
-    } __except (EXCEPTION_EXECUTE_HANDLER) { back = ~0ull; }
-    if (back != raw) {
-        __try { *(volatile uint64_t*)(st + 0x58) = raw; back = *(volatile uint64_t*)(st + 0x58); }
-        __except (EXCEPTION_EXECUTE_HANDLER) { back = ~0ull; }
-    }
-    if (nf >= 0 && off > 0 && !keep) g_nf_off[nf] = 0;
-    Log("PLACEMENTHP %u %p: HP -> %llu / %llu (session, no save)%s", placement, (void*)a, target, max, back == raw ? "" : " - WRITE DID NOT STICK");
-    return back == raw ? 1 : 0;
-}
+N3T_API int Nioh3Training_BossVitalsSet(int slot, int what, int value) { return BvSetEx(slot, what, value, 1); }

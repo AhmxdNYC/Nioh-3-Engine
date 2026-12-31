@@ -2,6 +2,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "../shared/gamerva.h"
+#include "../shared/older_layout.h"
 #include "../shared/codepatch.h"
 #include <intrin.h>
 
@@ -16,6 +17,11 @@ namespace {
 
 constexpr uint32_t kGameMainPtr = 0x4759910;
 inline uint32_t OffGm58A() { return gamerva::IsDlc2() ? 0x592u : 0x58Au; }
+const char* const kAnyBuildLoadOnly[] = {"loadonly.cpp", nullptr};
+// Before 3.00.01: the game's own code has to say that the field is there (shared/older_layout.h).
+constexpr gamerva::FieldAt kFields[] = {
+    {0x10FD6FE, 45, 4, 0x58A},  // what stops the world: cmp byte [G+58Ah], 0 (the fifth of its flags)
+};
 constexpr uint32_t kRwbSite = 0x1A3146A;  // ResStateWaitSwap cold spin: mov edx,[rbp+3A8h] (the RWb site, patches.json RWb)
 constexpr uint32_t kRwbBack = 0x1A31470;  // mov rcx,rbp; call JobWakeOneInPool 48B9C; inc ebx; test bl,bl; jne 1A31486; ...
 constexpr uint32_t kRwbSkip = 0x1A31486;  // after `xor ecx,ecx; call [Sleep]`
@@ -58,11 +64,12 @@ bool SafeRead(uintptr_t a, void* out, size_t n) {
         return false;
     }
 }
-// AllocNear (F1, fixed 4096-byte block = AllocNear(lo, hi, 4096)), PatchAtomic (F3): mod/shared/codepatch.h (rewrite M6).
-// The 6 patched bytes 1A3146A..1A3146F fit the 8-byte word 1A31468, so codepatch::PatchAtomic is one interlocked write.
+// AllocNear (F1, fixed 4096-byte block = AllocNear(lo, hi, 4096)), FrozenWriteBytes: mod/shared/codepatch.h (rewrite M6).
+// The 6 patched bytes are one instruction. In 3.00.x they cross a 16-byte line, so no single interlocked write can change them:
+// FrozenWriteBytes.
 
-// 0 ok, else a reason string index: 1 bytes differ, 2 no page, 3 not atomic.
-int InstallRwb(uint32_t rwbUser) {
+// 0 ok, else a reason string index: 1 bytes differ, 2 no page, 3 write failed.
+int WriteRwb(bool on) {
     const uint32_t siteRva = Grva(kRwbSite), backRva = Grva(kRwbBack), skipRva = Grva(kRwbSkip), wakeRva = Grva(kWakeFn);
     if (!siteRva || !backRva || !skipRva || !wakeRva) return 1;
     uint8_t* p = (uint8_t*)(g_base + siteRva);
@@ -83,14 +90,14 @@ int InstallRwb(uint32_t rwbUser) {
     memcpy(c + kBack2, &back, 8);
     memcpy(c + kSkipQ, &skip, 8);
     volatile uint32_t* w = reinterpret_cast<volatile uint32_t*>(c + kWord);
-    *w = rwbUser ? 1u : 0u;
+    *w = on ? 1u : 0u;
     FlushInstructionCache(GetCurrentProcess(), c, sizeof(kRwbCave));
     const intptr_t d = (intptr_t)c - (intptr_t)(p + 5);
     if (d < INT32_MIN || d > INT32_MAX) return 2;
     uint8_t nb[6] = {0xE9, 0, 0, 0, 0, 0x90};
     const int32_t r = (int32_t)d;
     memcpy(nb + 1, &r, 4);
-    if (!codepatch::PatchAtomic(p, nb, 6)) return 3;
+    if (!codepatch::FrozenWriteBytes(p, nb, 6)) return 3;
     g_words[2] = w;
     return 0;
 }
@@ -132,24 +139,29 @@ DWORD WINAPI Gate(void*) {
 
 }  // namespace
 
+bool InstallRwb(uintptr_t base, bool on, void (*log)(const char*, ...)) {
+    g_base = base;
+    const int r = WriteRwb(on);
+    if (r) log("RWb: switchable cave not installed (%s) - RWb stays stock", r == 1 ? "bytes differ" : r == 2 ? "no page" : "the bytes could not be written");
+    if (r == 1) PSkip_Off("EngineFix", "RWb", "RWb");  // #163749: bytes differ only
+    return r == 0;
+}
+
 bool Start(const StartInfo& info) {
     g_log = info.log;
     g_base = info.base;
     if (!g_log || !g_base) return false;
-    // #anybuild: any DLC2-layout exe whose LO addresses are all found by byte pattern (the RWb cave below byte-checks its site)
-    uint32_t miss = 0;
-    int nMiss = 0;
-    if (!gamerva::SitesOk(info.knownBuild, "loadonly.cpp", &miss, &nMiss)) {
-        g_log("LO: not started on this game build - %s", gamerva::SitesWhy(info.knownBuild, miss, nMiss));
+    // #anybuild: any exe whose LO addresses are all found by byte pattern (the RWb cave below byte-checks its site)
+    const char* why = nullptr;
+    if (!gamerva::LayoutOk(info.base, info.knownBuild, kAnyBuildLoadOnly, kFields, sizeof kFields / sizeof kFields[0], &why)) {
+        g_log("LO: not started on this game build - %s", why);
         PSkip_UnknownBuild("EngineFix", "LoadOnlyCpuFixes", "LoadOnlyCpuFixes");  // #169438
         return false;
     }
     if (!info.knownBuild) g_log("LO: other game build - game addresses found by pattern");
     g_words[0] = info.gf;
     g_words[1] = info.w6;
-    const int r = InstallRwb(info.rwbUser);
-    if (r) g_log("LO: RWb switchable cave not installed (%s) - RWb stays stock", r == 1 ? "bytes differ" : r == 2 ? "no page" : "not atomic");
-    if (r == 1) PSkip_Off("EngineFix", "LO RWb", "RWb");  // #163749: bytes differ only
+    InstallRwb(g_base, info.rwbUser != 0, g_log);
     if (!g_words[0] && !g_words[1] && !g_words[2]) {
         g_log("LO: nothing to gate (GF, W6 and RWb all unavailable)");
         return false;

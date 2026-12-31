@@ -70,66 +70,19 @@ static uint32_t NativeEntrySequenceLive(const ArenaRow* r) {
     }
     return 0;
 }
+#include "../common/put_camera.h"  // PcWarp: the put, and the camera comes along when it is far away
 static int g_native_fallback, g_native_roster;
 static int NativeMissionRow(const ArenaRow* r) { return r && r->mission && r->id[0] != 'S' && !g_native_roster; }
 // human #121995: a Training page 'Train in a boss arena' pick goes to the boss's arena (arena swap in place / cross-world switch) as a Practice
 // session. That mission skips native-first until the session attaches or the next pick, so the async swap / switch arrival keeps the arena route.
-// Boss Rush arena travel (g_rf.travel): never a native mission load, Training's in-place / cross-world arena route
-static int NativeFirst(const ArenaRow* r) { return g_cfg_enable && NativeMissionRow(r) && !g_native_fallback && !(r && g_practice_arena_mission && r->mission == g_practice_arena_mission) && !(r && g_rf.travel && r->mission == g_rf.travel); }
+// Boss Rush arena travel (the Trips tool's pending travel, TpTravel()): never a native mission load, Training's in-place / cross-world arena route
+static int NativeFirst(const ArenaRow* r) { return g_cfg_enable && NativeMissionRow(r) && !g_native_fallback && !(r && g_practice_arena_mission && r->mission == g_practice_arena_mission) && !(r && TpTravel() && r->mission == TpTravel()); }
 static __attribute__((noinline)) int MsRead(uint32_t* mission, uint8_t* journey, uint32_t* mode);
 static int FightNowImpl(uint32_t mission);
 // human #107514 'Train in this arena': set by Boss Rematch right before its Fight now request; consumed by that entry only.
 // The entry then warps to the row's arena spot and ends (route 6): no boss wait, no nudge, no in-mission fallback summon.
 static int g_arena_only_next;
-static struct { int active, confirmed, sawLoad, warped, fellBack, route, lateWarn, nudged, moved, fell, safeOk, dormant, waveOwned, drops, gated, anchored, anchorOk, noBossMode, arenaOnly; DWORD tGate; float safe[4], target[4], anchor[4], stableY, prevY; ArenaRow* row; DWORD t0, tReady, tWarp, tWatch, tStable, tFall; } g_en;
-// Boss Rematch calls this for a waves row only. 1 = the first wave group was checked. 2 = BossBattleModeEnd with no BossBattleMode.
-N3T_API void Nioh3Training_WavesFight(int phase) {
-    if (phase == 1) {
-        if (g_wavesOn) return;
-        FlEnsure();
-        int open = 0;
-        uint64_t token = 0;
-        char idbuf[16];
-        idbuf[0] = 0;
-        AcquireSRWLockShared(&g_flLock);
-        if (g_fl.open >= 0) {
-            open = 1;
-            token = g_fl.rec[g_fl.open].token;
-            snprintf(idbuf, sizeof idbuf, "%s", g_fl.rec[g_fl.open].boss_id);
-        }
-        ReleaseSRWLockShared(&g_flLock);
-        const char* want = g_en.row && g_en.row->id[0] ? g_en.row->id : "";
-        if (!open || (want[0] && _stricmp(idbuf, want) != 0)) {
-            const char* name = g_en.row && g_en.row->name[0] ? g_en.row->name : "waves";
-            FightBegin(FL_BOSSMATCH, name, want, 0);
-            AcquireSRWLockShared(&g_flLock);
-            token = g_fl.open >= 0 ? g_fl.rec[g_fl.open].token : 0;
-            ReleaseSRWLockShared(&g_flLock);
-        }
-        g_wavesOn = 1;
-        g_wavesToken = token;
-        if (g_np.armed && !g_np.started) NativePhaseEvent(1);
-        Log("FIGHT waves start: first wave group checked");
-        return;
-    }
-    if (phase != 2 || !g_wavesOn) return;
-    g_wavesOn = 0;
-    FlEnsure();
-    int mine = 0;
-    AcquireSRWLockShared(&g_flLock);
-    mine = g_fl.open >= 0 && g_fl.rec[g_fl.open].token == g_wavesToken;
-    ReleaseSRWLockShared(&g_flLock);
-    Log("FIGHT waves win: BossBattleModeEnd with no BossBattleMode");
-    if (!mine) return;
-    if (g_np.armed) {
-        g_np.active = 0;
-        g_np.releasing = 1;
-        FightFinish(FL_WIN);
-        g_np.releasing = 0;
-        g_np.ended = 1;
-        g_np.pendingAt = 0;
-    } else FightFinish(FL_WIN);
-}
+static struct { int active, confirmed, sawLoad, warped, fellBack, route, lateWarn, nudged, moved, fell, safeOk, dormant, waveOwned, drops, gated, anchored, anchorOk, noBossMode, arenaOnly, posLogged; DWORD tGate; float safe[4], target[4], anchor[4], stableY, prevY; ArenaRow* row; DWORD t0, tReady, tWarp, tWatch, tStable, tFall; } g_en;
 // #71861: a warp target can have no floor (RB24D, R25E4: 135 m fall, player dies). Remember the last spot the player actually stood on and go back to it.
 static void EnterTarget(const float* t, float yaw) { g_en.target[0] = t[0]; g_en.target[1] = t[1]; g_en.target[2] = t[2]; g_en.target[3] = yaw; g_en.tStable = 0; g_en.tFall = 0; g_en.drops = 0; }
 // BossAnchor on a native-first load. The in-place swap already stands a far 'start' row BossDistance from the boss,
@@ -165,30 +118,16 @@ static int EnterFalling(float targetY, float y, int drops, int anchored) {
 static const char* NativeRouteTag(void) { return g_en.confirmed ? (g_en.fellBack ? "fallback" : "native") : 0; }
 // 0 unowned/ended, 1 native pending, 2 native alive, 3 fallback pending, 4 fallback alive, 5 failed.
 // Pending ownership is visible before BR's admission callback, and survives entry completion.
-N3T_API int Nioh3Training_NativeEntryRoute(uint32_t mission) {
+static int Nioh3Training_NativeEntryRoute(uint32_t mission) {
     return g_en.row && g_en.row->mission == mission ? g_en.route : 0;
 }
-N3T_API int Nioh3Training_FightNow(uint32_t mission);
-// #71926: BR opened the door this mission's boss script waits for; its intro and CreateAndWait run now, so hold the near-boss move and the fallback.
-N3T_API void Nioh3Training_NativeGatePending(uint32_t mission) {
-    g_en_doorMission = mission;
-    Log("ENTER: boss door pending for mission 0x%X; roster extras are not the boss and no near-boss stand until the script's own boss", mission);
-}
-N3T_API void Nioh3Training_NativeGateOpened(uint32_t mission) {
-    if (mission) g_en_doorMission = mission;
-    // Route 2 can be an idle same-character body. The door still starts the real Create; resume the watch.
-    if (!g_en.row || g_en.row->mission != mission || g_en.gated || g_en.fellBack) return;
-    if (!g_en.active && g_en.route != 1 && g_en.route != 2) return;
-    g_en.gated = 1; g_en.tGate = GetTickCount();
-    g_en.active = 1; g_en.dormant = 0; g_en.route = 1;
-    g_en.anchored = 0; g_en.anchorOk = 0; // hazard recovery must not warp to that idle body's stand
-    Log("ENTER %s: boss door opened by BR; waiting for the script's own boss", g_en.row->id);
-}
+static int Nioh3Training_FightNow(uint32_t mission);
 static void EntryCoverBegin(ArenaRow* r);
-N3T_API void Nioh3Training_NativeEntryResult(uint32_t mission, int accepted) {
+static void Nioh3Training_NativeEntryResult(uint32_t mission, int accepted) {
     if (!g_en.active || !g_en.row || g_en.row->mission != mission) return;
     if (accepted) { g_en.confirmed = 1; EntryCoverBegin(g_en.row); }
-    else { EntryCoverEnd("native request refused"); Log("ENTER %s: native request not admitted; auto-enter cancelled", g_en.row->id); g_en.active = 0; g_en.route = 0; g_en.confirmed = 0; }
+    else { if (!g_en.confirmed) KeepGearRefused();  // the trip this entry began never starts; a confirmed one still runs
+        EntryCoverEnd("native request refused"); Log("ENTER %s: native request not admitted; auto-enter cancelled", g_en.row->id); g_en.active = 0; g_en.route = 0; g_en.confirmed = 0; }
 }
 // Exact placement and spawn-key identity; no arbitrary same-character scan or story writes.
 static int NativePhaseMatches(void) {
@@ -218,22 +157,6 @@ static void RosterCapturePose(uint64_t a) {
     if (g_fb.pose || !a || !PlayerPos(g_fb.pp)) return;
     memcpy(g_fb.bp, (const void*)(a + 0x110), sizeof g_fb.bp);
     g_fb.face = g_fb.pp[3] + 180.0f; g_fb.pose = 1;
-}
-// Called on the script/game thread before native mission-clear wait mode starts.
-// A native member can die before the frame poll records it, so inspect exact roster
-// identities as well as the confirmed mask. Never treat a missing actor as dead.
-N3T_API int Nioh3Training_NativeRosterPending(void) {
-    if (!NativePhaseMatches() || g_np.ended || !FallbackMulti() || !g_fb.native || g_fb.ended || g_fb.complete) return 0;
-    for (unsigned i = 0; i < g_fb.row->count; ++i) {
-        if (g_fb.killed & (1u << i)) continue;
-        uint64_t a = 0, hp = 1, mx = 0; int dead = 0;
-        if (g_fb.owned & (1u << i)) {
-            if (i == g_fb.index && g_fb.handle) a = ActorByHandle(g_fb.handle);
-        } else a = RosterNativeActor(i);
-        if (a) ActorDeadNow(a, &dead, &hp, &mx);
-        if (!a || !dead) return 1; // HP zero alone can be an unfinished finisher.
-    }
-    return 0;
 }
 static inline __attribute__((always_inline, nodebug)) void RosterAttachNext(const int next, const DWORD now) {
     if (!g_tr.active) {
@@ -413,13 +336,17 @@ static void EnterTick(void) {
     if (!g_en.active) return;
     if (g_en.warped) {
         float cur[4];
+        if (!g_en.posLogged && now - g_en.tWarp >= 1000 && PlayerPos(cur)) {  // where the game left the player: a closed gate pushes, a floor drops
+            g_en.posLogged = 1;
+            Log("ENTER %s: 1 s after the warp the player is at %.0f %.0f %.0f (target %.0f %.0f %.0f)", r->id, cur[0], cur[1], cur[2], g_en.target[0], g_en.target[1], g_en.target[2]);
+        }
         if (g_en.active && now - g_en.tFall >= 250 && PlayerPos(cur)) {
             g_en.drops = g_en.tFall && g_en.prevY - cur[1] >= 100.0f ? g_en.drops + 1 : 0; g_en.prevY = cur[1]; g_en.tFall = now;
             if (EnterFalling(g_en.target[1], cur[1], g_en.drops, g_en.anchored) && g_en.safeOk) {
                 Log("ENTER %s: player falling at %.0f %.0f %.0f (target y %.0f); back to last solid spot %.0f %.0f %.0f", r->id, cur[0], cur[1], cur[2], g_en.target[1], g_en.safe[0], g_en.safe[1], g_en.safe[2]);
                 g_en.fell = 1;
                 if (g_en.anchored) g_en.anchored = 0; // hazard recovery must not warp back onto this stand
-                if (Warp(g_en.safe[0], g_en.safe[1], g_en.safe[2], g_en.safe[3], 1)) { EnterTarget(g_en.safe, g_en.safe[3]); g_en.tWarp = now; }
+                if (PcWarp(g_en.safe[0], g_en.safe[1], g_en.safe[2], g_en.safe[3])) { EnterTarget(g_en.safe, g_en.safe[3]); g_en.tWarp = now; }
                 return;
             }
             if (!g_en.tStable || fabsf(cur[1] - g_en.stableY) > 20.0f) { g_en.tStable = now; g_en.stableY = cur[1]; }
@@ -444,7 +371,7 @@ static void EnterTick(void) {
         if (nativePlacement && NativeBossReady(r, nativePlacement)) {
             // #88516: a door-waiting script owns the player's arrival (its own warp); never stand the player from row data there.
             if (!g_en.anchored && g_en_doorMission != r->mission && !NativeEntryBoxFor(r) && NativeAnchorPoint(r, g_en.anchor) &&
-                Warp(g_en.anchor[0], g_en.anchor[1], g_en.anchor[2], g_en.anchor[3], 1)) {
+                PcWarp(g_en.anchor[0], g_en.anchor[1], g_en.anchor[2], g_en.anchor[3])) {
                 g_en.anchored = 1; g_en.nudged = 1; g_en.moved = 1; g_en.tWarp = now; EnterTarget(g_en.anchor, g_en.anchor[3]);
                 Log("ENTER %s: boss live far from the mission start; stood %d units from placement %u at %.0f %.0f %.0f", r->id, g_cfg_bossdist, nativePlacement, g_en.anchor[0], g_en.anchor[1], g_en.anchor[2]);
                 return;
@@ -481,7 +408,7 @@ static void EnterTick(void) {
             float dx = r->b[0] - r->p[0], dz = r->b[2] - r->p[2], d = sqrtf(dx * dx + dz * dz);
             if (g_cfg_bossdist > 0 && d > g_cfg_bossdist) {
                 float k = g_cfg_bossdist / d, pp[4]; pp[0] = r->b[0] - dx * k; pp[1] = r->b[1] + 50.0f; pp[2] = r->b[2] - dz * k; pp[3] = atan2f(dx, dz) * 57.2957795f;
-                if (Warp(pp[0], pp[1], pp[2], pp[3], 1)) { g_en.moved = 1; g_en.tWarp = now; EnterTarget(pp, pp[3]); Log("ENTER %s: no boss after 10 s; moved %d units from placement %u, waiting 15 s", r->id, g_cfg_bossdist, r->placement); }
+                if (PcWarp(pp[0], pp[1], pp[2], pp[3])) { g_en.moved = 1; g_en.tWarp = now; EnterTarget(pp, pp[3]); Log("ENTER %s: no boss after 10 s; moved %d units from placement %u, waiting 15 s", r->id, g_cfg_bossdist, r->placement); }
                 else Log("ENTER %s: near-boss move failed", r->id);
             } else Log("ENTER %s: already within %d units of the boss, no move", r->id, g_cfg_bossdist);
             return;
@@ -496,7 +423,7 @@ static void EnterTick(void) {
     if (PlayerPos(g_en.safe)) { g_en.safe[3] = r->p[3]; g_en.safeOk = 1; }  // the mission's own spawn: solid by definition
     const NativeEntryBox* box = g_en.arenaOnly ? 0 : NativeEntryBoxFor(r);  // #107514: never step into a script entry box that starts the boss
     const float* target = box ? box->target : r->p;
-    int w = Warp(target[0], target[1], target[2], target[3], 1);
+    int w = PcWarp(target[0], target[1], target[2], target[3]);
     if (!w) { Log("ENTER %s: arena warp failed; entry cancelled", r->id); g_en.active = 0; g_en.route = 5; return; }
     g_en.warped = 1; g_en.tWarp = now; EnterTarget(target, target[3]);
     if (g_en.arenaOnly) {
@@ -505,33 +432,8 @@ static void EnterTick(void) {
         return;
     }
     if (box) EnterTickBoxLog(box, r);
-    Log("ENTER %s: native arena warp succeeded (+%lu ms); waiting up to 30 ready seconds for boss", r->id, now - g_en.t0);
+    float at[4] = {0}; const int seen = PlayerPos(at);
+    Log("ENTER %s: native arena warp %s (+%lu ms), answer %d; target %.0f %.0f %.0f (%s), player at %.0f %.0f %.0f%s; waiting up to 30 ready seconds for boss",
+        r->id, w > 0 ? "succeeded" : "NOT DONE (player attached or riding)", now - g_en.t0, w, target[0], target[1], target[2], box ? "script box" : "table spot", at[0], at[1], at[2], seen ? "" : " (unreadable)");
 }
-// bridge 6047: stage cell streaming after a world switch. Per-cell update 31DFB8 (called for every cell of the set stage+0x500+0x40 by 31D480,
-// from the per-frame stage update 39FBF4 -> 31D28C) only STARTS a cell load (type 0 cells, record +0xD5 == 0) while
-//   (A) 1FBFA30(stage) + loading areas of list stage+0x19C0 < 4   (31E0B2: 83 F8 04 = cmp eax,4; 1FBFA30 = type-0 ids in stage+0x1A90 + release queue stage+0x1AA8)
-//   (B) map size [stage+0x1B48] < 4                              (31E0BB: 48 83 BB 48 1B 00 00 04)
-// so at most 4 cells load at once, and after a world switch the old world's releases count against the same 4 slots.
-// [ArenaSwap] CrossWorldCellLoads = N (5..64) raises both imm8 to N from the world request until the new world's cells are all loaded (or 60 s), then restores 4.
-// g_cfg_xcells, g_cfg_xblock, and g_xs live in Nioh3DarkRealm.dll (step 4c).
-// bridge 6047b (state numbers corrected in 6047c: 1 223BDB0, 2 223B3A8, 3 223B3F8, 4 223B8F0 world switch, 5 MissionLoadStep): mission load sequencer (handlers via 5A29F0, state mirrored in u32 B+0x45BA21C): 5 MissionLoadStep 223AF50 waits 1FC6674(stage+0x500) AND LoadIsLoadEnd
-// 3B3424 BEFORE it consumes the request (the world switch); 8 223C4A8 waits LoadIsLoadEnd again; 0xB 223BE08 UiLoadingScreenEnd; 0xF 223C308 fixed 30/100 dt60 timer, then
-// StopFlagSet(2,0) = GAMESTATE[2] cleared. LoadIsLoadEnd gate G5 = ObjectListAnyNotReady([45B9E60]) = any character resource entry with +0x2C8 == 0, i.e. the
-// boss resources requested by CrossWorldPreload hold state 1 (the world switch) until the boss model is loaded (Ally: switch at +6.5 s vs +0.1 s without).
-// SeqState lives in common/game_readers.h (gap 2).
-static __attribute__((noinline)) int LoadGates(void) {  // bit set = that LoadIsLoadEnd gate currently blocks (read-only predicates, game thread): 1 G2 area list, 2 G3 request queue, 4 G5 resource list, 8 G7 blocker list, 16 G8 area objects
-    uint64_t s = StageMgr(), rm = 0; int g = 0; if (!s) return -1;
-    __try {
-        if (((uint8_t (*)(uint64_t))GrFn(0x8B3868))(s + 0x540)) g |= 1;
-        if (((uint8_t (*)(uint64_t))GrFn(0x3B3974))(s + 0x450)) g |= 2;
-        if (GrRd64(Grva(0x45B9E60), &rm) && rm && ((uint8_t (*)(uint64_t))GrFn(0x13335C))(rm)) g |= 4;
-        uint32_t a = 0, b = 0; if (!((uint8_t (*)(uint32_t*, uint32_t*))GrFn(0x2BE284))(&a, &b)) g |= 8;
-        if (!((uint8_t (*)(uint64_t, uint8_t, int32_t))GrFn(0x3B3A28))(s, 0, -1)) g |= 16;
-        // pc2 #6801 extra predicates of 3B3424 / 223AF50 (read-only): 32 G1 3B35B4 not ready, 64 G4 UI pair 3B3934, 128 G6 D3958(stage+0x540,[stage+0x504]) null, 256 G9 3B2970, 512 1FC6674 (state 5 own gate)
-        if (*(volatile uint8_t*)(B + Grva(0x45C6F2C)) && !((uint8_t (*)(void))GrFn(0x3B3934))()) g |= 64;
-        if (*(volatile int32_t*)(s + 0x504) != -1 && !((uint64_t (*)(uint64_t, uint32_t))GrFn(0xD3958))(s + 0x540, *(volatile uint32_t*)(s + 0x504))) g |= 128;
-        if (((int (*)(void))GrFn(0x46518))() && ((uint8_t (*)(void))GrFn(0x3B2970))()) g |= 256;
-        if (!((uint8_t (*)(uint64_t))GrFn(0x1FC6674))(s + 0x500)) g |= 512;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return -2; }
-    return g;
-}
+// C2: the stream window notes (bridge 6047 / 6047b) and LoadGates moved to the Trips tool (tools/trips/trips_xworld.h) with the cross-world path.

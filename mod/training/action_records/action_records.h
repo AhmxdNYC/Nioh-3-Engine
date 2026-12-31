@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
-#include "../../auto_moves_types.h"
+#include "../../common/auto_moves_types.h"
 enum { AR_CAP = 32768 };
 typedef struct { uint32_t hash; uint16_t id, motion; uint8_t hits, zero; char damage[96]; } ArRecord;
 typedef struct { ArRecord* rows; int n; } ArTable;

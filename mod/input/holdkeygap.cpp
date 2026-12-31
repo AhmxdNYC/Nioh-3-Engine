@@ -9,6 +9,7 @@
 
 #include "holdkeygap.h"
 #include "../shared/pattern_skip.h"  // #163749: report line when a byte check turns a feature off
+#include "../shared/freeze_guard.h"
 
 namespace holdkeygap {
 namespace {
@@ -126,10 +127,10 @@ void WrapVt(int64_t* self) {
         for (int gi = 0; gi < kGates; ++gi) v.orig[gi] = reinterpret_cast<G4>(vt[kGateOff[gi] / 8]);
         MemoryBarrier();
         InterlockedIncrement(&g_nvt);
-        DWORD old;
-        if (VirtualProtect(vt + 0x18, 0x30 * 8, PAGE_READWRITE, &old)) {
+        codepatch::PageUnlock page(vt + 0x18, 0x30 * 8, PAGE_READWRITE);
+        if (page) {
             for (int gi = 0; gi < kGates; ++gi) vt[kGateOff[gi] / 8] = reinterpret_cast<void*>(kGateW[gi]);
-            VirtualProtect(vt + 0x18, 0x30 * 8, old, &old);
+            page.Close();
         }
         if (g_log) {
             g_log("HKGV vt=+%llX gates c0=+%llX e8=+%llX f0=+%llX 120=+%llX 128=+%llX 138=+%llX b0=+%llX",
@@ -154,7 +155,7 @@ HeldFn g_heldOrig = nullptr;
 // human 2026-11-29 (GH reports: yokai Takeda Shingen's AI): player and AI characters share this input class, and the AI "presses"
 // buttons through it (docs/engineer/BOSS-PILOT-RESEARCH.md: AiPress -> input = [comp+0x28] ?: [comp+0x18], comp = [[actor+0x3B0]+0x50]).
 // The mods must never change boss / enemy behaviour, so the held fix is for the player's own input object only; every other input
-// object gets the stock value. Player 0 = [[PlayerTab] + 0xCD * 0x18] (tour.cpp / vpad.cpp).
+// object gets the stock value. Player 0 = [[PlayerTab] + 0xCD * 0x18].
 constexpr uint32_t kPlayerTabRva = 0x4745348;
 volatile uint64_t g_plInp[2] = {0, 0};
 volatile long g_aiStock = 0;  // held getter calls on a non-player input left stock
@@ -389,10 +390,10 @@ bool PatchHeldVt(uint64_t inp) {
         g_heldOrig = reinterpret_cast<HeldFn>(cur);
         g_heldVt[g_nHeldVt] = vt;
         InterlockedIncrement(&g_nHeldVt);
-        DWORD old;
-        if (VirtualProtect(&vt[0x140 / 8], 8, PAGE_READWRITE, &old)) {
+        codepatch::PageUnlock page(&vt[0x140 / 8], 8, PAGE_READWRITE);
+        if (page) {
             InterlockedExchangePointer(&vt[0x140 / 8], reinterpret_cast<void*>(&HeldHook));
-            VirtualProtect(&vt[0x140 / 8], 8, old, &old);
+            page.Close();
             if (g_log) g_log("HOLDKEYGAP: held fix on input vtable +%llX", (unsigned long long)((uintptr_t)vt - g_base));
         }
     }
@@ -521,8 +522,8 @@ bool PatchAtomic(uint8_t* p, const uint8_t* bytes, size_t len) {
     if (!fit8 && !fit16) return false;
     void* win = fit8 ? (void*)w8 : (void*)w16;
     const size_t wlen = fit8 ? 8 : 16;
-    DWORD old = 0;
-    if (!VirtualProtect(win, wlen, PAGE_EXECUTE_READWRITE, &old)) return false;
+    codepatch::PageUnlock page(win, wlen);
+    if (!page) return false;
     bool ok = false;
     if (fit8) {
         volatile LONG64* q = (volatile LONG64*)w8;
@@ -537,21 +538,23 @@ bool PatchAtomic(uint8_t* p, const uint8_t* bytes, size_t len) {
         memcpy((uint8_t*)nw + (a - w16), bytes, len);
         ok = _InterlockedCompareExchange128(q, nw[1], nw[0], cur) != 0;
     }
-    VirtualProtect(win, wlen, old, &old);
+    page.Close();
     FlushInstructionCache(GetCurrentProcess(), win, wlen);
     return ok;
 }
 bool PatchSpin(uint8_t* p, const uint8_t* bytes, size_t len) {
     static const uint8_t spin[2] = {0xEB, 0xFE};
+    const codepatch::FreezeGuard guard;  // over all three steps
+    if (!guard) return false;
     uint8_t orig[2] = {p[0], p[1]};
     if (len < 3 || !PatchAtomic(p, spin, 2)) return false;
-    DWORD old = 0;
-    if (!VirtualProtect(p + 2, len - 2, PAGE_EXECUTE_READWRITE, &old)) {
+    codepatch::PageUnlock page(p + 2, len - 2);
+    if (!page) {
         PatchAtomic(p, orig, 2);
         return false;
     }
     memcpy(p + 2, bytes + 2, len - 2);
-    VirtualProtect(p + 2, len - 2, old, &old);
+    page.Close();
     FlushInstructionCache(GetCurrentProcess(), p, len);
     return PatchAtomic(p, bytes, 2);
 }

@@ -5,7 +5,7 @@
 #include <string.h>
 #undef NDEBUG // Keep behavioral assertions active in optimized test builds.
 #include <assert.h>
-#include "../../boss_moves.h"
+#include "../../common/boss_moves.h"
 #define N3T_API
 static DWORD clock_ms;
 #define GetTickCount() clock_ms

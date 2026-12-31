@@ -2,7 +2,7 @@
 // Player > Player Training Tools > "Beyond Infinity timing"). Read only: nothing is written to the game and no input is touched.
 //  - Presses (2026-12-15): from the game's own per-button frames-held counters (BifGameInput), any controller, Controller features
 //    ON or OFF; the controller read below is only the fallback when that object cannot be read.
-//  - BifFeed (FpTick, game thread, FpLock held, after SmFeed / CcFeed): the player's action id and run key from the FRAMEPROBE player entry,
+//  - BifFeed (FpTick, game thread, FpLock held, after SmFeed): the player's action id and run key from the FRAMEPROBE player entry,
 //    the game clock g_fp_gms, and this tick's new button / key presses (any button: the style meter's own per-tick read g_sm_pressN when
 //    the style meter runs, else one read here with the same functions). Pad presses need Controller features ON (XInput); keyboard always.
 //  - Panel: one trainer bar per timed press (user 2026-12-15: "a bar that starts moving and hits the green target"): while a section runs
@@ -11,12 +11,13 @@
 //    learning since 2026-12-15). Your press stays on the bar (green good / red bad) and the text says early / late against the window.
 //    [BeyondInfinity] X / Y = its top-left in 1/1000 of the 16:9 picture (default 560 / 560).
 //  - Ids: [BeyondInfinity] StartIds (default 25411 fists, 25247 Talon, 25285 Talon fire); each weapon: bad parts start+1..+7, good start+8..+11.
+#include "../common/panel_beside.h"
 #include "beyond_inf.h"
 #include "../shared/gdi_stroke_text.h"
 #include "../boss_numbers/boss_numbers.h"
 #include "../shared/n3modules.h"
 static BifTrain g_bif; static BifCfg g_bic; static SRWLOCK g_bif_lock = SRWLOCK_INIT;
-static volatile LONG g_bif_ver, g_bif_thread, g_bif_input;  // g_bif_on: declared in training_entry_cover.h next to g_cc_on
+static volatile LONG g_bif_ver, g_bif_thread, g_bif_input;  // g_bif_on: declared in training_entry_cover.h next to g_kpt_on
 static int g_cfg_bif_x = 560, g_cfg_bif_y = 560;
 static double g_bif_gms, g_bif_wall;  // game ms and wall ms of the last BifFeed (under g_bif_lock): the draw thread moves the line between ticks
 static char g_bif_ini[MAX_PATH];
@@ -49,10 +50,8 @@ static int BifLayerOk(void) {
     static DWORD last; const DWORD now = GetTickCount();
     if (last && now - last < 1000) return 0;
     last = now;
-    HMODULE ef = N3ModA("Nioh3EngineFix");
-    if (!ef) return 0;
-    p_bifLayerSet = (BifEfLayerSetFn)GetProcAddress(ef, "Nioh3EngineFix_LayerSet");
-    p_bifLayerHide = (BifEfLayerHideFn)GetProcAddress(ef, "Nioh3EngineFix_LayerHide");
+    p_bifLayerSet = (BifEfLayerSetFn)N3Ef()->layer_set;  // overlay service
+    p_bifLayerHide = (BifEfLayerHideFn)N3Ef()->layer_hide;
     return p_bifLayerSet != 0;
 }
 static void BifLayerHide(int id) { if (p_bifLayerHide) p_bifLayerHide(id); }
@@ -134,7 +133,7 @@ N3T_API int Nioh3Training_BifSet(int on) {
 #define BIF_KEY RGB(255, 0, 255)
 #define BIF_TEXT_COLS 24  // text column (chars) before the bars
 #define BIF_BAR_COLS 30   // bar width (chars)
-static int g_bif_W, g_bif_H;
+static int g_bif_W, g_bif_H, g_bif_aside;  // aside: the own window stands beside the menu (common/panel_beside.h); the layer lies under it
 static void BifRect(HDC dc, int x0, int y0, int x1, int y1, COLORREF c) { if (x1 <= x0) x1 = x0 + 1; RECT r = {x0, y0, x1, y1}; HBRUSH b = CreateSolidBrush(c); FillRect(dc, &r, b); DeleteObject(b); }
 static void BifPaint(HDC dc, int w, int h) {
     BifTrain b; double gms, wall;
@@ -143,6 +142,7 @@ static void BifPaint(HDC dc, int w, int h) {
     char l[BIF_LINES][64]; BifLines(&b, (int)g_bif_input, l);
     const BnGeo g = BnGeom(g_bif_W, g_bif_H, g_cfg_bif_x, g_cfg_bif_y); const int adv = N3StrokeWidth(g.fontPx);
     const BifChain* ch = BifShown(&b);
+    if (g_bif_aside) N3BesideNote(dc, 0, BIF_LINES * g.pitch, g.fontPx, N3_BESIDE_NOTE);
     for (int i = 0; i < BIF_LINES; ++i) {
         COLORREF col = RGB(235, 230, 225);
         if (i == 0) col = RGB(120, 200, 255);
@@ -191,7 +191,7 @@ static LRESULT CALLBACK BifProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(h, msg, wp, lp);
 }
 // user 2026-12-15: the panel must show on OBS. Like the style meter (SmLayerOk, [StyleMeter] DrawInGame), the finished image goes to
-// Nioh3EngineFix, which draws it into the game's own frames (layer 2; EngineFix has 4 layers since this change, older ones 2 -> the
+// the overlay (Menu & Overlay), which draws it into the game's own frames (layer 2; it has 4 layers since this change, older ones 2 -> the
 // call fails and the topmost window is used as before). The layer is hidden after 1 s without a refresh, so it is re-stamped each loop.
 #define BIF_LAYER 2
 static int BifLayerDraw(int x, int y, int w, int h, int refW, int refH) {
@@ -222,7 +222,7 @@ static DWORD WINAPI BifThread(LPVOID p) {
         MSG msg; while (PeekMessageW(&msg, 0, 0, 0, PM_REMOVE)) DispatchMessageW(&msg);
         if (!g_bif_game || !IsWindow(g_bif_game)) { g_bif_game = 0; EnumWindows(BifFind, 0); }
         const uint8_t* gs = GameState();
-        const int want = g_bif_on && PlayerChar() && !(gs && gs[2]) && g_bif_game && !IsIconic(g_bif_game) && GetForegroundWindow() == g_bif_game && !GateMenuOpen();
+        const int want = g_bif_on && PlayerChar() && !(gs && gs[2]) && g_bif_game && !IsIconic(g_bif_game) && GetForegroundWindow() == g_bif_game && !N3OverlayHidden();
         const int lay = !layBad && BifLayerOk();
         if (!want || lay) { if (shown) { ShowWindow(g_bif_wnd, SW_HIDE); shown = 0; } }
         if (!want || !lay) { if (layShown) { BifLayerHide(BIF_LAYER); layShown = 0; } }
@@ -230,17 +230,19 @@ static DWORD WINAPI BifThread(LPVOID p) {
         RECT cr; GetClientRect(g_bif_game, &cr); POINT o = {0, 0}; ClientToScreen(g_bif_game, &o);
         g_bif_W = cr.right; g_bif_H = cr.bottom;
         const BnGeo g = BnGeom(cr.right, cr.bottom, g_cfg_bif_x, g_cfg_bif_y);
-        const int ww = N3StrokeWidth(g.fontPx) * (BIF_TEXT_COLS + BIF_BAR_COLS + 1), wh = g.pitch * BIF_LINES;
+        int ww = N3StrokeWidth(g.fontPx) * (BIF_TEXT_COLS + BIF_BAR_COLS + 1), wh = g.pitch * BIF_LINES;
         AcquireSRWLockShared(&g_bif_lock); moving = g_bif.cur.reached && !g_bif.cur.done && g_bif.sec >= 0 && g_bif.sec < BIF_PRESSES; ReleaseSRWLockShared(&g_bif_lock);
         const LONG v = g_bif_ver;
-        if (lay) {  // into the game's frames (OBS Game Capture records it); redrawn every loop (cheap), which also keeps the layer alive
+        if (lay) {
+            g_bif_aside = 0;  // into the game's frames (OBS Game Capture records it); redrawn every loop (cheap), which also keeps the layer alive
             const int ok = BifLayerDraw(g.x, g.top, ww, wh, cr.right, cr.bottom);
-            if (ok != saidLay) { saidLay = ok; Log(ok ? "BEYOND INFINITY: drawing into the game's frames through Nioh3EngineFix (OBS Game Capture records it)"
-                                                     : "BEYOND INFINITY: Nioh3EngineFix has no free layer (older version) - own window, not recorded by OBS Game Capture"); }
+            if (ok != saidLay) { saidLay = ok; Log(ok ? "BEYOND INFINITY: drawing into the game's frames through the overlay (OBS Game Capture records it)"
+                                                     : "BEYOND INFINITY: the overlay has no free layer (older version) - own window, not recorded by OBS Game Capture"); }
             if (!ok) { layBad = 1; continue; }
             layShown = 1; lastVer = v; continue;
         }
-        RECT want_r = {o.x + g.x, o.y + g.top, o.x + g.x + ww, o.y + g.top + wh};
+        const int px = N3PanelBeside(g.x, g.top, &ww, wh, cr.right, cr.bottom, g.fontPx, &g_bif_aside); wh += g_bif_aside * g.pitch;
+        RECT want_r = {o.x + px, o.y + g.top, o.x + px + ww, o.y + g.top + wh};
         if (!shown || memcmp(&want_r, &last, sizeof last)) {
             SetWindowPos(g_bif_wnd, HWND_TOPMOST, want_r.left, want_r.top, ww, wh, SWP_NOACTIVATE | SWP_SHOWWINDOW);
             last = want_r; shown = 1; lastVer = -1;

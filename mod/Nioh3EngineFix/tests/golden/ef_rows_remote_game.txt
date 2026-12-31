@@ -1,0 +1,115 @@
+menu get VRR: ok, Real speed below the frame cap (VRR) = ON (value 1)
+menu set VRR on: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR off: ok, Real speed below the frame cap (VRR) = OFF (value 0) | [Patches] VRR = 0
+menu set VRR 0: ok, Real speed below the frame cap (VRR) = OFF (value 0) | [Patches] VRR = 0
+menu set VRR 1: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR 2: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR 3: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR 5: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR 6: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR 12: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR 16: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR 31: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR 40: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR 99: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR -1: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR -7: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR 1: ok, Real speed below the frame cap (VRR) = ON (value 1) | [Patches] VRR = 1
+menu set VRR 0: ok, Real speed below the frame cap (VRR) = OFF (value 0) | [Patches] VRR = 0
+menu get HitStopFix: ok, HitStopFix = 1
+menu set HitStopFix on: ok, HitStopFix = 1 | [VRR] HitStopFix = 1
+menu set HitStopFix off: ok, HitStopFix = 0 | [VRR] HitStopFix = 0
+menu set HitStopFix 0: ok, HitStopFix = 0 | [VRR] HitStopFix = 0
+menu set HitStopFix 1: ok, HitStopFix = 1 | [VRR] HitStopFix = 1
+menu set HitStopFix 2: ok, HitStopFix = 1 | [VRR] HitStopFix = 1
+menu set HitStopFix 3: ok, HitStopFix = 1 | [VRR] HitStopFix = 1
+menu set HitStopFix 5: ok, HitStopFix = 1 | [VRR] HitStopFix = 1
+menu set HitStopFix 6: ok, HitStopFix = 1 | [VRR] HitStopFix = 1
+menu set HitStopFix 12: ok, HitStopFix = 1 | [VRR] HitStopFix = 1
+menu set HitStopFix 16: ok, HitStopFix = 1 | [VRR] HitStopFix = 1
+menu set HitStopFix 31: ok, HitStopFix = 1 | [VRR] HitStopFix = 1
+menu set HitStopFix 40: ok, HitStopFix = 1 | [VRR] HitStopFix = 1
+menu set HitStopFix 99: ok, HitStopFix = 1 | [VRR] HitStopFix = 1
+menu set HitStopFix -1: ok, HitStopFix = 1 | [VRR] HitStopFix = 1
+menu set HitStopFix -7: ok, HitStopFix = 1 | [VRR] HitStopFix = 1
+menu set HitStopFix 1: ok, HitStopFix = 1 | [VRR] HitStopFix = 1
+menu set HitStopFix 0: ok, HitStopFix = 0 | [VRR] HitStopFix = 0
+menu get maxlatency: ok, Max queued frames (input lag vs FPS) (max latency) = game (?) (value 0)
+menu set maxlatency on: ok, Max queued frames (input lag vs FPS) (max latency) = game (?) (value 1) | [Latency] MaxFrameLatency = 1
+menu set maxlatency off: ok, Max queued frames (input lag vs FPS) (max latency) = game (?) (value 0) | [Latency] MaxFrameLatency = -1
+menu set maxlatency 0: ok, Max queued frames (input lag vs FPS) (max latency) = game (?) (value 0) | [Latency] MaxFrameLatency = -1
+menu set maxlatency 1: ok, Max queued frames (input lag vs FPS) (max latency) = game (?) (value 1) | [Latency] MaxFrameLatency = 1
+menu set maxlatency 2: ok, Max queued frames (input lag vs FPS) (max latency) = game (?) (value 2) | [Latency] MaxFrameLatency = 2
+menu set maxlatency 3: ok, Max queued frames (input lag vs FPS) (max latency) = game (?) (value 3) | [Latency] MaxFrameLatency = 3
+menu set maxlatency 5: ok, Max queued frames (input lag vs FPS) (max latency) = game (?) (value 3) | [Latency] MaxFrameLatency = 3
+menu set maxlatency 6: ok, Max queued frames (input lag vs FPS) (max latency) = game (?) (value 3) | [Latency] MaxFrameLatency = 3
+menu set maxlatency 12: ok, Max queued frames (input lag vs FPS) (max latency) = game (?) (value 3) | [Latency] MaxFrameLatency = 3
+menu set maxlatency 16: ok, Max queued frames (input lag vs FPS) (max latency) = game (?) (value 3) | [Latency] MaxFrameLatency = 3
+menu set maxlatency 31: ok, Max queued frames (input lag vs FPS) (max latency) = game (?) (value 3) | [Latency] MaxFrameLatency = 3
+menu set maxlatency 40: ok, Max queued frames (input lag vs FPS) (max latency) = game (?) (value 3) | [Latency] MaxFrameLatency = 3
+menu set maxlatency 99: ok, Max queued frames (input lag vs FPS) (max latency) = game (?) (value 3) | [Latency] MaxFrameLatency = 3
+menu set maxlatency -1: ok, Max queued frames (input lag vs FPS) (max latency) = game (?) (value 0) | [Latency] MaxFrameLatency = -1
+menu set maxlatency -7: ok, Max queued frames (input lag vs FPS) (max latency) = game (?) (value 0) | [Latency] MaxFrameLatency = -1
+menu set maxlatency 1: ok, Max queued frames (input lag vs FPS) (max latency) = game (?) (value 1) | [Latency] MaxFrameLatency = 1
+menu set maxlatency 0: ok, Max queued frames (input lag vs FPS) (max latency) = game (?) (value 0) | [Latency] MaxFrameLatency = -1
+menu get FrameWarp: ok, FrameWarp = 0
+menu set FrameWarp on: ok, FrameWarp = 1 | [Latency] FrameWarp = 1
+menu set FrameWarp off: ok, FrameWarp = 0 | [Latency] FrameWarp = 0
+menu set FrameWarp 0: ok, FrameWarp = 0 | [Latency] FrameWarp = 0
+menu set FrameWarp 1: ok, FrameWarp = 1 | [Latency] FrameWarp = 1
+menu set FrameWarp 2: ok, FrameWarp = 1 | [Latency] FrameWarp = 1
+menu set FrameWarp 3: ok, FrameWarp = 1 | [Latency] FrameWarp = 1
+menu set FrameWarp 5: ok, FrameWarp = 1 | [Latency] FrameWarp = 1
+menu set FrameWarp 6: ok, FrameWarp = 1 | [Latency] FrameWarp = 1
+menu set FrameWarp 12: ok, FrameWarp = 1 | [Latency] FrameWarp = 1
+menu set FrameWarp 16: ok, FrameWarp = 1 | [Latency] FrameWarp = 1
+menu set FrameWarp 31: ok, FrameWarp = 1 | [Latency] FrameWarp = 1
+menu set FrameWarp 40: ok, FrameWarp = 1 | [Latency] FrameWarp = 1
+menu set FrameWarp 99: ok, FrameWarp = 1 | [Latency] FrameWarp = 1
+menu set FrameWarp -1: ok, FrameWarp = 1 | [Latency] FrameWarp = 1
+menu set FrameWarp -7: ok, FrameWarp = 1 | [Latency] FrameWarp = 1
+menu set FrameWarp 1: ok, FrameWarp = 1 | [Latency] FrameWarp = 1
+menu set FrameWarp 0: ok, FrameWarp = 0 | [Latency] FrameWarp = 0
+menu get WorkerCap: ok, Limit CPU worker threads (handhelds) (WorkerCap) = off (value 0)
+menu set WorkerCap on: ok, Limit CPU worker threads (handhelds) (WorkerCap) = 6 threads  * restart (value 6) | [Patches] WorkerCap = 6
+menu set WorkerCap off: ok, Limit CPU worker threads (handhelds) (WorkerCap) = off (value 0) | [Patches] WorkerCap = 0
+menu set WorkerCap 0: ok, Limit CPU worker threads (handhelds) (WorkerCap) = off (value 0) | [Patches] WorkerCap = 0
+menu set WorkerCap 1: ok, Limit CPU worker threads (handhelds) (WorkerCap) = 6 threads  * restart (value 6) | [Patches] WorkerCap = 6
+menu set WorkerCap 2: ok, Limit CPU worker threads (handhelds) (WorkerCap) = 6 threads  * restart (value 6) | [Patches] WorkerCap = 6
+menu set WorkerCap 3: ok, Limit CPU worker threads (handhelds) (WorkerCap) = 6 threads  * restart (value 6) | [Patches] WorkerCap = 6
+menu set WorkerCap 5: ok, Limit CPU worker threads (handhelds) (WorkerCap) = 6 threads  * restart (value 6) | [Patches] WorkerCap = 6
+menu set WorkerCap 6: ok, Limit CPU worker threads (handhelds) (WorkerCap) = 6 threads  * restart (value 6) | [Patches] WorkerCap = 6
+menu set WorkerCap 12: ok, Limit CPU worker threads (handhelds) (WorkerCap) = 12 threads  * restart (value 12) | [Patches] WorkerCap = 12
+menu set WorkerCap 16: ok, Limit CPU worker threads (handhelds) (WorkerCap) = 16 threads  * restart (value 16) | [Patches] WorkerCap = 16
+menu set WorkerCap 31: ok, Limit CPU worker threads (handhelds) (WorkerCap) = 31 threads  * restart (value 31) | [Patches] WorkerCap = 31
+menu set WorkerCap 40: ok, Limit CPU worker threads (handhelds) (WorkerCap) = 31 threads  * restart (value 31) | [Patches] WorkerCap = 31
+menu set WorkerCap 99: ok, Limit CPU worker threads (handhelds) (WorkerCap) = 31 threads  * restart (value 31) | [Patches] WorkerCap = 31
+menu set WorkerCap -1: ok, Limit CPU worker threads (handhelds) (WorkerCap) = off (value 0) | [Patches] WorkerCap = 0
+menu set WorkerCap -7: ok, Limit CPU worker threads (handhelds) (WorkerCap) = off (value 0) | [Patches] WorkerCap = 0
+menu set WorkerCap 1: ok, Limit CPU worker threads (handhelds) (WorkerCap) = 6 threads  * restart (value 6) | [Patches] WorkerCap = 6
+menu set WorkerCap 0: ok, Limit CPU worker threads (handhelds) (WorkerCap) = off (value 0) | [Patches] WorkerCap = 0
+menu get P12: ok, Add extra worker threads (<=12-thread CPUs) (P12) = OFF (value 0)
+menu set P12 on: ok, Add extra worker threads (<=12-thread CPUs) (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 off: ok, Add extra worker threads (<=12-thread CPUs) (P12) = OFF (value 0) | [Patches] P12 = 0
+menu set P12 0: ok, Add extra worker threads (<=12-thread CPUs) (P12) = OFF (value 0) | [Patches] P12 = 0
+menu set P12 1: ok, Add extra worker threads (<=12-thread CPUs) (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 2: ok, Add extra worker threads (<=12-thread CPUs) (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 3: ok, Add extra worker threads (<=12-thread CPUs) (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 5: ok, Add extra worker threads (<=12-thread CPUs) (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 6: ok, Add extra worker threads (<=12-thread CPUs) (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 12: ok, Add extra worker threads (<=12-thread CPUs) (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 16: ok, Add extra worker threads (<=12-thread CPUs) (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 31: ok, Add extra worker threads (<=12-thread CPUs) (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 40: ok, Add extra worker threads (<=12-thread CPUs) (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 99: ok, Add extra worker threads (<=12-thread CPUs) (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 -1: ok, Add extra worker threads (<=12-thread CPUs) (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 -7: ok, Add extra worker threads (<=12-thread CPUs) (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 1: ok, Add extra worker threads (<=12-thread CPUs) (P12) = ON  * restart (value 1) | [Patches] P12 = 1
+menu set P12 0: ok, Add extra worker threads (<=12-thread CPUs) (P12) = OFF (value 0) | [Patches] P12 = 0
+menu set NoSuchRow 1: refused, no menu item 'NoSuchRow'
+menu set VRR 1: refused, 'VRR' (Real speed below the frame cap) is hook was not found - see the log
+menu set HitStopFix 1: ok, HitStopFix = 1
+menu set maxlatency 1: ok, Max queued frames (input lag vs FPS) (max latency) = game (?) (value 1)
+menu set FrameWarp 1: ok, FrameWarp = 1
+menu set WorkerCap 1: ok, Limit CPU worker threads (handhelds) (WorkerCap) = 6 threads  * restart (value 6)
+menu set P12 1: ok, Add extra worker threads (<=12-thread CPUs) (P12) = ON  * restart (value 1)

@@ -14,7 +14,7 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-DUMPS = [pathlib.Path(p) for p in sys.argv[1:]] or [pathlib.Path(r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe"),
+DUMPS = [pathlib.Path(p) for p in sys.argv[1:]] or [pathlib.Path(r"D:\nioh3-re\exe-dlc3-30101\Nioh3.dump.exe"), pathlib.Path(r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe"),
                                                      pathlib.Path(r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe")]
 # site -> (remaining-counter load bytes before the site, cave return delta = 5 + jb disp8) - must match extraperf.asm
 CAVE = {"EPK1": ("8B F8", 0x33), "EPK2": ("8B F8", 0x32), "EPK3": ("8B F0", 0x33), "EPK4": ("8B F0", 0x33)}

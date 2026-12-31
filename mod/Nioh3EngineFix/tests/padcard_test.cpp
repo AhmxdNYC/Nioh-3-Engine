@@ -52,11 +52,11 @@ int main() {
   Card r;for(uint64_t u=40000;u<=42000;u+=16){Feed(0,0,20000,20000,-20000,20000,u);Step(r,u);}Format(r,42000,0,a,sizeof a,b,sizeof b);CHECK(strlen(b)<=58&&strstr(b,"L 86% R 86%"));}
  // the menu page shows the card (Controller overlay page only)
  {using namespace menu;ClearSlots();g_fp[0]={0x057E,0x2009};g_fpN=1;g_enumPads=FakePads;
-  savefiles::testAllowed=true;g_disabled=0;g_rematchSession=0;g_cfg.layout=0;g_rematchPage=false;g_modality=MOD_PAD;
+  SavesTab(true);g_disabled=0;g_rematchSession=0;g_cfg.layout=0;g_rematchPage=false;g_modality=MOD_PAD;
   Open("card");EnterPage(pOvController);const uint64_t t=Now();Feed(0,0,0,0,0,0,t);
   osd::drawnTexts.clear();DrawImpl(1920,1080);
   CHECK(Line("Pad: ")=="Pad: Switch Pro Controller (Nintendo), XInput 1");CHECK(HasPrefix("Sticks: at rest"));
-  EnterPage(pOvFrameMeter);osd::drawnTexts.clear();DrawImpl(1920,1080);CHECK(!HasPrefix("Pad: ")&&!HasPrefix("Sticks: "));
+  EnterPage(pOvInput);osd::drawnTexts.clear();DrawImpl(1920,1080);CHECK(!HasPrefix("Pad: ")&&!HasPrefix("Sticks: "));
   Close("card");g_enumPads=nullptr;ClearSlots();menu_style::g_btnStyle=0;}
  puts("PASS: controller status card (names, none / no-XInput / stale slot, DualSense over Steam pad, Valve 0x28DE named, drift 1.5 s still, no wired/wireless claim, button / move / deadzone resets, menu page)");
 }

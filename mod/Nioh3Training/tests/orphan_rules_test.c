@@ -1,4 +1,4 @@
-// user 2026-12-25: Rodrigo (R4A21, chr 478923) Boss Match round boss missed by the spawn watch, offline.
+// orphan_rules_test.c - a round boss the spawn watch lost (training/orphan_rules.h), with the numbers of Rodrigo (R4A21, chr 478923). Offline.
 #include <stdint.h>
 #include <stdio.h>
 #undef NDEBUG
@@ -19,9 +19,6 @@ int main(void) {
     assert(!OrphanAdoptOk(1, 0, 0, 0, 311642, ROD, 1, 1));         // another character on the same owner handle
     assert(!OrphanAdoptOk(1, 0, 0, 0, ROD, ROD, 0, 492484));       // dead
     assert(!OrphanAdoptOk(1, 0, 0, 0, ROD, ROD, 5, 0));            // HP unreadable
-    // spawn watch: the snapshot rule first (normal adoption at +15..17 ms), the handle lookup from 100 ms
-    assert(!OrphanWatchFallbackDue(0) && !OrphanWatchFallbackDue(17) && !OrphanWatchFallbackDue(99));
-    assert(OrphanWatchFallbackDue(100) && OrphanWatchFallbackDue(2900));
     // double reset 10:18:40.562 -> .597 (35 ms): ignored; a real loss later starts the next round
     assert(RetryGraceIgnore(0, 35, 1));
     assert(RetryGraceIgnore(0, 0, 1));

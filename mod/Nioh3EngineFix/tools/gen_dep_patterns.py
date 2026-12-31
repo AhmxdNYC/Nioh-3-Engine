@@ -25,7 +25,7 @@ import capstone
 
 MOD = pathlib.Path(__file__).resolve().parent.parent
 ROOT = MOD.parent.parent
-_spec = importlib.util.spec_from_file_location("derive_sites", ROOT / "mod/Nioh3BossRematch/tools/derive_sites.py")
+_spec = importlib.util.spec_from_file_location("derive_sites", ROOT / "mod/bossrush/tools/derive_sites.py")
 ds = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ds)
 md = ds.md

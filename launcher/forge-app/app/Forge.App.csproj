@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- Both systems, so that the lock file holds what a build for either needs and a build changes nothing in it. -->
+    <RuntimeIdentifiers>win-x64;linux-x64</RuntimeIdentifiers>
+    <AssemblyName>ForgeApp</AssemblyName>
+    <RootNamespace>Forge.App</RootNamespace>
+    <ApplicationIcon>../../shrine/shrine.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="$(AvaloniaVersion)" />
+    <ProjectReference Include="../demo/Forge.Demo.csproj" />
+    <!-- The logic, the same for Windows and Linux. It lets only an assembly named ForgeApp see its inner parts. -->
+    <ProjectReference Include="../../forge-core/ForgeCore.csproj" />
+    <!-- The look: the one theme file of Mod Forge. -->
+    <AvaloniaResource Include="../../shrine/theme.json" Link="Assets/theme.json" />
+    <AvaloniaResource Include="../../shrine/shrine.ico" Link="Assets/shrine.ico" />
+    <AvaloniaResource Include="../../shrine/sidebar-art.jpg" Link="Assets/sidebar-art.jpg" />
+  </ItemGroup>
+  <!-- Only for a build for one system (publish -r linux-x64 or win-x64): one file with everything in it. Not trimmed: the core and
+       the screens find things by name. InvariantGlobalization is in Directory.Build.props. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- The updater players have takes at most 128 MiB. About 66 MiB instead of 144; the window comes 0.2 s later. -->
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <!-- It would bring a package that only this build has, and the lock file would change with every kind of build. -->
+    <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <PublishTrimmed>false</PublishTrimmed>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <!-- SkiaSharp and HarfBuzzSharp bring debug files of their Windows libraries, which would lie beside the exe. -->
+  <Target Name="DropNativePdb" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup><ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" /></ItemGroup>
+  </Target>
+</Project>

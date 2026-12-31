@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 390" width="980" height="390" role="img" aria-label="Architecture 3.0 single-mod edit to smoke-ship flow">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#257de0"/>
+    </marker>
+    <marker id="arr-gray" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#8a8a8a"/>
+    </marker>
+  </defs>
+
+  <rect width="980" height="390" rx="14" fill="#ffffff" stroke="#e5e7eb"/>
+
+  <!-- Title -->
+  <text x="28" y="34" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="16" font-weight="700" fill="#191919">Architecture 3.0: Single-Mod Update to Smoke-Ship (Zero Extra C++ Rebuilds)</text>
+  <text x="28" y="54" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="11.5" fill="#666666">Edit only mod/&lt;X&gt; — version, patch notes, and untouched DLLs never trigger another C++ build (~1.5 min vs ~30 min full rebuild)</text>
+
+  <!-- Step 1 -->
+  <rect x="28" y="78" width="166" height="128" rx="10" fill="#f0f7ff" stroke="#257de0" stroke-width="1.6"/>
+  <text x="42" y="100" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#257de0">1. EDIT MOD X</text>
+  <text x="42" y="120" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#191919">mod/&lt;X&gt;/...</text>
+  <text x="42" y="140" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="11" fill="#444">• Code or manifest.ini</text>
+  <text x="42" y="156" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="11" fill="#444">• 0 cross-mod includes</text>
+  <text x="42" y="172" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="11" fill="#444">• 0/2,879 files leak</text>
+  <text x="42" y="192" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="10" fill="#166534" font-weight="700">G1 = 0 · G4 = 0</text>
+
+  <line x1="194" y1="142" x2="220" y2="142" stroke="#257de0" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Step 2 -->
+  <rect x="224" y="78" width="176" height="128" rx="10" fill="#f0f7ff" stroke="#257de0" stroke-width="1.6"/>
+  <text x="238" y="100" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#257de0">2. BUMP METADATA</text>
+  <text x="238" y="120" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#191919">bump_release.py</text>
+  <text x="238" y="140" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="11" fill="#444">• release/VERSION</text>
+  <text x="238" y="156" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="11" fill="#444">• 3 runtime Version=</text>
+  <text x="238" y="172" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="11" fill="#444">• runtime patchnotes.dat</text>
+  <text x="238" y="192" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="10" fill="#166534" font-weight="700">0 C++ headers touched</text>
+
+  <line x1="400" y1="142" x2="426" y2="142" stroke="#257de0" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Step 3 -->
+  <rect x="430" y="78" width="176" height="128" rx="10" fill="#f0f7ff" stroke="#257de0" stroke-width="1.6"/>
+  <text x="444" y="100" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#257de0">3. BUILD + TEST X</text>
+  <text x="444" y="120" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#191919">fastrel one_mod</text>
+  <text x="444" y="140" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="11" fill="#444">• Builds ONLY mod X</text>
+  <text x="444" y="156" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="11" fill="#444">• Mod X own tests</text>
+  <text x="444" y="172" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="11" fill="#444">• Combo/partner --only</text>
+  <text x="444" y="192" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="10" fill="#166534" font-weight="700">45/46 DLLs skipped</text>
+
+  <line x1="606" y1="142" x2="632" y2="142" stroke="#257de0" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Step 4 -->
+  <rect x="636" y="78" width="166" height="128" rx="10" fill="#f0f7ff" stroke="#257de0" stroke-width="1.6"/>
+  <text x="650" y="100" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#257de0">4. INCR. PACKAGE</text>
+  <text x="650" y="120" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#191919">package.py</text>
+  <text x="650" y="140" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="11" fill="#444">• Swaps only X + text</text>
+  <text x="650" y="156" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="11" fill="#444">• Raw-copies 45 DLLs</text>
+  <text x="650" y="172" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="11" fill="#444">• Reuses Linux + Forge</text>
+  <text x="650" y="192" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="10" fill="#166534" font-weight="700">0 s Linux CI</text>
+
+  <line x1="802" y1="142" x2="824" y2="142" stroke="#257de0" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Step 5 -->
+  <rect x="828" y="78" width="124" height="128" rx="10" fill="#ecfdf3" stroke="#16a34a" stroke-width="1.8"/>
+  <text x="842" y="100" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#15803d">5. SMOKE-SHIP</text>
+  <text x="842" y="120" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#191919">smoke.py</text>
+  <text x="842" y="140" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="11" fill="#444">• Real updater</text>
+  <text x="842" y="156" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="11" fill="#444">• Every SHA256</text>
+  <text x="842" y="172" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="11" fill="#444">• Player .ini kept</text>
+  <text x="842" y="192" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="10" fill="#15803d" font-weight="700">~1.5 min total</text>
+
+  <!-- Bottom strip: What Arch 3.0 stopped rebuilding -->
+  <rect x="28" y="230" width="924" height="134" rx="10" fill="#f8fafc" stroke="#d1d5db"/>
+  <text x="44" y="253" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="12" font-weight="700" fill="#191919">5 Couplings Removed in Architecture 3.0 (Why Untouched Modules Stay Unbuilt)</text>
+
+  <rect x="44" y="268" width="170" height="80" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="54" y="287" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#191919">EngineFix (304 s saved)</text>
+  <text x="54" y="304" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="10" fill="#555">Reads manifest.ini Version=</text>
+  <text x="54" y="319" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="10" fill="#555">at runtime instead of</text>
+  <text x="54" y="334" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="10" fill="#555">compiled MOD_VERSION</text>
+
+  <rect x="225" y="268" width="170" height="80" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="235" y="287" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#191919">Menu (80 s saved)</text>
+  <text x="235" y="304" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="10" fill="#555">Loads runtime patchnotes.dat</text>
+  <text x="235" y="319" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="10" fill="#555">beside Nioh3Menu.dll;</text>
+  <text x="235" y="334" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="10" fill="#555">no patchnotes_gen.h edit</text>
+
+  <rect x="406" y="268" width="170" height="80" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="416" y="287" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#191919">Training &amp; BossRush</text>
+  <text x="416" y="304" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="10" fill="#555">Content-based INI_DEFAULTS</text>
+  <text x="416" y="319" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="10" fill="#555">rev (210 s saved unless</text>
+  <text x="416" y="334" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="10" fill="#555">their own defaults changed)</text>
+
+  <rect x="587" y="268" width="170" height="80" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="597" y="287" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#191919">Reports &amp; Mod Forge</text>
+  <text x="597" y="304" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="10" fill="#555">Version=-only manifest bumps</text>
+  <text x="597" y="319" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="10" fill="#555">skip DLL rebuild + Linux CI;</text>
+  <text x="597" y="334" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="10" fill="#555">--reuse-forge keeps exe</text>
+
+  <rect x="768" y="268" width="170" height="80" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+  <text x="778" y="287" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#191919">Mod Combos Safe</text>
+  <text x="778" y="304" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="10" fill="#555">If mod X declares Combo=/</text>
+  <text x="778" y="319" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="10" fill="#555">Uses=, partner mix cases &amp;</text>
+  <text x="778" y="334" font-family="DejaVu Sans, Segoe UI, Arial, sans-serif" font-size="10" fill="#555">row_rules run automatically</text>
+</svg>

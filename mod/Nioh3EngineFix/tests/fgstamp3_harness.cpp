@@ -73,7 +73,7 @@ int main() {
     return (g_T >= 3 && g_L >= 3 && dev->GetDeviceRemovedReason() == S_OK) ? 0 : 1;
 }
 
-namespace psoswap {   // stub: PSO pointers 0x1000 + id are "known" sets
+namespace psotool {   // stub: PSO pointers 0x1000 + id are "known" sets
 bool Tracking() { return true; }
 uint32_t PsoSetId(const void* p) { uintptr_t v = (uintptr_t)p; return v >= 0x1000 && v < 0x1100 ? (uint32_t)(v - 0x1000) : 0; }
 int DescribeSet(uint32_t id, char* b, size_t n) { return snprintf(b, n, "cs=fake%u", id); }

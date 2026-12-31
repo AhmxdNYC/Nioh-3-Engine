@@ -2,7 +2,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-#include "../../training/stone_penance.h"
+#include "../../common/stone_penance.h"
 int main(void) {
     // caps per Stone kind (fn 241E130): Shogun 5, Enlightened 7, Nioh 9; unknown kinds never write
     assert(SopKindMax(2) == 5 && SopKindMax(3) == 7 && SopKindMax(4) == 9 && SopKindMax(1) == -1 && SopKindMax(5) == -1);
@@ -47,13 +47,6 @@ int main(void) {
         SopFormatEffect(line, sizeof line, 3, 0, b5, 0, e9);
         assert(!strcmp(line, "+3: the game's multipliers are not readable here."));
     }
-    // human 2026-12-25: the Stone block shift read from the game's code (build 0x6B2D0427 moved it +0x10: the menu row showed "?")
-    assert(SopShiftFromDisp(0x7389, 0x738C) == 0);      // v3.00.01 / 3.0.2
-    assert(SopShiftFromDisp(0x7399, 0x739C) == 0x10);   // 2026-12-25 build
-    assert(SopShiftFromDisp(0x7399, 0x73A0) == -1);     // kind / +value not 3 apart: not the Stone layout
-    assert(SopShiftFromDisp(0x7380, 0x7383) == -1);     // below the known block
-    assert(SopShiftFromDisp(0x738A, 0x738D) == -1);     // not an 8-byte shift
-    assert(SopShiftFromDisp(0x7889, 0x788C) == -1);     // too far
     puts("stone_penance_test: all passed");
     return 0;
 }

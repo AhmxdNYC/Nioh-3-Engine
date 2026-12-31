@@ -1,57 +1,111 @@
 name: linux-forge-native
-# Builds the self-contained native Linux Mod Forge (launcher/shrine/linux/build_native.sh): Python + Tk bundled,
-# so SteamOS / Bazzite / Fedora / Arch / Debian players get a native window without installing python3-tk.
-# Then starts it (--selftest builds the full window) under Xvfb on clean distro images that have NO python3-tk.
-# Release: gh run download -R AhmxdNYC/Nioh-3-Engine -n nioh3-mod-forge-linux-x86_64 -D release/dist/mod-forge/linux-native
-#          then release/pack_mod_forge.py puts it in Nioh3-Mod-Forge-Linux.tar.gz as linux/nioh3-mod-forge.
+# The Linux Mod Forge that a release ships (launcher/forge-app: one self-contained file, for SteamOS / Bazzite / Fedora / Arch / Debian).
+# Builds it with the release's own settings (release/forge_app.py), runs the tests of its logic and of its window, and clicks through the
+# finished program on a virtual display: start, report after an update, uninstall. Then starts the same file on clean distro images.
+# The program that is released is built on the release PC, not taken from here: this only shows that these sources work on Linux.
+# Nothing is sent from here: N3_NO_REAL_SEND, and the finished program runs without a network.
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'fix/linux-native-forge']
-    paths: ['launcher/shrine/**', '.github/workflows/linux-forge-native.yml']
-  pull_request:
-    paths: ['launcher/shrine/**', '.github/workflows/linux-forge-native.yml']
+    branches: [main]
+    paths: ['launcher/**', 'mod/**/manifest.ini', 'mod/settings/catalog.json', 'release/*.py', 'release/VERSION', 'release/forge-linux/**', '.github/workflows/linux-forge-native.yml']
+  pull_request:  # every one, without paths: GitHub looks only at the first files of a long list, and a release changes thousands
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+env:
+  N3_NO_REAL_SEND: '1'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
 jobs:
   build:
-    runs-on: ubuntu-22.04  # glibc 2.35: runs on SteamOS 3.5+, Bazzite, Fedora 36+, Arch, Debian 12, Ubuntu 22.04+
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    outputs:
+      built: ${{ steps.build.outcome }}
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: launcher/shrine
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Tk, Xvfb, PyInstaller
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Virtual display, mouse and pictures
         run: |
           sudo apt-get update
-          sudo apt-get install -y tk8.6 tcl8.6 xvfb xauth
-          python -m pip install pyinstaller==6.11.1 tkinterdnd2==0.4.2
-          python -c "import tkinter; print('tk', tkinter.TkVersion)"
-      - name: Unit tests (Tk tests on a virtual display)
-        working-directory: launcher/shrine/linux
-        run: xvfb-run -a python -m unittest test_shrine
-      - name: Build
-        working-directory: launcher/shrine/linux
+          sudo apt-get install -y xvfb xauth xdotool imagemagick file procps util-linux libfontconfig1 libx11-6 libxext6 libxrandr2 libxi6 libxcursor1 libice6 libsm6
+          # the finished-program tests run in a sandbox of their own (unshare), which newer Ubuntu images forbid by default
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          unshare -rnm -p -f --mount-proc true
+          mkdir -p "$RUNNER_TEMP/shots" "$RUNNER_TEMP/older" "$RUNNER_TEMP/forge"
+      - name: Build the program, and an "older" one to update from
+        id: build
         run: |
-          ln -sf "$(command -v python)" "$RUNNER_TEMP/python3"; export PATH="$RUNNER_TEMP:$PATH"
-          sh build_native.sh "$RUNNER_TEMP/out"
-          file "$RUNNER_TEMP/out/nioh3-mod-forge"
-          (cd "$RUNNER_TEMP/out" && sha256sum nioh3-mod-forge > nioh3-mod-forge.sha256 && cat nioh3-mod-forge.sha256)
-      - name: Selftest on the build host
-        run: xvfb-run -a "$RUNNER_TEMP/out/nioh3-mod-forge" --selftest | tee /dev/stderr | grep -q "SELFTEST OK"
-      - uses: actions/upload-artifact@v4
+          cat > "$RUNNER_TEMP/build.py" <<'PY'
+          import os, sys
+          from pathlib import Path
+          sys.path.insert(0, "release")
+          import forge_app
+          temp = Path(os.environ["RUNNER_TEMP"])
+          for folder, version in (("older", "0.0.1"), ("forge", forge_app.version())):
+              out = temp / folder
+              forge_app.publish("linux-x64", out, version)
+              made = sorted(p.name for p in out.iterdir())
+              if made != ["ForgeApp"]:
+                  raise SystemExit(f"expected only ForgeApp, got {made}")
+              (out / "ForgeApp").rename(out / forge_app.LINUX)
+              forge_app.check(forge_app.LINUX, out / forge_app.LINUX)
+              print("BUILT", folder, version, (out / forge_app.LINUX).stat().st_size, "bytes", flush=True)
+          PY
+          python "$RUNNER_TEMP/build.py"
+          file "$RUNNER_TEMP/forge/Nioh3ModForge-Linux"
+          chmod +x "$RUNNER_TEMP"/*/Nioh3ModForge-Linux
+      - name: It starts (every page of the window)
+        run: |
+          xvfb-run -a "$RUNNER_TEMP/forge/Nioh3ModForge-Linux" --selftest | tee "$RUNNER_TEMP/selftest.txt"
+          grep -q "SELFTEST OK" "$RUNNER_TEMP/selftest.txt"
+      - name: Start, pictures and end of the finished program
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: FORGE_SHOTS="$RUNNER_TEMP/shots" bash launcher/forge-app/tests/start-finished.sh "$RUNNER_TEMP/forge/Nioh3ModForge-Linux"
+      - name: An update while it is open, then a report
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: FORGE_SHOTS="$RUNNER_TEMP/shots" bash launcher/forge-app/tests/replace-finished.sh "$RUNNER_TEMP/older/Nioh3ModForge-Linux" "$RUNNER_TEMP/forge/Nioh3ModForge-Linux"
+      - name: It uninstalls itself
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: FORGE_SHOTS="$RUNNER_TEMP/shots" bash launcher/forge-app/tests/uninstall-finished.sh "$RUNNER_TEMP/forge/Nioh3ModForge-Linux"
+      - name: Tests of the logic
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: dotnet run --project launcher/forge-core-tests --disable-build-servers
+      - name: Tests of the window
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: bash launcher/forge-app/tests/run.sh
+      - name: Keep the pictures of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
         with:
-          name: nioh3-mod-forge-linux-x86_64
-          path: |
-            ${{ runner.temp }}/out/nioh3-mod-forge
-            ${{ runner.temp }}/out/nioh3-mod-forge.sha256
+          name: pictures
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        with:
+          name: Nioh3ModForge-Linux-test-build
+          path: ${{ runner.temp }}/forge/Nioh3ModForge-Linux
           if-no-files-found: error
+          retention-days: 7
   clean-distros:
-    # The binary must open its window where tkinter is NOT installed (the bug: those players got a browser tab).
+    # The same file starts where nothing of ours, no .NET and no Python is installed: only what any desktop has.
+    # Also after a failed test above: both results come from one run.
     needs: build
+    if: ${{ !cancelled() && needs.build.outputs.built == 'success' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -60,16 +114,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: nioh3-mod-forge-linux-x86_64
+          name: Nioh3ModForge-Linux-test-build
           path: forge
-      - name: Only a virtual display and a font, as on any desktop (no python3-tk)
+      - name: Only a virtual display, a font, and the X and SSL libraries of any desktop
         run: |
-          if command -v pacman >/dev/null; then pacman -Sy --noconfirm xorg-server-xvfb xorg-xauth ttf-dejavu which;
-          elif command -v dnf >/dev/null; then dnf install -y xorg-x11-server-Xvfb xorg-x11-xauth util-linux dejavu-sans-fonts which;
-          else apt-get update && apt-get install -y xvfb xauth fonts-dejavu-core; fi
-          if python3 -c "import tkinter" 2>/dev/null; then echo "image unexpectedly has tkinter" >&2; exit 1; fi
-      - name: Selftest (native window builds)
+          if command -v pacman >/dev/null; then pacman -Syu --noconfirm xorg-server-xvfb xorg-xauth ttf-dejavu which fontconfig libx11 libxext libxrandr libxi libxcursor libice libsm;
+          elif command -v dnf >/dev/null; then dnf install -y xorg-x11-server-Xvfb xorg-x11-xauth util-linux dejavu-sans-fonts which fontconfig libX11 libXext libXrandr libXi libXcursor libICE libSM;
+          else apt-get update && apt-get install -y xvfb xauth fonts-dejavu-core libfontconfig1 libx11-6 libxext6 libxrandr2 libxi6 libxcursor1 libice6 libsm6 libssl3; fi
+      - name: It starts (every page of the window)
         run: |
-          chmod +x forge/nioh3-mod-forge
-          xvfb-run -a forge/nioh3-mod-forge --selftest | tee out.txt
+          chmod +x forge/Nioh3ModForge-Linux
+          xvfb-run -a forge/Nioh3ModForge-Linux --selftest | tee out.txt
           grep -q "SELFTEST OK" out.txt

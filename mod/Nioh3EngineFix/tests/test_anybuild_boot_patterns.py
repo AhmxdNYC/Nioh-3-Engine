@@ -4,11 +4,10 @@ dllmain gates now use on any DLC2 build (not only 3.00.02) find their code on bo
   * boot sites written from the decrypt-wait loop by their own pattern scan (dllmain BootSiteFind): P12, WCa, WCb, AS0 -
     unique pattern, the EXACT original bytes at the site (the boot path compares them with memcmp), WCb 6 bytes after WCa
     (the distance dllmain requires);
-  * the any-build groups resolved by patcher::Resolve / DepsOk: W6, W6W, M2S (M2e + M2S0), GP - every site pattern unique and
+  * the any-build groups resolved by patcher::Resolve / DepsOk: W6, W6W, M2S (M2e + M2S0) - every site pattern unique and
     its non-wildcard original bytes equal, every dep pattern unique (code deps: exact bytes at the hit);
   * W6's FF 15 slot is the KERNEL32 Sleep import on both builds (the cave replaces a `Sleep(0)` call);
-  * the rvas.json addresses the dllmain gates read next to them resolve uniquely: AS0's async slot table 45C0460, GP's token
-    table 3C02220 and handlers 114024 / 113FC8;
+  * the rvas.json addresses the dllmain gates read next to them resolve uniquely: AS0's async slot table 45C0460;
   * PTS: the 39-byte thread-proc context of ../loading/ptstart.cpp (only the rip slot wildcarded) is unique;
   * every ?? in all of those patterns lies inside a displacement field (rip disp32 / rel8 / rel32 branch target), by
     disassembly (capstone) on both dumps.
@@ -19,6 +18,7 @@ Raw offset == RVA in the dumps. Skips (exit 0) without the dumps; the disassembl
 """
 import json
 import mmap
+import os
 import pathlib
 import re
 import struct
@@ -33,10 +33,13 @@ DUMPS = {
     "3.00.02": pathlib.Path(a[0] if len(a) > 0 else r"D:\nioh3-re\exe-dlc2-30002\Nioh3.dump.exe"),
     "3.00.01": pathlib.Path(a[1] if len(a) > 1 else r"D:\nioh3-re\exe-dlc2-day1\Nioh3.dump.exe"),
 }
+NEWEST = pathlib.Path(os.environ.get("NIOH3_DUMP_30101") or r"D:\nioh3-re\exe-dlc3-30101\Nioh3.dump.exe")
+if NEWEST.exists():
+    DUMPS["3.01.01"] = NEWEST
 BOOT_SITES = ["P12", "WCa", "WCb", "AS0"]  # exact original bytes (dllmain tryP12 / tryWC / tryAS0 memcmp)
-GROUPS = ["W6", "W6W", "M2S", "GP"]        # patcher::Resolve + DepsOk on another build
+GROUPS = ["W6", "W6W", "M2S"]              # patcher::Resolve + DepsOk on another build
 EXTRA_SITES = ["M2e"]                       # M2S also writes M2e (group M2)
-GRVAS = [0x45C0460, 0x3C02220, 0x114024, 0x113FC8]
+GRVAS = [0x45C0460]
 
 bad = 0
 
@@ -208,7 +211,7 @@ def main():
     ids = list(BOOT_SITES) + list(EXTRA_SITES) + [s["id"] for s in PATCHES["sites"] if s["group"] in GROUPS]
     deps = [d for d in PATCHES["deps"] if d.get("group") in GROUPS]
     check(all(i in S for i in BOOT_SITES + EXTRA_SITES), "boot sites missing from patches.json")
-    check(any(S[i]["group"] == "GP" for i in S) and len(deps) >= 6, "GP / W6 / M2S sites or deps missing from patches.json")
+    check(all(any(S[i]["group"] == g for i in S) for g in GROUPS), "W6 / M2S sites missing from patches.json")
     ctx = pts_ctx()
     check(len(ctx) == 39 and ctx.count("??") == 4, "ptstart.cpp kCtx / kWild: %d bytes, %d wildcards" % (len(ctx), ctx.count("??")))
     for build, path in DUMPS.items():

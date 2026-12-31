@@ -3,9 +3,9 @@
 // the reference here: nothing in the runtime path reads them.
 #pragma once
 #include "auto_moves.h"
-#include "../../boss_moves.h"
-#include "../../boss_sequences.h"
-#include "../../boss_move_facts.h"
+#include "../../common/boss_moves.h"
+#include "../../common/boss_sequences.h"
+#include "../../common/boss_move_facts.h"
 #include <stdio.h>
 #ifndef AMC_MOVES  // move_catalog.h points these at the generated tables when the live catalogue (macros over kN3Moves ...) is in use
 #define AMC_MOVES kN3Moves

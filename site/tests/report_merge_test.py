@@ -63,6 +63,45 @@ class MergedReport(unittest.TestCase):
         self.assertGreater(len(calls), 1)
         self.assertTrue(all(url.endswith("/issues/42/comments") for url, _ in calls[1:]))
 
+    def github(self, calls):
+        """stands for GitHub: issues are 42, the draft release is there from the second look on"""
+        def answer(request, timeout):
+            url, method = request.full_url, request.get_method()
+            calls.append((method, url, request.data))
+            if url.endswith("/releases?per_page=100"):
+                made = any(m == "POST" and u.endswith("/releases") for m, u, _ in calls)
+                return io.BytesIO(json.dumps([{"name": "report-attachments", "draft": False, "id": 1}] + ([{"name": "report-attachments", "draft": True, "id": 7}] if made else [])).encode())
+            return io.BytesIO(json.dumps({"number": 42, "id": 7}).encode())
+        return patch.object(self.api.urllib.request, "urlopen", answer)
+
+    def test_the_zip_goes_to_the_private_repo_only(self):
+        for ver, issues in (("3.0.0", "Nioh-3-Engine-Mod-Forge"), ("2.0.31", "Nioh-3-Engine-Mod-Forge")):
+            calls, zipped = [], b"PK\x03\x04" + b"z" * (self.api.ATTACH_PART + 100000)
+            self.api.RATE.clear()
+            with patch.dict(os.environ, {"GITHUB_TOKEN": "test-only", "VERCEL": "1"}, clear=True), self.github(calls):
+                code, reply = self.api.handle(json.dumps(dict(self.record, ver=ver, via="modforge")).encode(), "1.2.3.4")
+                self.assertEqual((code, reply["ref"], reply["attach"]["url"]), (202, "#42", "/api/report-attach"))
+                size, n = self.api.ATTACH_PART, 2
+                for i in (1, 2):
+                    head = {"X-Nioh3-Install": self.record["id"], "X-Attach-Token": reply["attach"]["token"], "X-Attach-Part": f"{i}/{n}", "X-Attach-Sha256": "b" * 64}
+                    code, done = self.api.handle_attach(head, zipped[(i - 1) * size:i * size], "1.2.3.4")
+                    self.assertEqual(code, 200, done)
+                bad = dict(head, **{"X-Nioh3-Install": "c" * 32})
+                self.assertEqual(self.api.handle_attach(bad, zipped[:size], "1.2.3.4")[0], 403)  # another install cannot use the token
+            uploads = [(u, d) for m, u, d in calls if u.startswith("https://uploads.github.com/")]
+            self.assertEqual(b"".join(d for _, d in uploads), zipped)
+            for m, url, data in calls:
+                if "/releases" in url:
+                    self.assertIn("/repos/AhmxdNYC/nioh3-engine/", url)
+                elif data and "/comments" in url or url.endswith("/issues"):
+                    self.assertIn(f"/repos/AhmxdNYC/{issues}/", url)
+            self.assertEqual(sum(m == "POST" and u.endswith("/releases") for m, u, _ in calls), 1)
+            self.assertTrue(json.loads([d for m, u, d in calls if u.endswith("/releases") and m == "POST"][0])["draft"])
+
+    def test_the_game_gets_no_zip_token(self):
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ, {"LOCALAPPDATA": d}, clear=True):
+            self.assertNotIn("attach", self.api.handle(json.dumps(dict(self.record, via="pad")).encode(), "127.0.0.1")[1])
+
 
 if __name__ == "__main__":
     unittest.main()

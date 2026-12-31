@@ -23,7 +23,7 @@
 //     drops back to observing on any pair that fails a condition. Any later dispatch that would read the rewritten
 //     cbuffer (same CBV table still bound, no new CBV) disables the merge for the session.
 //
-// Hooks: an import hook on D3D12CreateDevice (armed early, chains psoswap's), then on that device's vtable
+// Hooks: an import hook on D3D12CreateDevice (armed early, chains the Pso tool's), then on that device's vtable
 // CreateGraphicsPipelineState / CreateComputePipelineState (PSO -> shader digest) and CreateConstantBufferView (which
 // CBV a dispatch reads), and ID3D12Resource::Map/Unmap (upload-buffer VA -> CPU pointer). Command-list calls arrive
 // through gpuopt's thunks (gpuopt_hook2 slots + gpuopt_hold); all are COM/vtable sites, plain Win64 ABI.
@@ -41,7 +41,7 @@ struct StartInfo : lever::Base {  // log, iniPath (lever.h)
 };
 
 // Reads the keys; both 0 -> returns, nothing happens. Otherwise arms the D3D12CreateDevice import hook. Call EARLY
-// (dllmain Worker, right after psoswap::Start, before the engine creates its device).
+// (dllmain Worker, right after psotool::Start, before the engine creates its device).
 void Start(const StartInfo& info);
 bool WantsHooks();  // gpuopt must install its command-list hooks for us
 // gpuopt::InstallNow, after its vtables are patched: our slot mask, the original methods per vtable set, the hold slot

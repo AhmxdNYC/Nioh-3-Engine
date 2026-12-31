@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "tilestats.h"
+#include "../shared/freeze_guard.h"
 
 #pragma intrinsic(_ReturnAddress)
 
@@ -28,6 +29,7 @@ void (*g_log)(const char*, ...) = nullptr;
     } while (0)
 
 int g_stats = 0;          // [Profiler] TileStats 0/1/2
+volatile LONG g_noHold = 0;  // Stop()
 volatile LONG g_batch = 0;  // [GpuOpt] TileBatch 0/1/2
 bool g_installed = false;
 int64_t g_qpcFreq = 1, g_qpcStart = 0;
@@ -411,6 +413,7 @@ void STDMETHODCALLTYPE HkUtm(ID3D12CommandQueue* q, ID3D12Resource* res, UINT nR
         return;
     }
     HoldUtm(p, n, q, res, nReg, c, s, heap, fl);
+    if (g_noHold) IssueHeldLocked(e, 5);
     ReleaseSRWLockExclusive(&e->lock);
 }
 
@@ -467,16 +470,15 @@ void STDMETHODCALLTYPE HkEcl(ID3D12CommandQueue* q, UINT n, ID3D12CommandList* c
 
 bool PatchSlot(void** slot, void* hook, void** orig, const char* name) {
     if (*slot == hook) return true;
-    DWORD old = 0;
-    if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &old)) {
+    codepatch::PageUnlock page(slot, sizeof(void*), PAGE_READWRITE);
+    if (!page) {
         TLOG("TS: VirtualProtect(queue vtable %s) failed (%lu)", name, GetLastError());
         return false;
     }
     *orig = *slot;  // published before the slot so the hook never sees a null original
     MemoryBarrier();
     InterlockedExchangePointer(slot, hook);
-    DWORD t = 0;
-    VirtualProtect(slot, sizeof(void*), old, &t);
+    page.Close();
     return true;
 }
 
@@ -593,6 +595,12 @@ void OnFrame() {
     if (!g_installed) return;
     InterlockedIncrement64(&g_frames);
     if (g_batch == 1 && g_held) IssueAllHeld(5);
+}
+
+void Stop() {
+    if (!WantsHooks()) return;
+    InterlockedExchange(&g_noHold, 1);  // a call held before a thread sees this is under its queue's lock: issued below
+    IssueAllHeld(5);
 }
 
 void SetBatchModeForTest(int mode) {

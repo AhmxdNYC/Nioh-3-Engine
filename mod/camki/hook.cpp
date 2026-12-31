@@ -5,6 +5,7 @@
 #include "../shared/gamerva.h"
 #include "rt.h"
 #include "../shared/pattern_skip.h"  // #163749
+#include "../shared/freeze_guard.h"
 
 // push rcx/rdx/r8/r9; sub rsp,88h; movaps [rsp+20h..70h], xmm0..xmm5; lea rdx,[rsp+0A8h] (return slot); mov rcx,[rsp+0A0h];
 // mov rax, imm64 (fn follows)
@@ -60,9 +61,9 @@ int EmitTail(uint8_t* stub, int n, const uint8_t* head, size_t headLen, uint64_t
 }
 
 int PatchJmp(const char* tag, uint8_t* site, size_t headLen, uint8_t* stub, size_t stubSize) {
-    DWORD old = 0;
     const uint64_t stubAddr = (uint64_t)stub;
-    if (!VirtualProtect(site, 16, PAGE_EXECUTE_READWRITE, &old)) {
+    codepatch::PageUnlock page(site, 16);
+    if (!page) {
         Log("%s protect failed %lu", tag, GetLastError());
         return 0;
     }
@@ -71,7 +72,7 @@ int PatchJmp(const char* tag, uint8_t* site, size_t headLen, uint8_t* stub, size
     site[2] = site[3] = site[4] = site[5] = 0;
     memcpy(site + 6, &stubAddr, 8);
     for (size_t i = kJmpAbsLen; i < headLen; ++i) site[i] = 0x90;
-    VirtualProtect(site, 16, old, &old);
+    page.Close();
     FlushInstructionCache(GetCurrentProcess(), site, headLen > kJmpAbsLen ? 16 : kJmpAbsLen);
     FlushInstructionCache(GetCurrentProcess(), stub, stubSize);
     return 1;

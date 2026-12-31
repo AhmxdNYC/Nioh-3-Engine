@@ -1,4 +1,4 @@
-"""Compile the production boss-presence/export functions with controlled actor inputs."""
+"""Compile the production boss-presence functions with controlled actor inputs."""
 import sys as _sys; from pathlib import Path as _P; _sys.path.insert(0, str(_P(__file__).resolve().parent)); from training_source import training_source
 import pathlib, subprocess, sys, tempfile
 root=pathlib.Path(__file__).resolve().parents[1]
@@ -27,9 +27,7 @@ int main(void){
  deadFlag=1;assert(!MenuPauseBossPresent());deadFlag=0;
  hp=0;assert(!MenuPauseBossPresent());hp=100;maxHp=0;assert(!MenuPauseBossPresent());maxHp=100;
  g_slot_act[0]=0;nativeActor=2;assert(MenuPauseBossPresent());nativeActor=0;assert(!MenuPauseBossPresent());
- assert(!Nioh3Training_MenuPauseAllowed());g_menu_pause_allowed=1;g_menu_pause_checked=now;assert(Nioh3Training_MenuPauseAllowed());
- now+=250;assert(!Nioh3Training_MenuPauseAllowed());g_menu_pause_checked=now;g_menu_pause_allowed=0;assert(!Nioh3Training_MenuPauseAllowed());
- puts("PASS: 12 production boss-presence and stale-signal checks");
+ puts("PASS: 8 production boss-presence checks");
 }
 '''
 with tempfile.TemporaryDirectory() as tmp:

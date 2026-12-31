@@ -1,0 +1,133 @@
+{
+ "title": "World shading: fewer shading samples on the ground and walls",
+ "conditions": "Whole-frame mode with the glitter guard (strength 4), November 2026, game 2.02, one test each. Discrete cards start with strength 2, which was not measured alone. A later, cleaner Ally run gave +3 to +5 %.",
+ "source": "private notes perf-open-audit-180061.md and perf-ranked-148862.md; docs/fps-gpu.md",
+ "cols": 3,
+ "panels": [
+  {
+   "title": "PC, standing",
+   "unit": "fps",
+   "mark": "bar",
+   "lim": [
+    0,
+    155
+   ],
+   "rows": [
+    {
+     "label": "Off",
+     "values": [
+      111.5
+     ],
+     "role": "base"
+    },
+    {
+     "label": "On",
+     "values": [
+      124.1
+     ],
+     "role": "change"
+    }
+   ]
+  },
+  {
+   "title": "PC, moving",
+   "unit": "fps",
+   "mark": "bar",
+   "lim": [
+    0,
+    155
+   ],
+   "rows": [
+    {
+     "label": "Off",
+     "values": [
+      101.9
+     ],
+     "role": "base"
+    },
+    {
+     "label": "On",
+     "values": [
+      117.3
+     ],
+     "role": "change"
+    }
+   ]
+  },
+  {
+   "title": "PC 2, standing",
+   "unit": "fps",
+   "mark": "bar",
+   "lim": [
+    0,
+    155
+   ],
+   "rows": [
+    {
+     "label": "Off",
+     "values": [
+      49.0
+     ],
+     "role": "base"
+    },
+    {
+     "label": "On",
+     "values": [
+      50.8
+     ],
+     "role": "change"
+    }
+   ]
+  },
+  {
+   "title": "Ally, standing",
+   "unit": "fps",
+   "mark": "bar",
+   "lim": [
+    0,
+    155
+   ],
+   "rows": [
+    {
+     "label": "Off",
+     "values": [
+      30.7
+     ],
+     "role": "base"
+    },
+    {
+     "label": "On",
+     "values": [
+      41.0
+     ],
+     "role": "change"
+    }
+   ]
+  },
+  {
+   "title": "Ally, moving",
+   "unit": "fps",
+   "mark": "bar",
+   "lim": [
+    0,
+    155
+   ],
+   "rows": [
+    {
+     "label": "Off",
+     "values": [
+      27.5
+     ],
+     "role": "base"
+    },
+    {
+     "label": "On",
+     "values": [
+      29.6
+     ],
+     "role": "change"
+    }
+   ]
+  }
+ ]
+}

@@ -7,12 +7,12 @@
 // repeat is armed for that boss nothing is recorded (the captured moves stay what the player saw).
 #define ML_MAX 8
 #include "move_chain_hist.h"
-// pc/pcms/npc/tpc/pco: user 2026-12-25 combo of the last captured move (ids[0], its own next pieces straight after it, ms each ran)
-static struct { uint32_t chr, act, ids[ML_KEEP]; int n; DWORD t; uint32_t atk; DWORD tatk; int brk;
+// pc/pcms/npc/tpc/pco: the combo of the last captured move (ids[0], its own next pieces straight after it, ms each ran)
+static struct { uint32_t chr, act, ids[ML_KEEP]; int n; DWORD t; uint32_t atk; DWORD tatk; int brk;  // atk/tatk/brk: #122193 hand-over learning
                 uint32_t pc[MV_PC_MAX]; DWORD pcms[MV_PC_MAX]; int npc; DWORD tpc; int pco;
-                MchHist ch; } g_ml[ML_MAX];  // ch: user 2026-12-25 the boss's last chains (move_chain_hist.h)  // atk/tatk/brk: #122193 hand-over learning
+                MchHist ch; } g_ml[ML_MAX];  // ch: the boss's last chains (move_chain_hist.h)
 static SRWLOCK g_ml_lock = SRWLOCK_INIT;
-#include "../../move_last_rule.h"
+#include "../../common/move_last_rule.h"
 // GitHub #126: ids below 0x4E20 count only by the data rule of move_last_rule.h (attack motion + attack facts): low-id attacks of bosses like
 // Giant Toad 210803 are recorded, low-id steps / turns / guards / hit reactions are not.
 static int MlAttack(uint32_t chr, uint32_t a) {
@@ -117,9 +117,9 @@ static int MlArmPieces(int i, uint32_t chr, uint32_t* pc, DWORD* ms, int np, cha
     for (int k = 0; k < np && q < sizeof c; ++k) q += (size_t)snprintf(c + q, sizeof c - q, "%s0x%X (%lu ms)", k ? " > " : "", pc[k], ms[k]);
     Log("LASTMOVE chr %u repeat ON: whole combo %s (%d pieces, as the boss chained them)", chr, c, np);
     // user 2026-12-25 v2: combo mode (his own AI picks only, move_combo.h); a known combo gets its name / hits / force flag
-    const BprCombo* bc = BprComboMatch(chr, pc, np);
+    const BossCombo* bc = BossComboMatch(chr, pc, np);
     uint8_t hits[MV_PC_MAX]; for (int k = 0; k < MV_PC_MAX; ++k) hits[k] = bc && k < bc->n ? bc->hits[k] : 0xFF;
-    MvComboArm(i, pc, ms, hits, np, bc ? BprComboForce(bc) : 0, bc ? bc->name : "captured combo");
+    MvComboArm(i, pc, ms, hits, np, bc ? BossComboForce(bc) : 0, bc ? bc->name : "captured combo");
     if (name && ncap > 0) snprintf(name, (size_t)ncap, "%s", bc ? bc->name : "his combo");
     return np;
 }
@@ -170,7 +170,7 @@ N3T_API int Nioh3Training_SetRepeatLast(uint32_t chr, int n) {
 // to back by himself: one attack = that attack with its own pieces = combo mode; several = played in his order, then the gap). back 0 =
 // the newest chain, 1 = the one before it (Shift + 2 pressed again within 2 s), ... Returns the attacks armed, 0 = none recorded / refused.
 // desc gets what was armed (a known combo's name or the ids), ago the ms from the chain's start to now.
-N3T_API int Nioh3Training_SetRepeatChain(uint32_t chr, int back, char* desc, int dcap, DWORD* ago) {
+static int Nioh3Training_SetRepeatChain(uint32_t chr, int back, char* desc, int dcap, DWORD* ago) {
     if (desc && dcap > 0) desc[0] = 0;
     if (ago) *ago = 0;
     MchChain c; int have = 0; uint32_t lpc[MV_PC_MAX]; DWORD lms[MV_PC_MAX]; int lnp = 0;

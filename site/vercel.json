@@ -1,0 +1,44 @@
+{
+  "functions": {
+    "api/report.py": {
+      "includeFiles": "feedback-api/report_api.py",
+      "excludeFiles": "{releases/**,downloads/**}"
+    },
+    "api/report_attach.py": {
+      "maxDuration": 60,
+      "includeFiles": "feedback-api/report_api.py",
+      "excludeFiles": "{releases/**,downloads/**}"
+    },
+    "api/crash.py": {
+      "maxDuration": 30,
+      "excludeFiles": "{releases/**,downloads/**}"
+    },
+    "api/latest.py": {
+      "maxDuration": 20,
+      "includeFiles": "fallback/**",
+      "excludeFiles": "{releases/**,downloads/**}"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/version.json",
+      "destination": "/api/latest?kind=version"
+    },
+    {
+      "source": "/updates/stable.json",
+      "destination": "/api/latest?kind=stable"
+    },
+    {
+      "source": "/updates/stable2.json",
+      "destination": "/api/latest?kind=stable2"
+    },
+    {
+      "source": "/updates/stable3.json",
+      "destination": "/api/latest?kind=stable3"
+    },
+    {
+      "source": "/api/report-attach",
+      "destination": "/api/report_attach"
+    }
+  ]
+}

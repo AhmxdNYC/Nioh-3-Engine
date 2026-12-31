@@ -1,6 +1,6 @@
 // kb_grapple_calc.h - the style meter's "grapple on a Ki-broken boss" rule (human 2026-11-26, +GrapplePts), as Training's KiBreakTick applies
 // it (training_ki_break.h): a finisher state starting while the boss is Ki-broken (now, last tick, or within 1.5 s of the last break / finisher
-// window) at HP > 1 (not the HP-floor death blow). Pure; the standalone meter host feeds it per HUD boss. Test: tests/kb_grapple_test.c.
+// window) at HP > 1 (not the HP-floor death blow). Pure; the Style Meter (stylemeter.c SmGrappleTick) feeds it per listed boss. Test: tests/kb_grapple_test.c.
 #ifndef N3_KB_GRAPPLE_CALC_H
 #define N3_KB_GRAPPLE_CALC_H
 #include <stdint.h>

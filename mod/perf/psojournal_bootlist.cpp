@@ -17,6 +17,7 @@
 #include <atomic>
 
 #include "psojournal_internal.h"
+#include "../shared/freeze_guard.h"
 
 namespace pj {
 namespace detail {
@@ -62,6 +63,7 @@ uint64_t __cdecl BootListExec(void* req, void* a2, void* a3, void* a4) {
             g_blEndQpc.store(Qpc(), std::memory_order_release);
             g_blPhase.store(2, std::memory_order_release);
         } else {
+            g_blStartQpc.store(0, std::memory_order_release);  // first: the next run must not begin with this one's time
             g_blPhase.store(0, std::memory_order_release);  // refused / failed run (no list made): wait for the next one
         }
     }
@@ -109,14 +111,13 @@ const uint8_t* FindQwordSafe(const Region& r, uint64_t v, unsigned& count) {
 }
 
 bool PatchSlot(void** slot, void* hook) {
-    DWORD old;
-    if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &old)) return false;
+    codepatch::PageUnlock page(slot, sizeof(void*), PAGE_READWRITE);
+    if (!page) return false;
     void* const was = *slot;
     g_blOrig = reinterpret_cast<ExecFn>(was);  // published before the slot so the hook never sees a null original
     MemoryBarrier();
     const bool ok = InterlockedCompareExchangePointer(slot, hook, was) == was;
-    DWORD t;
-    VirtualProtect(slot, sizeof(void*), old, &t);
+    page.Close();
     return ok;
 }
 }  // namespace

@@ -1,4 +1,5 @@
-// user 2026-12-25: Shift + J Your damage x100 - pure scaling rules (training/player/dmg_boost.h)
+// dmg_boost_test.c - your damage x100, Shift + J (training/player/dmg_boost.h): the pure scaling rules
+#undef NDEBUG
 #include <assert.h>
 #include <stdio.h>
 #include <windows.h>
