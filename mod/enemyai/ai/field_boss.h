@@ -10,7 +10,7 @@
 // a health bar, when you die and when the mission is over; his leash is shorter where they are near. He has no placement of the game, so no gate, count or objective waits for him. Beaten = away until the mission is started again,
 // with "Field bosses return" until the next rest or load.
 // Who falls off a cliff in the middle of a jump and dies of it was not beaten by you: he comes again at his place (user 2026-12-30: Tatarimokke dived off a bridge).
-// A swapped boss may have company too (kFbWith: Nue on the bridge in Heian with three Enki): they come while he stands there alive, his placement knows nothing of them, and his death and his return are the game's.
+// A swapped boss may have company too (kFbWith: Nue on the bridge in Heian with two Enki, user 2026-12-31; nobody else of ours near him: boss_limit.h): they come while he stands there alive, his placement knows nothing of them, and his death and his return are the game's.
 // The waves, ambushes and reinforcements of the overhaul keep away from these places (boss_limit.h). Part of elite.h's world (after it). Pure part: tests/ai/field_boss_test.c.
 #pragma once
 #include <math.h>

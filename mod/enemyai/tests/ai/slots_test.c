@@ -17,6 +17,13 @@ int main(void) {
     T.live = 8; assert(SlAsk(&T, &G, 4, 300, 0, 1, 300, now) == SL_ALLOW); now += 300; assert(SlAsk(&T, &G, 5, 300, 0, 1, 300, now) == SL_FULL);
     // he asks again on his way in: still his slot; shots never count and are never refused
     assert(SlAsk(&T, &G, 1, 300, 0, 1, 300, now) == SL_ALLOW); assert(SlAsk(&T, &G, 6, 1200, 1, 1, 300, now) == SL_ALLOW && SlTaken(&T, &G, now, 0) == 4);
+    // three swing, an archer 12 m away wants to loose: like a swordsman he loses his wish (as it was until 2026-12-31), with the bow drawn (shot) he keeps it and takes nobody's turn
+    Reset(5); for (int i = 1; i <= 4; ++i) See(i, i < 4 ? SL_ST_SWING : SL_ST_FREE, i < 4 ? 250 : 1200, 60.0f * i); assert(SlTaken(&T, &G, now, 0) == 3 && !SlWish(&T, &G, 4, 1500, 300, now));
+    SlMeasure(&T, 4, SL_ST_FREE, 1, 1200, 240, now); for (int k = 0; k < 40; ++k) { now += 16; for (int i = 1; i <= 3; ++i) See(i, SL_ST_SWING, 250, 60.0f * i); SlMeasure(&T, 4, k > 20 ? SL_ST_SWING : SL_ST_FREE, 1, 1200, 240, now); assert(SlWish(&T, &G, 4, 1500, 300, now) && SlAsk(&T, &G, 4, 1200, 1, 1, 300, now) == SL_ALLOW && SlTaken(&T, &G, now, 0) == 3); }
+    // the same archer with others between him and you in a corridor (blk, lane.h) and every turn taken: the bow drawn, he is held back by neither, takes no turn and is not called; without the bow drawn blk holds him as everybody
+    Reset(5); for (int i = 1; i <= 4; ++i) See(i, i < 4 ? SL_ST_SWING : SL_ST_FREE, i < 4 ? 250 : 1200, 60.0f * i); SlFind(&T, 4)->blk = 1; SlMeasure(&T, 4, SL_ST_FREE, 1, 1200, 240, now); assert(SlFind(&T, 4)->blk);
+    for (int k = 0; k < 40; ++k) { now += 16; for (int i = 1; i <= 3; ++i) See(i, SL_ST_SWING, 250, 60.0f * i); SlMeasure(&T, 4, SL_ST_FREE, 1, 1200, 240, now); assert(SlWish(&T, &G, 4, 1500, 300, now) && SlAsk(&T, &G, 4, 1200, 1, 1, 300, now) == SL_ALLOW && SlTaken(&T, &G, now, 0) == 3 && SlNext(&T, &G, 0, 300, now) != 4); }
+    Reset(5); See(1, SL_ST_SWING, 250, 0); See(4, SL_ST_FREE, 1200, 90); now += 1000; See(1, SL_ST_SWING, 250, 0); See(4, SL_ST_FREE, 1200, 90); SlFind(&T, 4)->blk = 1; assert(SlAsk(&T, &G, 4, 1200, 0, 1, 0, now) == SL_FAR); SlFind(&T, 4)->blk = 0; assert(SlAsk(&T, &G, 4, 1200, 0, 1, 0, now) == SL_ALLOW);
     // the last slot is not for somebody far away
     Reset(5); for (int i = 1; i <= 4; ++i) See(i, SL_ST_FREE, i == 3 ? 1200 : 300, 0);
     SlAsk(&T, &G, 1, 300, 0, 1, 0, now); SlAsk(&T, &G, 2, 300, 0, 1, 0, now); assert(SlAsk(&T, &G, 3, 1200, 0, 1, 0, now) == SL_FAR && SlAsk(&T, &G, 4, 300, 0, 1, 0, now) == SL_ALLOW);

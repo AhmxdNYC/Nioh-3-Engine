@@ -123,7 +123,7 @@ static int MtPick(uint64_t w) {   // 1 = we have taken it
         uint64_t a = *(volatile uint64_t*)(w + 0x2550), e = *(volatile uint64_t*)(w + 0x2558); const uint32_t i = *(volatile uint32_t*)(w + 0x21C4); if (!a || e < a || i >= (e - a) >> 8 || *(volatile uint8_t*)(w + 0x2218) != 4) return 0;
         volatile uint8_t* c = (volatile uint8_t*)(a + ((uint64_t)i << 8)); id = *(volatile uint32_t*)(c + 0xC0); if (!id) return 0; const uint8_t was = c[0xF8];
         const int game = was && (g_mt_free() || (g_mt_by() && g_mt_let())) && g_mt_all(w), fresh = GetTickCount64() - (ULONGLONG)g_mt_asked < 2000, why = fresh ? (int)g_mt_why | (g_mt.st ? MT_BUSY : 0) : MT_BLIND;
-        r = MtOurs(g_mt_on, game, why, g_mt_same(c[0xF0], *(volatile uint8_t*)(w + 0x20BA)) && MtJourney(w)); if (!r) return 0;
+        r = MtOurs(g_mt_on && lg_on(), game, why, g_mt_same(c[0xF0], *(volatile uint8_t*)(w + 0x20BA)) && MtJourney(w)); if (!r) return 0;
         if (r == 3) { MtSay(1, "No travel: %s", MtNo(why)); return 0; } if (r == 2) { MtSay(1, "That shrine is in another region: go to a shrine there first that you have reached"); return 0; }
         MtReq q; memset(&q, 0, sizeof q); if (!g_mt_fill(&q, id)) { MtSay(1, "The game does not know that shrine: nothing done"); return 0; }
         g_mt_out_id = (LONG)id; g_mt_out_t = (LONG64)GetTickCount64(); c[0xF8] = 1; g_mt_go(w); c[0xF8] = was;
@@ -164,7 +164,7 @@ static void MtRows(void) {   // for the page
         else { const int j = i - FB_ALL; const MbSwap* q = j >= FB_NSWAP ? &kMbSwap[j - FB_NSWAP] : 0; const FbSwap* s = q ? 0 : &kFbSwap[j]; const int b = BsFind(q ? q->pid : s->pid); int why; const uint32_t c = g_bs_on && b >= 0 ? BsWant(&kBs[b], 1, owned, g_bs_has(kBs[b].now), g_bs_has(kBs[b].alt), &why) : 0; if (c) { o.name = BsName(&kBs[b], c); o.st = 1; } o.place = q ? q->where : s->shrine; o.dir = q ? "" : s->dir; o.m = q ? 0 : s->m; o.mission = q ? q->mission : 0; o.map = q ? 0 : s->map; }
         g_mt_row[i] = o; } }
 static __attribute__((noinline)) void MtTick(void) {   // every frame, after FmTick
-    static int down; static ULONGLONG tr; if (!g_mt_on) return; const ULONGLONG now = GetTickCount64(); const LONG want = InterlockedExchange(&g_mt_want, 0); if (now - (ULONGLONG)g_mt_looked < 3000 && now - tr > 1000 && !AiLoading()) { tr = now; MtRows(); }
+    static int down; static ULONGLONG tr; if (!g_mt_on || !lg_on()) return; const ULONGLONG now = GetTickCount64(); const LONG want = InterlockedExchange(&g_mt_want, 0); if (now - (ULONGLONG)g_mt_looked < 3000 && now - tr > 1000 && !AiLoading()) { tr = now; MtRows(); }
     MtMapTick(now);
     if (g_mt.st) { const int s = MtSeq(); if (s < 0) { g_mt.st = MT_IDLE; return; } if (g_mt.old) { if (s >= 6) { g_mt.t = now; return; } g_mt.old = 0; } if (s >= 2) g_mt.saw = 1;   // the game keeps one more request and takes it when the first is through
         if (g_mt.saw && (s >= 6 || !s)) { MtArrived(); return; }

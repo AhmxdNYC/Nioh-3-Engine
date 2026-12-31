@@ -193,6 +193,10 @@ static __attribute__((noinline)) int GaCountOthers(uint64_t self, uint64_t tgt) 
 static int GaGap(void) {   // ms between two attack starts; a hot fight ([Pressure] StaggerCutPerHeat) shortens it down to StaggerMinPct
     int g = g_ga_sl.gapMs; if (g_ga_pr_stag && g > 0) { const int sp = g_ga_pr_stag(); if (sp < 100) g = g * (sp < 10 ? 10 : sp) / 100; } return g;
 }
+// A soldier with a bow: his file has swords and spears too and no SQF_NOCAP, so his arrows needed a turn like a swing, and with all turns taken his wish was cancelled and his countdown began again (2026-12-31: "too slow").
+// Who draws a bow right now is known by the bow behaviour itself (archer.h sets this); closer than ShotCm he is one like all others, as ever
+static int (*g_ga_bow)(uint64_t brain);
+static int GaBowShot(uint64_t brain, int d) { return g_ga_bow && d > g_ga_shot_cm && g_ga_bow(brain); }
 static int GaShoots(int f, int d) { return f >= 0 && f < RX_NFILES && (kSqFlags[f] & SQF_NOCAP) && d > g_ga_shot_cm; }
 
 static void (*g_ga_on_slot)(uint64_t brain);   // [Flank]: whoever may attack is not sent to a spot any more
@@ -204,7 +208,7 @@ static __attribute__((noinline)) int GaAnswer(uint64_t brain, int info) {   // 1
     InterlockedIncrement(&g_ga_n_check);
     if (g_if_safe) { InterlockedIncrement(&g_if_n); return 1; }   // iframe.h: you cannot be hit right now
     if (d > g_ga_range_cm) { InterlockedIncrement(&g_ga_n_outer); return 0; }
-    const int shot = GaShoots(f, d); if (shot) InterlockedIncrement(&g_ga_n_shot);
+    const int shot = GaShoots(f, d) || GaBowShot(brain, d); if (shot) InterlockedIncrement(&g_ga_n_shot);
     const int wish = *(volatile uint8_t*)(brain + OFF_WANT) != 0;   // his script also asks while he does not want to attack: answered, not booked
     if (!GaLock()) return 1;
     const int v = SlAsk(&g_ga_tab, &g_ga_sl, self, d, shot, wish, GaGap(), GetTickCount64());

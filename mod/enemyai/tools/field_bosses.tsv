@@ -33,4 +33,4 @@ swap	4022765	0xE0	230018	28416	195754	0	Bakumatsu	Yoshidayama Approach	97	east
 swap	4032077	0xE0	192207	20367	227573	0	Bakumatsu	Kawaramachi Crossroads	47	south							
 swap	4043625	0xE0	227298	24893	228770	0	Bakumatsu	Shrine Walk Greatwood	115	north							
 swap	8022607	0x35	228363	8077	187180	0	Edo	Scorching Pass	134	north-east							
-with	155072	0xB1	189383	8790	215530	132.8	Heian	Horinji Temple Bridge	51	south-west	190383,8790,214730	189683,8790,214930	188683,8790,216030	311642,2,Nue,109203,Enki,3			
+with	155072	0xB1	189383	8790	215530	132.8	Heian	Horinji Temple Bridge	51	south-west	190383,8790,214730	189683,8790,214930	188683,8790,216030	311642,2,Nue,109203,Enki,2			

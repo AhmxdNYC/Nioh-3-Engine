@@ -71,7 +71,7 @@ static const FbSwap kFbSwap[FB_NSWAP] = {   // sorted by placement
 };
 #define FB_NWITH 1
 static const struct { uint32_t pid; FbRow r; } kFbWith[FB_NWITH] = {   // the company of a swapped boss: at[0] his place, who[0] he and them
-    {155072, {0, 0xB1, {{189383, 8790, 215530}, {190383, 8790, 214730}, {189683, 8790, 214930}, {188683, 8790, 216030}}, 132.8f, "Heian", "Horinji Temple Bridge", "south-west", 51, {{311642, 109203, 2, 3, "Nue", "Enki"}, {0, 0, 0, 0, "", ""}, {0, 0, 0, 0, "", ""}}, 0, 6000.0f, 0, {{0, 0, 0}}}},
+    {155072, {0, 0xB1, {{189383, 8790, 215530}, {190383, 8790, 214730}, {189683, 8790, 214930}, {188683, 8790, 216030}}, 132.8f, "Heian", "Horinji Temple Bridge", "south-west", 51, {{311642, 109203, 2, 2, "Nue", "Enki"}, {0, 0, 0, 0, "", ""}, {0, 0, 0, 0, "", ""}}, 0, 6000.0f, 0, {{0, 0, 0}}}},
 };
 typedef struct { uint32_t pid, mission; float at[3]; const char* where; } MbSwap;
 #define MB_N 24

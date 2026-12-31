@@ -150,6 +150,7 @@ static DWORD WINAPI EaReadyThread(LPVOID p) {
     AcquireSRWLockExclusive(&g_ea_lk);
     EaApplyOwnIni();
     g_ea_ready = 1;
+    if (!lg_on()) EaApplyLive();  // the game started with the mod off: the hooks are in and pass through, as after switching it off during the game
     __try { AiStart(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("AI overhaul: start faulted %08lX, off", GetExceptionCode()); }  // after [BossAI]: its hooks chain behind those
     g_ea_over = AiOverSliders(g_am_ready, g_am_state, AiWanted(), g_ai_tier);
     if (!lg_on() || g_ea_over) EaApplyLive();  // switched off while the game was still starting, or the AI overhaul runs

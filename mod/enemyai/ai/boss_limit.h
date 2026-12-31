@@ -5,7 +5,8 @@
 // Who: the groups near him answer from the master world, whatever RandomSpawns, KeepFixed and the world code say (spawn_seed_game.h SdPrime0), and share his number, the nearest group first (NbShare). Each gets a place of his
 // own beside his group (NbSpot) that does not depend on where you come from; until he can appear there unseen he waits. Everything that is rolled stays away: red graves, groups no table knows, ambushes (ambush.h AbForbid).
 // NOT for the new bosses (user 2026-12-29 16:26: "treated as regular enemies by game logic (minus adds). So no real exclusion zones"): the places of boss_swap.h while the row is on, and field_boss.h, are nothing special here.
-// The groups and ambushes round them come as everywhere; the boss himself is no member of a group, so nobody comes because of him (elite.h ElNewBoss). Until then nobody of ours came within 50 m of them.
+// The one exception: a swapped boss with company of his own (kFbWith: Nue on the bridge in Heian; user 2026-12-31: "I specifically told you only 2 adds with him"): while he is to be fought nobody else of ours comes within NearBossM of him, no ambush, no red grave.
+// The groups and ambushes round the others come as everywhere; the boss himself is no member of a group, so nobody comes because of him (elite.h ElNewBoss). Until then nobody of ours came within 50 m of them.
 // Counted together at the queue (NbGate) and when a spot is known (NbAtSpot): everybody the mod sent there until the next rest or load, the dead too. The waves of crucibles, scrolls and missions (crucible.h) are left alone,
 // and nobody who stands there is ever taken away. Part of elite.h. Pure part: tests/ai/boss_limit_test.c.
 #pragma once
@@ -21,6 +22,7 @@ typedef struct { uint8_t on; float a[3], b[3]; } NbOne;   // one we sent: where 
 static const NbRow* NbR(int row) { static NbRow x[FB_ALL]; if (row < NB_N) return &kNb[row]; const FbRow* f = FbR(row - NB_N); NbRow* n = &x[row - NB_N]; if (!n->who) { n->x = (int32_t)f->at[0][0]; n->y = (int32_t)f->at[0][1]; n->z = (int32_t)f->at[0][2]; n->where = f->where; n->who = f->who[0].name; } return n; }
 static int NbFind(uint32_t pid) { int a = 0, b = NB_N - 1; while (a <= b) { const int m = (a + b) / 2; if (kNb[m].pid == pid) return m; if (kNb[m].pid < pid) a = m + 1; else b = m - 1; } return -1; }
 static uint32_t NbMix(uint32_t h) { h *= 2654435761u; h ^= h >> 15; h *= 2246822519u; return h ^ h >> 13; }
+static int NbCompany(uint32_t pid, uint32_t chr) { for (int i = 0; i < FB_NWITH; ++i) if (kFbWith[i].pid == pid && kFbWith[i].r.who[0].chr == chr) return 1; return 0; }   // he brings his own: nobody else
 static int NbAllow(uint32_t pid, int max, int morePct) { return max + ((int)(NbMix(pid) % 100u) < morePct); }
 static float NbD2(int row, float x, float z) { const float dx = x - (float)NbR(row)->x, dz = z - (float)NbR(row)->z; return dx * dx + dz * dz; }
 static int NbNear(int row, const float* p, float r) { const float dy = p[1] - (float)NbR(row)->y; return r > 0 && NbD2(row, p[0], p[2]) <= r * r && dy <= NB_DY && dy >= -NB_DY; }
@@ -47,8 +49,8 @@ static __attribute__((noinline)) int NbThere(uint64_t w, int row, uint32_t* chr)
 static void NbPlaces(void) {   // once a second at most, and only when somebody asks
     const ULONGLONG now = GetTickCount64(); if (g_nb_t && now - g_nb_t < 1000) return; g_nb_t = now; g_nb_n = 0; if (g_nb_r <= 0) return;
     uint64_t cnt = 0; const uint64_t arr = BsList(&cnt); if (!arr) return;
-    for (uint64_t k = 0; k < cnt && g_nb_n < NB_ALL; ++k) { uint32_t id = 0, c = 0; uint64_t w = 0; if (!RxRd32(arr + k * 16, &id)) return; const int i = id && !(g_bs_on && BsFind(id) >= 0) ? NbFind(id) : -1; if (i < 0 || !Rd64(arr + k * 16 + 8, &w) || !w || !NbThere(w, i, &c)) continue;
-        g_nb[g_nb_n].row = i; g_nb[g_nb_n].chr = c; g_nb[g_nb_n++].allow = NbAllow(id, g_nb_max, g_nb_more); } }
+    for (uint64_t k = 0; k < cnt && g_nb_n < NB_ALL; ++k) { uint32_t id = 0, c = 0; uint64_t w = 0; if (!RxRd32(arr + k * 16, &id)) return; const int sw = id && g_bs_on && BsFind(id) >= 0, i = id ? NbFind(id) : -1; if (i < 0 || !Rd64(arr + k * 16 + 8, &w) || !w || !NbThere(w, i, &c)) continue; const int own = sw && NbCompany(id, c); if (sw && !own) continue;
+        g_nb[g_nb_n].row = i; g_nb[g_nb_n].chr = c; g_nb[g_nb_n++].allow = own ? 0 : NbAllow(id, g_nb_max, g_nb_more); } }
 // the nearest boss a group at (x, z) belongs to, as a place of g_nb; -1 = none
 static int NbAt(float x, float z) { NbPlaces(); int b = -1; float bd = g_nb_r * g_nb_r; for (int i = 0; i < g_nb_n; ++i) { const float d = NbD2(g_nb[i].row, x, z); if (d <= bd) { bd = d; b = i; } } return b; }
 static int NbClose(const float* p) { NbPlaces(); for (int i = 0; i < g_nb_n; ++i) if (NbNear(g_nb[i].row, p, g_nb_r)) return i; return -1; }
