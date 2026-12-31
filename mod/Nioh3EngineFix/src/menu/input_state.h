@@ -138,6 +138,10 @@ volatile LONG64 g_holdSeen = 0;
 // It is only raised at a safe moment (idle title screen, or game time stopped) and dropped the moment that ends.
 volatile LONG g_promptOn = 0;
 volatile LONG g_promptPressed = 0;
+// v2.0.31 -> v3.0.0 transition modal (menu/v3notice.h). While g_v3ModalOn is 1 the pad / keyboard feeds hand nav buttons
+// to g_v3ModalPressed and hide them from the game, like g_promptOn.
+volatile LONG g_v3ModalOn = 0;
+volatile LONG g_v3ModalPressed = 0;
 // [Menu] OverlayKey (default F11): one press shows / hides the top-right reminder ([Menu] PauseHint, menu row 'Mod menu reminder
 // (top-right)') and saves it. KeyFeed sets g_ovKeyReq on the press; the Present thread flips the setting.
 volatile LONG g_ovKeyReq = 0;
@@ -280,5 +284,7 @@ void ForceCloseIfDead(ULONGLONG t) {
         MLOG("closed: the overlay stopped presenting for 1.5 s - game input passes through again");
     if (g_promptOn && !Alive(t, 1500) && InterlockedExchange(&g_promptOn, 0))
         MLOG("overlay prompt: the overlay stopped presenting for 1.5 s - game input passes through again");
+    if (g_v3ModalOn && !Alive(t, 1500) && InterlockedExchange(&g_v3ModalOn, 0))
+        MLOG("v3.0.0 notice: the overlay stopped presenting for 1.5 s - game input passes through again");
     SyncFreeze();
 }

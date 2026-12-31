@@ -2546,6 +2546,29 @@ namespace Shrine {
             Check(parsedZips != null && parsedZips.ModZipAssetUrl.EndsWith("Nioh3-2.2.0-full-install.zip"),
                 "ParseReleaseJson prioritizes *-full-install.zip over combined/linux zips");
 
+            // 4b. v2.0.31 -> v3.0.0 reinstall guard & banner checks
+            Check(UpdateChecker.ForgeAppVersion == "2.0.31"
+                && UpdateChecker.RequiresCleanReinstall("3.0.0")
+                && !UpdateChecker.RequiresCleanReinstall("2.0.31"),
+                "UpdateChecker v2.0.31 flags v3.0.0+ as requiring clean reinstall");
+            bool blockedModDl = false, blockedSelfDl = false, blockedV3Apply = false;
+            try { UpdateChecker.DownloadAndInstallModZip(dir, "https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/v3.0.0/Nioh3-3.0.0-full-install.zip", "3.0.0"); }
+            catch (IOException) { blockedModDl = true; }
+            try { UpdateChecker.DownloadSelfUpdate("https://github.com/AhmxdNYC/Nioh-3-Engine/releases/download/v3.0.0/Nioh3ModForge.exe", typeof(Program).Assembly.Location); }
+            catch (IOException) { blockedSelfDl = true; }
+            try { UpdateChecker.ApplyModZipUpdate(dir, efZip, "3.0.0"); }
+            catch (IOException) { blockedV3Apply = true; }
+            Check(blockedModDl && blockedSelfDl && blockedV3Apply,
+                "v2.0.31 blocks in-place mod zip download, self-update download, and v3.0.0+ zip apply");
+            {
+                var v3Desk = new Desktop(Path.Combine(temp, "v3-banner.txt"), null, false);
+                var v3Banner = v3Desk.Find<Border>("V3ReinstallBanner");
+                var v3Btn = v3Desk.Find<Button>("V3BannerDownloadBtn");
+                Check(v3Banner != null && v3Banner.Visibility == Visibility.Visible && v3Btn != null,
+                    "V3ReinstallBanner and Open Download Page button are visible on startup");
+                v3Desk.Window.Close();
+            }
+
             // 5. Safe Mod Deletion (active/parked ASI, companion INI keep vs delete, plugins/*.dll, Layout-2 module)
             string delDir = Path.Combine(temp, "delete-mods");
             Directory.CreateDirectory(Path.Combine(delDir, "plugins"));

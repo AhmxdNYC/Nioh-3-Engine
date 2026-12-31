@@ -433,6 +433,23 @@
             </StackPanel>
           </DockPanel>
         </Border>
+        <Border Name="V3ReinstallBanner" Visibility="Visible" Background="#211B14" BorderBrush="#6B4B24" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,12,0,0">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+              <Button Name="V3BannerDetailsBtn" Content="Details" Padding="10,5" FontSize="12" Margin="0,0,8,0"/>
+              <Button Name="V3BannerDownloadBtn" Content="Open Download Page" Padding="14,5" FontSize="12" Style="{StaticResource ForgePrimaryButton}"/>
+            </StackPanel>
+            <StackPanel VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Background="#2B1E10" BorderBrush="#8A632F" BorderThickness="1" CornerRadius="4" Padding="6,1" Margin="0,0,8,0" VerticalAlignment="Center">
+                  <TextBlock Text="FRESH REINSTALL REQUIRED" Foreground="#E5B567" FontSize="10.5" FontWeight="Bold"/>
+                </Border>
+                <TextBlock Text="Nioh 3 Engine Fix v3.0.0 — Major Update" Foreground="#EFE9DE" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center"/>
+              </StackPanel>
+              <TextBlock Text="Our biggest update yet: new Mod Menu, new mods, Modpacks. v2.0.x cannot update itself to it. When it is out, get it at github.com/AhmxdNYC/Nioh-3-Engine/releases/latest" Foreground="#AAA398" FontSize="12" TextWrapping="Wrap" Margin="0,3,0,0"/>
+            </StackPanel>
+          </DockPanel>
+        </Border>
         <Border Name="UpdateBanner" Visibility="Collapsed" Background="#1F1C17" BorderBrush="#3B3326" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,12,0,0">
           <StackPanel>
             <DockPanel Name="ModUpdateBannerRow">

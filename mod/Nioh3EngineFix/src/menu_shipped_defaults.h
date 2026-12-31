@@ -499,6 +499,7 @@ inline constexpr Entry kEntries[] = {
     {"Training.Practice", "BossKeyDarkKeep", "56"},
     {"Training.Practice", "PlayerKeyCantDie", "57"},
     {"Training.Practice", "BossKeyKill", "48"},
+    {"Training.Practice", "MoveListPanel", "0"},
     {"Training.Practice", "TimeOfDayMin", "-1"},
     {"Training.Practice", "Weather", "0"},
     {"Training.Practice", "PlayerInfiniteNinjutsu", "0"},

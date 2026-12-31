@@ -119,6 +119,7 @@ LogFn g_log = nullptr;
 #include "menu/draw.h"
 
 #include "menu/overlayprompt.h"  // first-launch "keep the top-right shortcuts?" popup + [Menu] OverlayKey
+#include "menu/v3notice.h"       // v2.0.31 -> v3.0.0 transition modal popup
 
 }  // namespace
 
@@ -589,6 +590,10 @@ bool SwallowMessage(const tagMSG* m) {
                                      msg == WM_RBUTTONDOWN || msg == WM_RBUTTONUP || msg == WM_RBUTTONDBLCLK))
             return true;
     }
+    if (g_v3ModalOn && !g_open && !g_coverToken.load() &&
+        (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONUP || msg == WM_LBUTTONDBLCLK ||
+         msg == WM_RBUTTONDOWN || msg == WM_RBUTTONUP || msg == WM_RBUTTONDBLCLK))
+        return true;
     if (msg != WM_KEYDOWN && msg != WM_KEYUP && msg != WM_SYSKEYDOWN && msg != WM_SYSKEYUP) return false;
     LatchKeyMsg(msg, m->wParam, m->lParam, m->time);  // #106087: short taps between keyboard reads
     const UINT vk = (UINT)m->wParam;
@@ -602,9 +607,9 @@ bool SwallowMessage(const tagMSG* m) {
 
     if (g_cfg.vk && vk == g_cfg.vk) return true;
     if (g_cfg.ovVk && vk == g_cfg.ovVk) return true;  // [Menu] OverlayKey belongs to the mod too
-    if (g_open || g_promptOn || g_keyLatch)
+    if (g_open || g_promptOn || g_v3ModalOn || g_keyLatch)
         for (const NavKey& k : kNavKeys)
-            if (k.vk == vk && (g_open || g_promptOn || ((uint32_t)g_keyLatch & k.bit))) return true;
+            if (k.vk == vk && (g_open || g_promptOn || g_v3ModalOn || ((uint32_t)g_keyLatch & k.bit))) return true;
     return false;
 }
 

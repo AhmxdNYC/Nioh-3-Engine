@@ -11,6 +11,7 @@ void LaunchModForgeOnce();
 void Tick(const char* installedVersion);
 // Menu reads a small immutable snapshot; no network, allocations or waits on HTTP here.
 void OpenPage(); // fixed website + module-folder updater selection, asynchronous shell launches
+void OpenV3ReleasePage(); // v2.0.31 bridge: opens GitHub releases/latest via clean-env shellopen (Wine: in-game URL/folder notice)
 bool RunningUnderWine();
 bool CopyFolderNotice(char* dst, size_t capacity, bool focused);
 bool CopyNotice(char* dst, size_t capacity);

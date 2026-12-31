@@ -129,6 +129,7 @@ void Tick(const char* installedVersion) {
 }
 namespace {
 std::atomic<ULONGLONG> g_openAfter{0};
+std::atomic<ULONGLONG> g_openV3After{0};
 // Wine's Explorer can stay open indefinitely without reaching a Linux file manager.
 // Launch the native desktop opener in a separate process, never wait on desktop UI.
 bool IsWine() {
@@ -182,6 +183,51 @@ void LaunchFixedPage(HMODULE module) {
 }
 DWORD WINAPI OpenPageWorker(LPVOID module) {
     try { LaunchFixedPage(static_cast<HMODULE>(module)); } catch (...) { /* Shell UI is best-effort; never unwind into the game. */ }
+    FreeLibraryAndExitThread(static_cast<HMODULE>(module), 0);
+}
+void ShowV3Notice(const std::wstring& folder) {
+    char path[1500]{};
+    if (!WideCharToMultiByte(CP_UTF8, 0, folder.c_str(), -1, path, sizeof(path), nullptr, nullptr))
+        std::snprintf(path, sizeof(path), "Use Steam > Manage > Browse local files");
+    AcquireSRWLockExclusive(&g_lock);
+    std::snprintf(g_folderNotice, sizeof(g_folderNotice),
+        "v3.0.0 Major Update (Reinstall Required): https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest | Website: https://nioh3-mod-feedback.vercel.app | Game folder: %s",
+        path);
+    g_folderUntil = 0; // starts only when the foreground game can draw it
+    ReleaseSRWLockExclusive(&g_lock);
+}
+void OpenWineV3Notice(const std::wstring& folder) {
+    using UnixName = char* (__cdecl*)(LPCWSTR);
+    const HMODULE kernel = GetModuleHandleW(L"kernel32.dll");
+    const auto convert = kernel ? reinterpret_cast<UnixName>(GetProcAddress(kernel, "wine_get_unix_file_name")) : nullptr;
+    if (!convert) { ShowV3Notice(folder); return; }
+    char* path = convert(folder.c_str());
+    if (!path) { ShowV3Notice(folder); return; }
+    const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, nullptr, 0);
+    std::wstring target(count > 0 ? count : 0, L'\0');
+    if (count > 0) MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, target.data(), count);
+    HeapFree(GetProcessHeap(), 0, path);
+    if (count <= 1) { ShowV3Notice(folder); return; }
+    target.resize(count - 1);
+    ShowV3Notice(target);
+}
+void LaunchV3ReleasePage(HMODULE module) {
+    // Fixed GitHub releases/latest URL; never use manifest or INI values.
+    const bool wine = IsWine();
+    if (!wine) {
+        shellopen::Open(L"https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest");  // clean environment, see shellopen.h
+        return;
+    }
+    std::wstring path(32768, L'\0');
+    const DWORD length = GetModuleFileNameW(module, path.data(), static_cast<DWORD>(path.size()));
+    if (!length || length >= path.size()) { ShowV3Notice(L"Use Steam > Manage > Browse local files"); return; }
+    path.resize(length);
+    const auto slash = path.find_last_of(L"\\/");
+    if (slash == std::wstring::npos) { ShowV3Notice(L"Use Steam > Manage > Browse local files"); return; }
+    OpenWineV3Notice(path.substr(0, slash + 1));
+}
+DWORD WINAPI OpenV3ReleasePageWorker(LPVOID module) {
+    try { LaunchV3ReleasePage(static_cast<HMODULE>(module)); } catch (...) { /* Shell UI is best-effort; never unwind into the game. */ }
     FreeLibraryAndExitThread(static_cast<HMODULE>(module), 0);
 }
 bool IsRegularFile(const std::wstring& path) {
@@ -278,6 +324,16 @@ void OpenPage() {
     if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
         reinterpret_cast<LPCWSTR>(&OpenPage), &module)) return;
     HANDLE thread = CreateThread(nullptr, 0, OpenPageWorker, module, 0, nullptr);
+    if (thread) CloseHandle(thread); else FreeLibrary(module);
+}
+void OpenV3ReleasePage() {
+    const auto now = GetTickCount64();
+    auto after = g_openV3After.load();
+    if (now < after || !g_openV3After.compare_exchange_strong(after, now + 2000)) return;
+    HMODULE module{};
+    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+        reinterpret_cast<LPCWSTR>(&OpenV3ReleasePage), &module)) return;
+    HANDLE thread = CreateThread(nullptr, 0, OpenV3ReleasePageWorker, module, 0, nullptr);
     if (thread) CloseHandle(thread); else FreeLibrary(module);
 }
 bool RunningUnderWine() { return IsWine(); }

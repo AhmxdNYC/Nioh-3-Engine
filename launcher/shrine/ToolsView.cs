@@ -14,36 +14,37 @@ namespace Shrine {
         UpdateInfo latestForgeUpdate;
         bool updateDismissed;
         bool updateChecking;
-        string stagedSelfUpdatePath;
         string editingProfileId;
 
         public UpdateInfo LatestUpdate { get { return latestUpdate; } }
         public UpdateInfo LatestForgeUpdate { get { return latestForgeUpdate; } }
 
+        public void ShowV3ReinstallModal() {
+            if (ForgeAudio.HeadlessSilent) return;
+            string choice = LaunchGuard.ShowV3ReinstallDialog(Window, false);
+            if (choice == "download") {
+                UpdateChecker.OpenV3DownloadPage();
+                Say("Opened the download page (github.com/AhmxdNYC/Nioh-3-Engine/releases/latest).");
+            }
+        }
+
         void WireToolsAndUpdates() {
-            Find<Button>("TabTools").Click += delegate { ForgeAudio.Play(ForgeSound.Tab); SwitchTab("tools"); };
-            Find<Button>("HeaderUpdateBtn").Click += delegate {
-                bool modReady = latestUpdate != null && latestUpdate.UpdateAvailable;
-                bool forgeReady = latestForgeUpdate != null && latestForgeUpdate.UpdateAvailable;
-                if (modReady && !forgeReady) {
-                    Run(RunModUpdateAction);
-                } else if (forgeReady && !modReady) {
-                    Run(RunForgeUpdateAction);
-                } else if (modReady && forgeReady) {
-                    updateDismissed = false;
-                    RenderDualUpdateUi();
-                    SwitchTab("tools");
-                    Say("Both Mod Suite and Mod Forge updates are available — choose which to install.");
-                } else {
-                    StartAsyncUpdateCheck(true, "both");
-                }
+            var v3Dl = Find<Button>("V3BannerDownloadBtn");
+            if (v3Dl != null) v3Dl.Click += delegate {
+                ForgeAudio.Play(ForgeSound.ForgeImport);
+                UpdateChecker.OpenV3DownloadPage();
+                Say("Opened the download page (github.com/AhmxdNYC/Nioh-3-Engine/releases/latest).");
             };
-            Find<Button>("CheckModUpdatesBtn").Click += delegate { StartAsyncUpdateCheck(true, "mods"); };
-            Find<Button>("InstallModUpdateBtn").Click += delegate { Run(RunModUpdateAction); };
+            var v3Details = Find<Button>("V3BannerDetailsBtn");
+            if (v3Details != null) v3Details.Click += delegate { ShowV3ReinstallModal(); };
+            Find<Button>("TabTools").Click += delegate { ForgeAudio.Play(ForgeSound.Tab); SwitchTab("tools"); };
+            Find<Button>("HeaderUpdateBtn").Click += delegate { ShowV3ReinstallModal(); };
+            Find<Button>("CheckModUpdatesBtn").Click += delegate { ShowV3ReinstallModal(); };
+            Find<Button>("InstallModUpdateBtn").Click += delegate { ShowV3ReinstallModal(); };
             Find<Button>("EndGameBtn").Click += delegate { Run(EndGameAndResume); };
-            Find<Button>("CheckForgeUpdatesBtn").Click += delegate { StartAsyncUpdateCheck(true, "forge"); };
-            Find<Button>("InstallForgeUpdateBtn").Click += delegate { Run(RunForgeUpdateAction); };
-            Find<Button>("ForgeUpdateActionBtn").Click += delegate { Run(RunForgeUpdateAction); };
+            Find<Button>("CheckForgeUpdatesBtn").Click += delegate { ShowV3ReinstallModal(); };
+            Find<Button>("InstallForgeUpdateBtn").Click += delegate { ShowV3ReinstallModal(); };
+            Find<Button>("ForgeUpdateActionBtn").Click += delegate { ShowV3ReinstallModal(); };
             var copySteamBtn = Find<Button>("CopySteamLaunchOptBtn");
             if (copySteamBtn != null) copySteamBtn.Click += delegate {
                 string opt = LaunchGuard.BuildSteamLaunchOption(typeof(Desktop).Assembly.Location);
@@ -67,7 +68,7 @@ namespace Shrine {
             Find<Button>("CreateSupportZipBtn").Click += delegate { Run(CreateSupportBundle); };
             Find<Button>("LaunchVanilla").Click += delegate { Run(ToggleVanillaOrLaunch); };
             Find<Button>("UpdateChangelogBtn").Click += delegate { ToggleUpdateChangelog(); };
-            Find<Button>("UpdateActionBtn").Click += delegate { Run(RunUpdateAction); };
+            Find<Button>("UpdateActionBtn").Click += delegate { ShowV3ReinstallModal(); };
             Find<Button>("UpdateDismissBtn").Click += delegate {
                 updateDismissed = true;
                 Find<Border>("UpdateBanner").Visibility = Visibility.Collapsed;
@@ -157,22 +158,8 @@ namespace Shrine {
                         : channel == "forge" ? ("Nioh 3 Mod Forge is up to date (v" + vForge + ").")
                         : ("Everything is up to date — Mod Suite v" + vMod + ", Mod Forge v" + vForge + "."));
                 }
-            } else if (!ForgeAudio.HeadlessSilent && prefs.AutoUpdateOnStartup && !LiveBridge.IsGameRunning()) {
-                // Background startup auto-staging for Mod Forge app (safe, non-disruptive) or Nioh3Updater.exe launch (once per tag)
-                if (forgeUp && !string.IsNullOrEmpty(latestForgeUpdate.ForgeAssetUrl) && string.IsNullOrEmpty(stagedSelfUpdatePath)) {
-                    DownloadSelfUpdateAsync(latestForgeUpdate.ForgeAssetUrl, latestForgeUpdate.LatestVersion, false);
-                }
-                if (modUp && !string.Equals(prefs.LastAutoUpdateTag, latestUpdate.LatestVersion, StringComparison.OrdinalIgnoreCase)) {
-                    prefs.LastAutoUpdateTag = latestUpdate.LatestVersion;
-                    prefs.Save(settingsPath);
-                    if (library != null && UpdaterRun.UpdaterPath(library.Root) != null) {
-                        try {
-                            LaunchModUpdater("AUTO_UPDATE_LAUNCH", "Mod v" + latestUpdate.LatestVersion + " via Nioh3Updater.exe");
-                        } catch (Exception ex) {
-                            ActivityLog.Record(library.Root, "MOD_UPDATE_RESULT", "Nioh3Updater.exe was not started: " + ex.Message);
-                        }
-                    }
-                }
+            } else if (!ForgeAudio.HeadlessSilent) {
+                // v2.0.31 safety guard: never auto-stage Nioh3ModForge.exe or auto-launch Nioh3Updater.exe in place.
             }
         }
 
@@ -204,14 +191,13 @@ namespace Shrine {
             }
             if (forgeStatusTxt != null) {
                 forgeStatusTxt.Text = forgeUp
-                    ? ("Update available: v" + latestForgeUpdate.LatestVersion + "  (installed: v" + instForge + ")"
-                        + (!string.IsNullOrEmpty(stagedSelfUpdatePath) ? " — downloaded & ready to restart" : ""))
+                    ? ("Update available: v" + latestForgeUpdate.LatestVersion + "  (installed: v" + instForge + ")")
                     : ("Installed: v" + instForge + (latestForgeUpdate != null ? "  ·  Up to date" : ""));
                 forgeStatusTxt.Foreground = Brush(forgeUp ? "#E5B567" : "#8A847A");
             }
             if (installForgeBtn != null) {
                 installForgeBtn.Visibility = forgeUp ? Visibility.Visible : Visibility.Collapsed;
-                if (forgeUp) installForgeBtn.Content = !string.IsNullOrEmpty(stagedSelfUpdatePath) ? "Restart & update Forge" : ("Update Forge (v" + latestForgeUpdate.LatestVersion + ")");
+                if (forgeUp) installForgeBtn.Content = "Update Forge (v" + latestForgeUpdate.LatestVersion + ")";
             }
 
             // Footer button state
@@ -252,16 +238,14 @@ namespace Shrine {
                 // Only Forge update is available — use main row cleanly so dismiss/changelog stay visible
                 modBannerRow.Visibility = Visibility.Visible;
                 Find<TextBlock>("UpdateBannerTitle").Text = "Mod Forge update available: v" + latestForgeUpdate.LatestVersion + "  (installed: v" + latestForgeUpdate.InstalledVersion + ")";
-                Find<Button>("UpdateActionBtn").Content = !string.IsNullOrEmpty(stagedSelfUpdatePath)
-                    ? "Restart & Update"
-                    : !string.IsNullOrEmpty(latestForgeUpdate.ForgeAssetUrl) ? "Update Forge" : "Open Release";
+                Find<Button>("UpdateActionBtn").Content = !string.IsNullOrEmpty(latestForgeUpdate.ForgeAssetUrl) ? "Update Forge" : "Open Release";
                 FillChangelogBody(latestForgeUpdate);
             }
 
             if (modUp && forgeUp) {
                 forgeBannerRow.Visibility = Visibility.Visible;
                 Find<TextBlock>("ForgeUpdateBannerTitle").Text = "Mod Forge app update also available: v" + latestForgeUpdate.LatestVersion + "  (installed: v" + latestForgeUpdate.InstalledVersion + ")";
-                Find<Button>("ForgeUpdateActionBtn").Content = !string.IsNullOrEmpty(stagedSelfUpdatePath) ? "Restart & Update Forge" : "Update Forge";
+                Find<Button>("ForgeUpdateActionBtn").Content = "Update Forge";
             } else {
                 forgeBannerRow.Visibility = Visibility.Collapsed;
             }
@@ -288,36 +272,8 @@ namespace Shrine {
         }
 
         void DownloadSelfUpdateAsync(string url, string version, bool autoRestart) {
-            string currentExe = typeof(Desktop).Assembly.Location;
-            string root = library != null ? library.Root : null;
-            var actionBtn = Find<Button>("UpdateActionBtn");
-            var forgeBtn = Find<Button>("ForgeUpdateActionBtn");
-            if (forgeBtn != null) { forgeBtn.Content = "Downloading..."; forgeBtn.IsEnabled = false; }
-            ThreadPool.QueueUserWorkItem(delegate {
-                string staged = null;
-                string err = null;
-                try { staged = UpdateChecker.DownloadSelfUpdate(url, currentExe); }
-                catch (Exception ex) { err = ex.Message; }
-                Window.Dispatcher.BeginInvoke(new Action(delegate {
-                    if (forgeBtn != null) forgeBtn.IsEnabled = true;
-                    if (!string.IsNullOrEmpty(err) || string.IsNullOrEmpty(staged)) {
-                        ForgeAudio.Play(ForgeSound.Warn);
-                        RenderDualUpdateUi();
-                        Say("Forge download failed: " + (err ?? "unknown error") + ".");
-                        return;
-                    }
-                    stagedSelfUpdatePath = staged;
-                    ForgeAudio.Play(ForgeSound.ForgeImport);
-                    ActivityLog.Record(root, "SELF_UPDATE_STAGED", "Forge v" + version);
-                    RenderDualUpdateUi();
-                    if (autoRestart) {
-                        if (UpdateChecker.LaunchSelfUpdateSwap(currentExe, stagedSelfUpdatePath, root))
-                            Window.Close();
-                    } else {
-                        Say("Downloaded Nioh 3 Mod Forge v" + version + " — click Restart & Update Forge when ready.");
-                    }
-                }));
-            });
+            // v2.0.31 safety guard: block in-place self-updates and show the v3.0.0 reinstall dialog.
+            ShowV3ReinstallModal();
         }
 
         void ToggleUpdateChangelog() {
@@ -335,83 +291,12 @@ namespace Shrine {
         }
 
         void RunModUpdateAction() {
-            ForgeAudio.Play(ForgeSound.ForgeImport);
-            if (LiveBridge.IsGameRunning()) {
-                ForgeAudio.Play(ForgeSound.Warn);
-                OfferEndGame("updating mod files", RunModUpdateAction);
-                return;
-            }
-            HideEndGame();
-            if (library != null) {
-                if (UpdaterRun.UpdaterPath(library.Root) != null) {
-                    LaunchModUpdater("MOD_UPDATE_LAUNCH", "Nioh3Updater.exe");
-                    return;
-                }
-                if (latestUpdate != null && !string.IsNullOrEmpty(latestUpdate.ModZipAssetUrl)) {
-                    string dlUrl = latestUpdate.ModZipAssetUrl;
-                    string ver = latestUpdate.LatestVersion;
-                    string root = library.Root;
-                    var btn = Find<Button>("InstallModUpdateBtn");
-                    if (btn != null) { btn.Content = "Updating..."; btn.IsEnabled = false; }
-                    Say("Downloading & installing Mod Suite v" + ver + " (your INI settings will be preserved)...");
-                    ThreadPool.QueueUserWorkItem(delegate {
-                        ModUpdateInstallResult res = null;
-                        string err = null;
-                        try { res = UpdateChecker.DownloadAndInstallModZip(root, dlUrl, ver); }
-                        catch (Exception ex) { err = ex.Message; }
-                        Window.Dispatcher.BeginInvoke(new Action(delegate {
-                            if (btn != null) btn.IsEnabled = true;
-                            if (!string.IsNullOrEmpty(err) || res == null) {
-                                ForgeAudio.Play(ForgeSound.Warn);
-                                RenderDualUpdateUi();
-                                Say("Mod update failed: " + (err ?? "unknown error") + ".");
-                                return;
-                            }
-                            if (latestUpdate != null) {
-                                latestUpdate.InstalledVersion = ver;
-                                latestUpdate.UpdateAvailable = false;
-                            }
-                            ActivityLog.Record(root, "MOD_UPDATE_INSTALLED", res.Message);
-                            ForgeAudio.Play(ForgeSound.Resolve);
-                            if (settingsStore != null) settingsStore.Reload();
-                            Refresh();
-                            RefreshSettings();
-                            RefreshTools();
-                            RenderDualUpdateUi();
-                            Say(res.Message);
-                        }));
-                    });
-                    return;
-                }
-            }
-            string url = (latestUpdate != null && !string.IsNullOrEmpty(latestUpdate.ReleaseUrl))
-                ? latestUpdate.ReleaseUrl : "https://github.com/AhmxdNYC/Nioh-3-Engine/releases/latest";
-            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-            Say("Opened Mod Suite release page.");
+            // v2.0.31 safety guard: never run Nioh3Updater.exe or overwrite mod files in place.
+            ShowV3ReinstallModal();
         }
 
-        // #287: run Nioh3Updater.exe so it can finish and Mod Forge hears how it went. From the game folder Mod Forge
-        // closes first (the updater replaces Nioh3ModForge.exe, which Windows refuses while it runs) and is reopened
-        // with --after-update; from anywhere else it waits for the updater in the background. Either way the outcome
-        // goes to the activity log as MOD_UPDATE_RESULT.
         void LaunchModUpdater(string action, string detail) {
-            string root = library.Root;
-            string exe = typeof(Desktop).Assembly.Location;
-            string latest = latestUpdate != null ? latestUpdate.LatestVersion : null;
-            if (!string.IsNullOrEmpty(latest) && !string.Equals(prefs.LastAutoUpdateTag, latest, StringComparison.OrdinalIgnoreCase)) {
-                prefs.LastAutoUpdateTag = latest;  // the re-check after the run must not start it again
-                prefs.Save(settingsPath);
-            }
-            ActivityLog.Record(root, action, detail);
-            if (UpdaterRun.RunsFromGameFolder(exe, root)) {
-                ActivityLog.Record(root, "MOD_UPDATE_RELAUNCH", "Mod Forge closes while Nioh3Updater.exe runs, then reopens");
-                if (UpdaterRun.StartForRelaunch(root, exe)) Window.Close();
-                return;
-            }
-            UpdaterRun.RunAndWait(root, outcome => Window.Dispatcher.BeginInvoke(new Action(delegate {
-                ReportUpdaterOutcome(root, outcome, latest);
-            })));
-            Say("Launched Nioh3Updater.exe to update your mod suite.");
+            ShowV3ReinstallModal();
         }
 
         public void ReportUpdaterOutcome(string root, UpdaterOutcome outcome, string latest) {
@@ -499,22 +384,8 @@ namespace Shrine {
         }
 
         void RunForgeUpdateAction() {
-            ForgeAudio.Play(ForgeSound.ForgeImport);
-            if (!string.IsNullOrEmpty(stagedSelfUpdatePath) && File.Exists(stagedSelfUpdatePath)) {
-                string currentExe = typeof(Desktop).Assembly.Location;
-                if (UpdateChecker.LaunchSelfUpdateSwap(currentExe, stagedSelfUpdatePath, library != null ? library.Root : null)) {
-                    Window.Close();
-                    return;
-                }
-            }
-            if (latestForgeUpdate != null && !string.IsNullOrEmpty(latestForgeUpdate.ForgeAssetUrl)) {
-                DownloadSelfUpdateAsync(latestForgeUpdate.ForgeAssetUrl, latestForgeUpdate.LatestVersion, true);
-                return;
-            }
-            string url = (latestForgeUpdate != null && !string.IsNullOrEmpty(latestForgeUpdate.ReleaseUrl))
-                ? latestForgeUpdate.ReleaseUrl : "https://github.com/AhmxdNYC/Nioh-3-Engine/releases";
-            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-            Say("Opened Mod Forge release page.");
+            // v2.0.31 safety guard: never self-update in place.
+            ShowV3ReinstallModal();
         }
 
         public void UpdateVanillaButton() {
