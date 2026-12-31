@@ -22,6 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "release"))
 import forge_app as app  # noqa: E402
+from publish_github import PUBLIC_REPO  # noqa: E402
 
 NEWS_MAX = 240
 FEED = "stable3.json"  # the list of this tree's updater. stable2.json is for the updaters up to 2.0.30 and stays at 2.0.30 (site/api/latest.py)
@@ -91,9 +92,8 @@ def build(raw: bytes, sums: dict, version: str, news: str, sl=None, split_files:
         base = f["url"].rsplit("/", 1)[1]
         if base not in sums:
             raise SystemExit(f"REFUSED: {f['name']} -> {base} is not in SHA256SUMS.txt")
-        f["url"] = re.sub(r"/(files-)?v\d+\.\d+\.\d+/", f"/{tag}/", f["url"])
-        if f"/{tag}/" not in f["url"]:
-            raise SystemExit(f"REFUSED: {f['url']} does not point at {tag}")
+        # the address is written new, not taken over: the list on the site may still name the repo as it was called before
+        f["url"] = f"https://github.com/{PUBLIC_REPO}/releases/download/{tag}/{base}"
         f["sha256"] = sums[base]
     nl = b"\r\n" if b"\r\n" in raw else b"\n"
     ind = 2 if raw.startswith(b"{" + nl + b'  "') else 1
