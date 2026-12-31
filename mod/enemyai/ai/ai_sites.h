@@ -6,10 +6,10 @@
 #include <stdint.h>
 #include <string.h>
 
-enum { AO_ENEMYFLAG, AO_ROLE, AO_TIMER, AO_WANT, AO_WANT2, AO_CURSE, AO_SUPPRESS, AO_COUNTER, AO_DEMON, AO_CARNAGE, AO_N };
+enum { AO_ENEMYFLAG, AO_ROLE, AO_TIMER, AO_WANT, AO_WANT2, AO_CURSE, AO_SUPPRESS, AO_COUNTER, AO_DEMON, AO_CARNAGE, AO_BEHAV, AO_BSTEP, AO_AIM, AO_N };
 typedef struct { uint8_t what, at; const char* pat; } AiSite;   // at = byte index of the 32-bit offset inside the match
 static const char* const kAiOffName[AO_N] = {"character: enemy flag", "brain: attack role", "brain: attack countdown", "brain: wants to attack", "brain: want cancelled",
-    "status: curse block", "status: effect suppress bits", "status: nullify counter", "game: Demon scroll", "game: Battlefield of Carnage"};
+    "status: curse block", "status: effect suppress bits", "status: nullify counter", "game: Demon scroll", "game: Battlefield of Carnage", "brain: behaviour", "brain: step of the behaviour", "brain: archer's pause"};
 static const AiSite kAiSite[] = {
     {AO_ENEMYFLAG, 7, "E8 ?? ?? ?? ?? 83 B8 ?? ?? ?? ?? FF 75 ?? E8 ?? ?? ?? ?? 48 8B 88 ?? ?? ?? ?? E8 ?? ?? ?? ?? 84 C0 75 ?? 48 8B 4F 08"},
     {AO_ENEMYFLAG, 11, "83 3F 00 0F 85 ?? ?? ?? ?? 83 BD ?? ?? ?? ?? FF 0F 85 ?? ?? ?? ?? C7 07 A7"},
@@ -31,6 +31,12 @@ static const AiSite kAiSite[] = {
     {AO_DEMON, 6, "02 48 8B 00 80 B8 ?? ?? ?? ?? 00 74 ?? 48 8B 40 48 48 8B CF 8A 90"},
     {AO_CARNAGE, 22, "0F 85 ?? ?? ?? ?? 41 38 B5 ?? ?? ?? ?? 0F 85 ?? ?? ?? ?? 41 38 B5 ?? ?? ?? ?? 0F 85 ?? ?? ?? ?? 8B D1 45 33 C0"},
     {AO_CARNAGE, 19, "E8 ?? ?? ?? ?? 48 8B 0E E8 ?? ?? ?? ?? 48 8B 0E 44 38 A1 ?? ?? ?? ?? 74 ?? E8 ?? ?? ?? ?? 48 8B 0E E8 ?? ?? ?? ??"},
+    {AO_BEHAV, 8, "41 BF 01 00 00 00 8B 89 ?? ?? ?? ?? 83 E9 6F"},                                                 // the bow behaviour 17F07C
+    {AO_BEHAV, 2, "8B 8F ?? ?? ?? ?? 41 B8 90 00 00 00 8B 97 ?? ?? ?? ?? 3B CA 41 0F 95 C6"},
+    {AO_BSTEP, 2, "C7 83 ?? ?? ?? ?? 02 00 00 00 83 BB ?? ?? ?? ?? 3C 0F 8C"},                                     // 17F07C: the bow is up
+    {AO_BSTEP, 2, "83 BE ?? ?? ?? ?? 02 BB 03 00 00 00 77 30"},
+    {AO_AIM, 2, "8B 83 ?? ?? ?? ?? 83 F8 3C 0F 8F"},                                                               // 17F07C has all uses of it: the one way to shoot ...
+    {AO_AIM, 2, "83 BB ?? ?? ?? ?? 05 0F 8E"},                                                                     // ... and the other
 };
 #define AI_NSITE ((int)(sizeof kAiSite / sizeof kAiSite[0]))
 static uint32_t g_ao[AO_N];
@@ -44,6 +50,9 @@ static uint32_t g_ao[AO_N];
 #define OFF_COUNTER g_ao[AO_COUNTER]
 #define OFF_DEMON g_ao[AO_DEMON]
 #define OFF_CARNAGE g_ao[AO_CARNAGE]
+#define OFF_BEHAV g_ao[AO_BEHAV]           // 6F / 70 = shoots
+#define OFF_BSTEP g_ao[AO_BSTEP]
+#define OFF_AIM g_ao[AO_AIM]
 
 // vals[i] = what site i reads, 0 = not found exactly once. Fills out[AO_N]: both sites of an offset agree, else 0. Returns how many are known.
 static int AiOffsets(const uint32_t* vals, uint32_t* out) {

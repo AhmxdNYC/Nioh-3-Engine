@@ -1,18 +1,20 @@
-// grudge.h - [Spawns] CrucibleGrudges: the Grudge Spirits of the eight greater Crucibles, about one in seven stays (user 2026-12-29 17:16: "reduce the spawns of grudge spirit to about 15% of their original", 17:20: "Make sure the
-// grudge spirit absence is filled out"). 0 (default) = 18 of the game's 119 are left, always the same ones; at 30 places somebody of the cast of that Crucible stands instead (one real enemy for two or three ghosts), the rest does not come;
+// grudge.h - [Spawns] CrucibleGrudges: the Grudge Spirits of the eight greater Crucibles, about one in six stays (user 2026-12-29 17:16: "reduce the spawns of grudge spirit to about 15% of their original", 17:20: "Make sure the
+// grudge spirit absence is filled out"). 0 (default) = 21 of the game's 119 are left, always the same ones; at 30 places somebody of the cast of that Crucible stands instead (one real enemy for two or three ghosts), the rest does not come;
 // 1 = all of them, as in the game. Who stands instead: the game's own way of the Jailer Oni (jailer.h JoSwap).
 // How: a man of the list of placements (jailer.h) has a byte "he died since the last rest" (+11A). The game asks it before it builds him, and where it asks "is this group dead?" (3.1.1: 1FA044) one who has it counts as dead, so no
 // gate and no wave waits for him. It is cleared at every rest and load; here it is set again, every frame, while nobody stands there. One who is built already (a wave builds at once) goes by the function the game itself uses for
 // somebody who has died before (3.1.1: AC24CC: no HP, dead, over): no fight, no drops. The kill record of the save is not touched. Tests: tests/ai/grudge_test.c
 #pragma once
+// A script that asks for one by his number (Character::IsAlive, Function::Wait_CharacterDead) reads another byte (+11B, 3.1.1: 7390A8) and would wait for ever: whoever a script names, or an enemy base counts, stays the game's own.
+// Until 2026-12-31 three of A Fiery Invasion were not (90105, 94677: one of its three rescues; 99005: its hot spring). Held by tests/ai/script_guard_test.c.
 #define GR_ALL 119
-#define GR_N 101
+#define GR_N 98
 #define GR_WAS 491486u   // the Grudge Spirit
 typedef struct { uint32_t pid, now; uint16_t act; } GrRow;   // now: who stands there instead, 0 = nobody; act: his start action
 static const GrRow kGrudge[GR_N] = {   // sorted
     {71950,242572,0}, {71970,0,0}, {73818,0,0}, {74262,0,0}, {75708,0,0}, {75992,242572,0}, {76819,242572,0}, {77035,536709,0},
-    {77253,536709,0}, {78279,0,0}, {78661,0,0}, {79295,0,0}, {79780,0,0}, {90105,0,0}, {90945,0,0}, {94386,0,0},
-    {94677,0,0}, {97617,0,0}, {97853,714984,0}, {99005,0,0}, {99263,460253,0}, {370042,83158,0}, {370783,863061,0}, {371184,0,0},
+    {77253,536709,0}, {78279,0,0}, {78661,0,0}, {79295,0,0}, {79780,0,0}, {90945,0,0}, {94386,0,0},
+    {97617,0,0}, {97853,714984,0}, {99263,460253,0}, {370042,83158,0}, {370783,863061,0}, {371184,0,0},
     {371551,0,0}, {371856,0,0}, {372600,0,0}, {372706,83158,0}, {373620,410613,0}, {373983,863061,0}, {374698,863061,0}, {376261,0,0},
     {376292,83158,0}, {376396,0,0}, {377589,0,0}, {379050,0,0}, {379428,0,0}, {379716,0,0}, {571706,0,0}, {572999,0,0},
     {573512,328716,588}, {573721,0,0}, {574274,0,0}, {574830,0,0}, {575231,0,0}, {575831,328716,588}, {576093,0,0}, {576753,0,0},

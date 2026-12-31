@@ -17,7 +17,7 @@ static void Put(uint32_t pid, uint16_t fight, int there, float d) { memset(row, 
     if (there) { U64(w, 0) = (uint64_t)man; U64(man, 0x3A0) = (uint64_t)st; U64(st, 0x50) = U64(st, 0x58) = 1000; *(float*)(man + 0x110) = d; } }
 int main(void) {
     int now = 0; for (int i = 0; i < GR_N; ++i) { CK(GrFind(kGrudge[i].pid) == i && (!i || kGrudge[i - 1].pid < kGrudge[i].pid)); if (!kGrudge[i].now) continue; ++now; const int t = PlFind(kGrudge[i].now); CK(t >= 0 && !kPlType[t].human && kGrudge[i].now != GR_WAS); }
-    CK(GrFind(1) < 0 && (GR_ALL - GR_N) * 100 >= GR_ALL * 13 && (GR_ALL - GR_N) * 100 <= GR_ALL * 17 && now >= 25); printf("%d of %d stay, %d places get somebody else\n", GR_ALL - GR_N, GR_ALL, now);
+    CK(GrFind(1) < 0 && (GR_ALL - GR_N) * 100 >= GR_ALL * 13 && (GR_ALL - GR_N) * 100 <= GR_ALL * 18 && now >= 25); printf("%d of %d stay, %d places get somebody else\n", GR_ALL - GR_N, GR_ALL, now);
     for (int i = 0; i < GH_N; ++i) { const int g = GrFind(kGh[i].pid); CK(g < 0 || kGrudge[g].now); }   // no place of ours stands with somebody who does not come
     const float pp[3] = {0, 0, 0}; const uint64_t W = (uint64_t)w; int none = -1, other = -1; for (int i = 0; i < GR_N; ++i) { if (kGrudge[i].now) other = i; else none = i; } g_gr_dead = Dead;
     Put(kGrudge[none].pid, 0, 0, 0); CK(GrOne(W, pp, 0, 0) == 0 && !w[0x11A] && GrOne(W, pp, 0, 1) == 1 && w[0x11A] == 1 && GrOne(W, pp, 0, 1) == 0 && !dead);   // nobody stands there: he counts as dead. A rest clears it, the next frame sets it
