@@ -184,12 +184,12 @@ static __attribute__((noinline)) void RpnTick(void) {
         const uint64_t prow = RxRow(pc); uint16_t pmo = 0; if (prow) RxRd16(prow + 0x20, &pmo);
         if (g_rpn_p.on && RpnHitDrops(pmo)) { g_rpn_p.on = 0; RPNLOG("READPUNISH: pending dodge dropped - the player was hit (motion %u)", (unsigned)pmo); }
         // a martial art: one use of it is one attack, however many acts it has. Those that clear a group have their own answer after one (area_tick.h), so have the spins (spin_punish.h, axe_loop.h)
-        uint32_t sk = 0; const GcAct* ma = prow && RxRd32(prow + 0xDC, &sk) && (sk & 0xFFFF) ? GcFind(sk, a) : 0; if (ma && ma->area) ma = 0;
+        const GcAct* ma = SeArt(pc, prow, a); const int added = SeAdded(a); if (ma && ma->area && ma->area != SE_ADDED) ma = 0;   // added: not one of the game's own (seen.h), a martial art whatever its motion is
         if (ma && ma->first != GC_NOHIT && g_se.on && g_rpn_use != g_se.use) { g_rpn_use = g_se.use; const int fh = ma->first > ma->off ? ma->first - ma->off : 0, k = RpnWho(me, SeKey(ma), 0, now); if (k) { RpnRead(fh, a, g_rpn_dmaxa, now); RPNLOG("READPUNISH read on martial art %04X (act 0x%X, first hit frame %d): %d enemies have seen it often enough", ma->skill, a, fh, k); } }
         const int fidx = prow ? RxFileOf(me, prow, now32) : -1; uint32_t file = fidx >= 0 ? kRxFileKey[fidx] : 0; int fh = file ? DaFirstHitM(file, a, pmo) : -1;
         if (fh < 0 && file != g_da_pfile) { const int fb = DaFirstHitM(g_da_pfile, a, pmo); if (fb >= 0) fh = fb; }
         if (fh < 0 && g_ev_on && g_ev_defhit > 0 && DaPlayerSwing(pmo)) fh = g_ev_defhit;
-        if (fh >= 0 && DaPlayerMoveAllowed(pmo, g_da_mmin, g_da_mmax)) {
+        if (!added && fh >= 0 && DaPlayerMoveAllowed(pmo, g_da_mmin, g_da_mmax)) {
             const int k = RpnWho(me, 0, a, now); if (k) { RpnRead(fh, a, g_rpn_dmax, now); RPNLOG("READPUNISH read on player act 0x%X (motion %u, first hit frame %d): %d enemies have seen it often enough", a, (unsigned)pmo, fh, k); }
         }
     }

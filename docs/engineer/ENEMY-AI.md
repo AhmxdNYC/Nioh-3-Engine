@@ -45,10 +45,12 @@ Whose fight it is (`ai_host.h`, `AiOwners`, asked every 250 ms):
 | `squad_rules.h` | `[SquadRules]` | tag-team rules |
 | `pressure.h`, `breakout.h` | `[Pressure]` | long hit strings make the enemy faster; a way out in the gap between two swings |
 | `spin_punish.h` | `[SpinPunish]` | the katana's Severing Spin: enemies leap out of it, stab you between its deflect and its blow, and right after it |
-| `readpunish.h`, `repeat_esc.h` | `[ReadPunish]` `[Repeat]` | an answer to a repeated attack: a dodge into the enemy's own fast poke. Weapon attacks and, since 2026-12-31, martial arts: three uses within 7 s, then up to four enemies answer each time, two for a weapon attack. The attack speed bonus is for martial arts only |
+| `readpunish.h` | `[ReadPunish]` | an answer to a repeated attack: a dodge into the enemy's own fast poke. Weapon attacks and, since 2026-12-31, martial arts: three uses within 7 s, then up to four enemies answer each time, two for a weapon attack. |
 | `seen.h`, `seen_tick.h` | none | what each enemy has seen you do: his own memory, used by every answer to a repeated attack ("What each enemy has seen" below) |
 | `deflect_ai.h`, `deflect_read.h`, `evade_ai.h` | `[Deflect]` `[Evade]` | bosses with a real deflect or evade use it against repetition |
 | `steer.h`, `steer_tick.h`, `steer_sites.h`, `flank.h` | `[Flank]` | whoever may not attack yet walks to your side, your back or in front of you |
+| `lane.h` | `[Flank] Narrow` | rows in a corridor, on a bridge or in a corner instead of a heap ("Narrow places" below) |
+| `scream.h`, `scream_tick.h` | `[Scream]` | when an Ubume or a Yamabiko holds you with a scream, one of the others hits you ("Scream" below) |
 | `ledge.h`, `ledge_tick.h` | `[Ledge]` | an enemy who stands or paces in front of a small step comes straight at you and jumps it ("Ledges" below) |
 | `unstick.h`, `unstick_tick.h` | `[Unstick]` | an enemy who pushes against a door, a table, a corner or somebody else walks round it ("Stuck on things" below) |
 | `pursuit.h`, `pursuit_tick.h` | `[Pursuit]` | who fights you stays on you, and notices what runs past in front of him ("What enemies see, and how long they stay on you" below) |
@@ -318,10 +320,23 @@ What protects the player in a move: the 16 slots at +40 of its row are events (i
 ## What each enemy has seen (`seen.h`)
 
 There is no shared memory. An enemy remembers a use of a martial art if he was within `[ReadPunish] ObserveCm` (12 m) and had noticed you when it began; whoever joins later knows nothing of it. `seen.h` is pure (`tests/ai/seen_test.c`),
-`seen_tick.h` runs before everybody who asks (`SeTick`). An art and its variants (II, Fire ..) are one, a use is all its acts and is kept from its END. Kept: 7 s for `[AreaPunish]`, `[ReadPunish]` and `[Repeat]`, 12 s for Severing Spin, Tornado
-Edge, Mad Spinner and Windmill. An enemy is his body and his handle, so a new one at the same address starts empty. Weapon attacks are kept the same way (`hit`). The deflect of human bosses (`deflect_ai.h`) has its own 7 s history.
+`seen_tick.h` runs before everybody who asks (`SeTick`). An art and its variants (II, Fire ..) are one, a use is all its acts and is kept from its END. Kept: 7 s for `[AreaPunish]` and `[ReadPunish]`, 12 s for Severing Spin, Tornado
+Edge, Mad Spinner and Windmill. An enemy is his body and his handle, so a new one at the same address starts empty. Weapon attacks are kept the same way (`hit`).
+Moves that another mod has put into the player's move table are ordinary martial arts here, one key for each act (`SeAdded`, `SeArt`): they are told by an act number the game itself does not use (over 64B1, the last act of the weapons), and their
+first hit is read from the running game. Nothing is asked of another mod: without added moves this never happens. Log: `SEEN act .. is not one of the game's own moves`. The deflect of human bosses (`deflect_ai.h`) has its own 7 s history.
 
-`[Repeat]`: an enemy who has seen the same martial art three times within 7 s attacks faster (`PctPerLevel` 20, up to 3 levels, one less every 4 s). Weapon attacks do not count: strings are normal play.
+## Narrow places (`lane.h`)
+
+The spots of `steer.h` lie in the wall in a corridor. Every 0.1 s three of 24 ways out from where you stand are looked at (stage line test at chest height and the ground, 13.5 m far). At most 10 open ones = narrow (up to about 5 m between two
+walls, a bridge, a corner); neighbouring ways form a lane, one on each side of you in a corridor. `LnPlan`: in each lane two at the most press you at 3.3 m (three in a wide corner, one in a very thin gap), whoever attacks counts; the others stand
+in rows 2.9 m apart, each row in the gaps of the one before, and move up. A lane that bends or ends before somebody's row: he stays about where he is. Shooters and support move as they like. `blk` (slots.h): a man with others between him and
+you takes no attack turn while somebody else has one. Fights of fewer than three: as before. Log: `NARROW a tight place`.
+
+## Scream (`scream.h`)
+
+A scream is a hit with reaction 0x64 (hit row +0x14): Ubume 4E30 to 4E32 and 4E4B to 4E4D, Yamabiko 4E57 and 4E69 (the mermaid has one, too: not used). If your hit reaction begins while one of these acts hurts and she is within 4.6 m, it holds
+you. `DelayMs` (180) later the nearest free one who has a move for his distance hits you, front line before the others; if nobody has, the nearest is called. Not when somebody is swinging at you already, at most once in `RestMs` (6 s), never in a
+run of the Roguelike. Log: `SCREAM it holds you`.
 
 ## Area arts: free once (`[AreaPunish]`)
 
@@ -333,7 +348,7 @@ hurts, the frame an act begins at and its armour (event type 14A). An act is fou
   Boomerang. Ninja sword: Crossing Slice. Kusarigama: Whirlwind, Spinfall, Blade Spin, Renegade Dragon. Tonfa: Wild Lions. Hatchets: Deadly Spiral, Dual Hawks, Spinning Crab. Splitstaff: Unruly Revolution, Shapeshift Strike, Wrapping Flail,
   Dancing Drill. Talons: Bloody Vortex, Whirling Tiger. With their variants (II, Fire ..). Left out: answers to a parry (Slashing Gale, Spirit Wind), landings (Cascading Wave, Falling Moon), what needs a preparation first (Blue Moon, Sword of
   Celerity, Heavenly Wind), flurries at one man. Severing Spin, Tornado Edge, Mad Spinner and Windmill have their own answer. `Free` in the ini takes names off the list.
-- **When**: whoever has seen a use of the art answers at every other one within `WindowMs` (7 s, from the end of the last one); each use starts the seven seconds anew. A chain without an end counts as repeated from its third swing on. Nobody
+- **When**: whoever has seen a use of the art answers at every other one within `WindowMs` (7 s, from the end of the last one); each use starts the seven seconds anew, but not one that was stopped before its first hit (`SeDrop`). A chain without an end counts as repeated from its third swing on. Nobody
   moves in the first 0.2 s. With fewer than three enemies (`GC_CROWD`) who know about you the art is read like any other: after `[ReadPunish] RepeatMin` (3) uses.
 - **What**: two at the most (`GC_STABS`) stab you out of the wind-up, begun so that they land outside your armour and before your first hit; the others leave its way (5.5 m, to the side of one that goes straight ahead) before it hits; a shot is fired as long as it
   lasts; when the last hit has passed up to four are back and hit you. The stunned, the fallen and those out of Ki do nothing.

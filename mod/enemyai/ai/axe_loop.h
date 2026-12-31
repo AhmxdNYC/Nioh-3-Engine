@@ -1,7 +1,7 @@
 // axe_loop.h - [LoopPunish] the axe's Tornado Edge is no answer to everything (user 2026-12-29 11:38; the players: "you just have to spam Tornado Edge. You can jump into a pack of 5 mobs and spin your way into victory").
 // The move (file 9721535F, skill DD8A, animations 5310 start, 5311 loop, 5312 end; acts 63BD / 63BE / 63BF, the stronger ones 63FD / 63FE / 63FF): the usual start begins at frame 40 of its animation, armour from there on (event type 14A),
 // first hit at frame 66, 0.6 s after it began. The loop has armour all the time, hits every 16 frames and has no end of its own. The end: blades at frame 16 to 32, armour to 34, he may act again at 40. Armour takes no damage away: a hit costs him HP,
-// it does not stop him. Only the stronger start begins at frame 0: 0.44 s without armour. For the answers to a repeated move (readpunish.h, repeat_esc.h) one long spin is one attack, so nobody answered it.
+// it does not stop him. Only the stronger start begins at frame 0: 0.44 s without armour. For the answers to a repeated move (readpunish.h) one long spin is one attack, so nobody answered it.
 // So, for each enemy who is free, with the leap, the carry and the stabs of spin_punish.h:
 //   1. out of it: his own step back, carried on to 5.5 m. At the first one he has seen within 12 s LeapPct of them before the first hit, all of them once it has run for 0.9 s; at every other one all of them at once, out of the stun as well;
 //   2. nobody begins a swing into the armour, for HoldMs at the most: after that everybody may trade blows with you as before (constant pressure);

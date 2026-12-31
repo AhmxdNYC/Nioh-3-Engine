@@ -11,7 +11,7 @@
 enum { ST_N = 40, ST_SPOTS = 18 };
 enum { ST_J_NONE = 0, ST_J_PRESS = 1, ST_J_FLANK = 2, ST_J_CUT = 3 };
 enum { ST_C_NATIVE = 0, ST_C_QUICK = 1, ST_C_FRONT = 2 };   // shooters, casters, support, magnets move as they like; quick ones flank first; the rest presses first
-typedef struct { uint64_t c; float a; int d; uint8_t cls, able, slot; int8_t spot; uint8_t job; } StE;   // in: bearing around you, distance, class, may be steered, holds an attack slot, his spot so far; out: spot, job
+typedef struct { uint64_t c; float a; int d; uint8_t cls, able, slot; int8_t spot; uint8_t job, nar, row, blk; float na; int nr; } StE;   // nar, row, blk, na, nr: lane.h   // in: bearing around you, distance, class, may be steered, holds an attack slot, his spot so far; out: spot, job
 typedef struct { float rel; int ring; uint8_t job; } StSpot;
 // spots by bearing from your front (deg): 0-4 the front, 5-9 the flanks and the back, 10-17 the second row
 static const StSpot kStSpot[ST_SPOTS] = {
@@ -56,6 +56,7 @@ static void StPlan(StE* e, int n, float front, int run, float runDir) {
 // where he should be: bearing (deg, world) and distance from you
 static void StGoal(const StE* e, float front, float runDir, float jitA, float jitR, float* a, float* r) {
     if (e->job == ST_J_CUT) { static const float off[3] = {0, 32, -32}; *a = StNorm(runDir + off[(e->spot - ST_SPOTS) % 3]); *r = 600; return; }
+    if (e->nar) { *a = StNorm(e->na + jitA * 0.3f); *r = (float)e->nr + jitR; return; }
     *a = StNorm(front + kStSpot[(int)e->spot].rel + jitA); *r = (float)kStSpot[(int)e->spot].ring + jitR;
 }
 static int StArrived(float a, int d, float ga, float gr) { return StDiff(a, ga) <= 26.0f && fabsf((float)d - gr) <= 170.0f; }

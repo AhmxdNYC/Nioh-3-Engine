@@ -53,21 +53,21 @@ static __attribute__((noinline)) void SlotTick(void) {
     if (!g_ga_enable || !g_ga_ready || !g_rx_ready) { g_ga_call_c = 0; return; }
     static ULONGLONG last; const ULONGLONG now = GetTickCount64(); if (now - last < 12) return; const double dt = last && now - last < 250 ? (double)(now - last) / 1000.0 : 0.0; last = now;
     const uint64_t me = PlayerChar(); float pp[4]; if (!me || !PlayerPos(pp)) { g_ga_call_c = 0; return; }
-    const DWORD now32 = (DWORD)now; static struct { uint64_t c; int d, st, shot; float a; uint8_t aware, able, flank, boss, chase; } w[RX_LIST_GUARD]; int n = 0, live = 0, swing = 0;
+    const DWORD now32 = (DWORD)now; static struct { uint64_t c; int d, st, shot; float a; uint8_t aware, able, flank, boss, chase, blk; } w[RX_LIST_GUARD]; int n = 0, live = 0, swing = 0;
     uint64_t list[RX_LIST_GUARD]; const int cnt = RxNear(list, RX_LIST_GUARD, me, 2500);
     for (int i = 0; i < cnt; ++i) {   // everything that reads the game happens before the lock
         const uint64_t c = list[i]; if (!RxAliveEnemy(c, me)) continue; const int d = RxDist(c, me); if (d < 0 || d > 2500 || RxSkip(c, now32)) continue;
         float x = 0, z = 0; if (!RxRdF(c + 0x110, &x) || !RxRdF(c + 0x118, &z)) continue; { uint64_t hp = 1, mx = 0; if (ActorHp(c, &hp, &mx) && mx && !hp) continue; }
         const uint64_t row = RxRow(RxCtrl(c)); const int f = row ? RxFileOf(c, row, now32) : -1; if (RxHandsOffFile(f)) continue;   // a mage: he takes no slot and is never called
         w[n].c = c; w[n].d = d; w[n].a = FkAngle(pp[0], pp[2], x, z); w[n].shot = GaShoots(f, d); w[n].st = GaStateOf(c, f, row); w[n].aware = (uint8_t)(RxAware(c, now32) && GaAtYou(c, me));   // who fights your companion takes no turn of yours
-        w[n].able = (uint8_t)(!RxHandsOff(c) && !GaHeld(RxBrain(c), now)); w[n].flank = (uint8_t)StInPlace(c); w[n].boss = (uint8_t)DaIsBoss(c);
+        w[n].able = (uint8_t)(!RxHandsOff(c) && !GaHeld(RxBrain(c), now)); w[n].flank = (uint8_t)StInPlace(c); w[n].blk = (uint8_t)StBlocked(c); w[n].boss = (uint8_t)DaIsBoss(c);
         w[n].chase = (uint8_t)(g_st_on && g_st_running && d > 450 && StDiff(w[n].a, g_st_rundir) > 80.0f);
         if (w[n].aware && d <= g_ga_range_cm) ++live; if (w[n].st == SL_ST_SWING && !w[n].shot && w[n].aware) ++swing; ++n;
     }
     int back = 0; { const uint64_t row = RxRow(RxCtrl(me)); uint16_t mo = 0; if (row && RxRd16(row + 0x20, &mo)) back = mo >= 2100 && mo < 5000; }   // you are in the middle of an attack
     if (!GaLock()) return;
     const uint64_t nowL = GetTickCount64();   // read under the lock: the AI's answers are never younger than this
-    for (int i = 0; i < n; ++i) { SlMeasure(&g_ga_tab, w[i].c, w[i].st, w[i].shot || !w[i].aware, w[i].d, w[i].a, nowL); SlE* e = SlFind(&g_ga_tab, w[i].c); if (e) { e->aware = w[i].aware; e->able = w[i].able; e->flank = w[i].flank; e->boss = w[i].boss; e->chase = w[i].chase; } }
+    for (int i = 0; i < n; ++i) { SlMeasure(&g_ga_tab, w[i].c, w[i].st, w[i].shot || !w[i].aware, w[i].d, w[i].a, nowL); SlE* e = SlFind(&g_ga_tab, w[i].c); if (e) { e->aware = w[i].aware; e->able = w[i].able; e->flank = w[i].flank; e->boss = w[i].boss; e->chase = w[i].chase; e->blk = w[i].blk; } }
     g_ga_tab.live = live; SlForget(&g_ga_tab, nowL, 1000);
     const uint64_t next = g_if_safe ? 0 : SlNext(&g_ga_tab, &g_ga_sl, back, GaGap(), nowL);
     GaUnlock();

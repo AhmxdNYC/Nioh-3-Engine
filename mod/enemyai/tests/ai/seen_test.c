@@ -19,6 +19,13 @@ int main(void) {
     SeMan* a = SeOf(M, 0x1000, 7, t, 0); CK(a && SeCount(a, K, 999, 3600 + 6999, 7000) == 1 && SeCount(a, K, 999, 3600 + 7000, 7000) == 0);
     // one use: a loop is none of its own, the first act from its beginning is, and so is the same act twice
     memset(&u, 0, sizeof u); CK(SeNext(&u, 5, 1, 0, 1) && !SeNext(&u, 5, 1, 30, 2) && !SeNext(&u, 5, 2, 0, 3) && !SeNext(&u, 5, 2, 40, 4) && !SeNext(&u, 5, 2, 0, 5) && SeNext(&u, 5, 1, 0, 6) && SeNext(&u, 5, 1, 0, 7) == 0); CK(!SeNext(&u, 5, 1, 50, 8) && SeNext(&u, 5, 1, 2, 9) && SeNext(&u, 6, 1, 3, 10) && u.use == 4);
+    // moves of another mod: by their number, each its own key, never one of the game's
+    CK(SeAdded(0x6700) && SeAdded(0x661B) && SeAdded(0x6795) && SeAdded(0x7E00) && !SeAdded(0x6334) && !SeAdded(0x64B1) && !SeAdded(0x7D7) && !SeAdded(0x42B3) && !SeAdded(0x7547) && !SeAdded(0x8D1A) && !SeAdded(0xFFFFFFFFu)); for (int i = 0; i < GC_ACTS; ++i) CK(!SeAdded(kGcAct[i].act));
+    { const GcAct x = {0, 0x6700, 9, 12, 0, 0, 0, SE_ADDED}, y = {0, 0x6701, 12, 15, 0, 0, 0, SE_ADDED}; CK(SeKey(&x) != SeKey(&y) && (SeKey(&x) >> 16) == 4 && !GcFind(0x5646, 0x6700)); }
+    // stopped before its first hit: no use. Whoever has seen the one before still counts from the end of that one
+    { memset(M, 0, sizeof M); memset(&u, 0, sizeof u); SeMan* m = SeOf(M, 0x9000, 1, 1000, 1); const int hf = ts->first; CK(hf != GC_NOHIT); SeNext(&u, K, 0x6319, 0, 1000); SeNote(m, K, u.use, 1000); SeHit(&u, ts, 2); CK(SeStopped(&u)); SeNext(&u, K, 0x6319, 250, 1500); SeHit(&u, ts, 250); CK(!SeStopped(&u)); SeEnd(M, u.use, 2000);
+      CK(SeNext(&u, K, 0x6319, 0, 6000) && SeStopped(&u)); SeNote(m, K, u.use, 6000); SeHit(&u, ts, 3); CK(SeCount(m, K, u.use, 6100, 7000) == 1 && SeStopped(&u)); SeDrop(M, u.use); CK(SeCount(m, K, 99, 6500, 7000) == 1 && SeCount(m, K, 99, 9001, 7000) == 0);
+      SeNext(&u, SE_SPIN, 0x6334, 0, 9500); CK(!SeStopped(&u)); SeNext(&u, SeKey(&kGcAct[0]) & 0xFFFF | 0x10000u, 1, 0, 9600); CK(!SeStopped(&u)); }   // only arts that clear a group
     // more enemies than pages: the one seen longest ago goes
     memset(M, 0, sizeof M); for (int i = 0; i < SE_N + 3; ++i) SeNote(SeOf(M, 0x5000 + (uint64_t)i, 1, 100 + (uint64_t)i, 1), K, 1, 100); CK(!SeOf(M, 0x5000, 1, 900, 0) && !SeOf(M, 0x5002, 1, 900, 0) && SeOf(M, 0x5003, 1, 900, 0) && SeOf(M, 0x5000 + SE_N + 2, 1, 900, 0));
     // more uses than lines

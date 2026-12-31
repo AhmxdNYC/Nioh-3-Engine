@@ -29,7 +29,7 @@ typedef struct {
     uint64_t etaT, bestT, lateT;                       // he gets to you about then; last time he came closer; his slot ran out
     int grantD, bestD;                                 // distance when allowed, the nearest since
     float ang; int d;                                  // bearing around the player (deg), distance (cm)
-    uint8_t st, shot, flank, boss, aware, able, chase; // SL_ST_*; shoots from here; stands on your flank; a human boss; in the fight; may be called; you run and he is only behind you
+    uint8_t st, shot, flank, boss, aware, able, chase, blk; // SL_ST_*; shoots from here; stands on your flank; a human boss; in the fight; may be called; you run and he is only behind you; others stand between him and you in a narrow place (lane.h)
 } SlE;
 typedef struct { SlE e[SL_N]; uint64_t lastT, lastC, startT, startC, lowT; int live; } SlTab;   // last permission, last attack that started
 
@@ -81,7 +81,7 @@ static int SlVerdict(const SlTab* t, const SlCfg* g, const SlE* e, int d, int ga
     const int cap = SlCap(g, t->live), n = SlTaken(t, g, now, e->c); int others = 0;
     for (int i = 0; i < SL_N; ++i) others += t->e[i].c && t->e[i].c != e->c && SlCalled(&t->e[i], now);   // somebody was called for this slot
     if (n >= cap || (!SlCalled(e, now) && n + others >= cap)) return SL_FULL;
-    if (e->chase || (cap > 1 && d > g->nearCm && n >= cap - 1)) return SL_FAR;
+    if (e->chase || (cap > 1 && d > g->nearCm && n >= cap - 1) || (e->blk && n)) return SL_FAR;
     return SlClash(t, g, e->c, d, gapMs, now) ? SL_GAP : SL_ALLOW;
 }
 // may he start an attack? ALLOW takes the slot. shot = it will be a shot from range: never held back, takes no slot. wish 0 = his script only asks, he does not want to attack
@@ -117,7 +117,7 @@ static float SlDeg(float a, float b) { float d = a - b; d = remainderf(d, 360.0f
 static int SlScore(const SlTab* t, const SlCfg* g, const SlE* e, int backTurned, uint64_t now) {
     int s = 0; const uint64_t w = e->wantT ? SlSince(now, e->wantT) : 0;
     s += e->wantT ? 200 + (int)(w > 3000 ? 300 : w / 10) : 0;
-    s += e->flank ? 250 : 0; s += e->flank && backTurned ? 150 : 0; s += e->boss ? 120 : 0;
+    s += e->flank ? 250 : 0; s += e->flank && backTurned ? 150 : 0; s += e->boss ? 120 : 0; s -= e->blk ? 400 : 0;
     s -= e->d > 300 ? (e->d - 300) / 4 : 0;
     float side = 180.0f; int any = 0; for (int i = 0; i < SL_N; ++i) if (t->e[i].c && t->e[i].c != e->c && SlHolds(&t->e[i], g, now)) { const float q = SlDeg(t->e[i].ang, e->ang); any = 1; if (q < side) side = q; }
     if (any) s += (int)(side > 120.0f ? 150.0f : side * 1.25f);
@@ -135,7 +135,7 @@ static uint64_t SlNext(SlTab* t, const SlCfg* g, int backTurned, int gapMs, uint
         if (!e->c || !e->aware || !e->able || e->chase || e->seenT != now || e->st != SL_ST_FREE || e->shot || SlHolds(e, g, now) || (e->callT && SlSince(now, e->callT) < 600) || (e->lateT && SlSince(now, e->lateT) < 700)) continue;
         const int asks = e->wantT && SlSince(now, e->wantT) <= 8000;
         if (!asks && !press && !(e->flank && t->live >= g->pressN && (!e->swingT || SlSince(now, e->swingT) > 1500))) continue;   // he did not ask: only when too few attack, or a flanker in place who has not just struck
-        if (cap > 1 && e->d > g->nearCm && n >= cap - 1) continue;
+        if ((cap > 1 && e->d > g->nearCm && n >= cap - 1) || (e->blk && n)) continue;
         if (SlClash(t, g, e->c, e->d, gapMs, now)) continue;
         const int s = SlScore(t, g, e, backTurned, now); if (s > bs) { bs = s; best = i; } }
     if (best < 0) return 0;
