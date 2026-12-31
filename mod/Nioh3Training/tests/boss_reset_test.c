@@ -30,6 +30,8 @@ static Actor A[2], P;
 static uint32_t g_slot_native[N3T_SLOTS], g_slot_chr[N3T_SLOTS]; static uint8_t g_slot_norec[N3T_SLOTS]; static uint64_t g_slot_act[N3T_SLOTS];
 static uint8_t g_gs[4]; static int g_mod = 1, g_phmode, g_session, g_online, g_hazard, g_warps, g_places, g_refills, g_recovers, g_entered, g_dead;
 static struct { int session; } g_rf;
+static struct { int active; } g_tr; static int g_retries; static void TrainRetry(const char* w) { (void)w; ++g_retries; }
+static char g_said[160];
 static PstCfg g_pst;
 static int64_t g_round;
 static Actor* Act(uint64_t a) { return (Actor*)a; }
@@ -57,7 +59,7 @@ static int PlayerPos(float o[4]) { memcpy(o, P.at, 16); return 1; }
 static float CamYawDeg(void) { return 90.0f; }
 static int PlayerRecoveryWarp(const float* p) { memcpy(P.at, p, 12); ++g_warps; return 1; }
 static void PlayerRecoverFull(void) { ++g_recovers; }
-static void BhkSay(const char* f, ...) { (void)f; }
+static void BhkSay(const char* f, ...) { va_list a; va_start(a, f); vsnprintf(g_said, sizeof g_said, f, a); va_end(a); }
 static int PhDamageEntryInstall(void) { return 1; }
 static uint32_t g_caps = N3CB_CAP_HP | N3CB_CAP_ATTACKER | N3CB_CAP_JUDGE;
 static uint32_t TcbWant(uint32_t c, const char* w) { (void)w; return c & g_caps; }
@@ -81,6 +83,7 @@ static int PhSurviveApply(uint64_t hp, int dmg) {  // as player_hp_entry.h: writ
     if (pre) *(uint64_t*)(hp + 0x20) = pre;
     return d;
 }
+#include "../../training/player/death_mode.h"
 #include "../../training/player/boss_reset_hit.h"
 #include "../../training/boss_reset.h"
 static int g_n, g_bad;
@@ -129,6 +132,13 @@ int main(void) {
     Fresh(1); Hit(9999); Go(300); CHECK(!A[0].ai); g_online = 1; Go(1100); CHECK(A[0].ai && A[0].seen); g_online = 0;
     // another mod took the trial: at least the health
     Fresh(1); Go(1100); snprintf(g_trial, sizeof g_trial, "ComboTrials"); Hit(9999); Go(300); CHECK(!g_refills && g_recovers == 1); Fresh(0); CHECK(!strcmp(g_trial, "ComboTrials"));
+    // Shift + P: a round of ours, a run, this fight, once more while he waits, with Infinite health, no fight (the switch)
+    Fresh(1); g_tr.active = 1; BrsKey(); CHECK(g_retries == 1 && !g_refills); g_rf.session = 1; BrsKey(); CHECK(g_retries == 1 && !g_refills && strstr(g_said, "run")); g_tr.active = g_rf.session = 0;
+    Go(1100); CHECK(g_brs_live); BrsKey(); CHECK(g_refills == 1 && !A[0].ai && g_cfg_brs); BrsKey(); CHECK(g_refills == 1); P.at[0] = 200; Go(30); CHECK(A[0].ai);
+    g_phmode = 1; Go(30); BrsKey(); CHECK(g_refills == 1 && g_cfg_brs && strstr(g_said, "Infinite")); g_phmode = 0;
+    Fresh(0); BrsKey(); CHECK(!g_cfg_brs && strstr(g_said, "OFF")); BrsKey(); CHECK(g_cfg_brs && strstr(g_said, "ON"));
+    // Normal death: a deadly hit is the game's, the key still starts the fight again
+    CHECK(DmSet(1) == 1); Fresh(1); CHECK(g_brs_live && Hit(9999) == 9999); Go(300); CHECK(!g_refills); g_hp.cur = 1000; BrsKey(); CHECK(g_refills == 1 && !A[0].ai); DmSet(0); BrsWake("test", 0);
     // the calculations
     CHECK(BrsWakeRadius(0) == 400 && BrsWakeRadius(400) == 300 && BrsWakeRadius(9000) == 1200 && !BrsLethal(0, 5) && BrsLethal(5, 5) && !BrsLethal(6, 5) && !BrsLethal(5, -5));
     // a version without the lethal decision: off, and said once

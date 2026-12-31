@@ -44,6 +44,7 @@ constexpr Row kRows[] = {  // the order on the page
     {N3_BR_NUMBERS, kSwitch, 0, kBoss, "HP / Ki numbers", "Displays exact HP and Ki numbers next to boss bars in all modes and missions."},
     {N3_BR_DARK_REALM, kSwitch, 0, kBoss, "Permanent Dark Realm", "Keeps Dark Realm active for the entire fight on bosses that have one."},
     {N3_BR_INSTANT_RESET, kSwitch, 0, kBoss, "Instant Retry on Death", "In offline field or mission boss fights, lethal hits instantly restart the fight and refill consumables. Disabled in Carnage and Depths."},
+    {N3_BR_NORMAL_DEATH, kSwitch, 0, kBoss, "Normal death in boss fights", "OFF: dying in Boss Practice starts the round again in the arena, and Instant Retry works. ON: you die as in the game and wake at the shrine. Boss Rush keeps its own rule."},
 };
 constexpr int kRowN = (int)(sizeof kRows / sizeof kRows[0]);
 inline const Row* Find(int item) { for (const Row& r : kRows) if (item == kItem + r.rule) return &r; return nullptr; }
@@ -68,6 +69,7 @@ inline bool Listed(const Set& s, const Row& r) {
     case N3_BR_FINAL_BLOW_MS: return !grapple && Get(s, N3_BR_FINAL_BLOW) > 0 && (Get(s, N3_BR_LOOT) > 0 || Get(s, N3_BR_DEATH_ANIM) > 0);
     case N3_BR_BOSS_SPEED: return s.practice;
     case N3_BR_BOSS_INF: return !s.practice && (Can(s, r.rule) || !Ready(s));  // in practice each boss has his own; not in every Training
+    case N3_BR_NORMAL_DEATH:
     case N3_BR_INSTANT_RESET: return Can(s, r.rule);  // not in every Training
     default: return true;
     }

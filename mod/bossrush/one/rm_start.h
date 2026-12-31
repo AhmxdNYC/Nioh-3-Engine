@@ -46,5 +46,8 @@ const Cfg& Config();
 
 // what other files may call
 bool ApplyLiveSetting(int index, bool log = true);
+bool GateStartOn();           // [Rematch] GateStart, "Start before the boss gate" (gate_start_calc.h)
+void GateStartToggle();       // saved at once
+bool GateStartNow(int row);  // "Shrine before the boss" of this row goes on to the gate
 }  // namespace rematch
 }  // namespace addon

@@ -207,11 +207,13 @@ static void TrHpJudge(void* ctx, N3CbHpHit* h) {
     static volatile LONG n; const LONG k = InterlockedIncrement(&n);
     if (k <= 20 || k % 100 == 0) Log("INFHP lethal decision #%ld: raw hit %d on HP %llu shown to the game as %d (no death fall, no low-health reaction)", k, d0, (unsigned long long)cur, d);
 }
+#include "player/dmg_boost.h"
 static void TrHpAdjust(void* ctx, N3CbHpHit* h) {
     (void)ctx;
     const uint64_t hp = h->hp, hit = h->hit; const uint8_t keep = (uint8_t)h->keep;
     const int rawDmg = h->raw;
     int dmg = h->dmg;
+    if (g_dmgx > 1) { h->flags |= N3CB_HIT_NO_SCORE; dmg = DmgxScale(dmg, g_dmgx, (h->flags & N3CB_HIT_ATK_PLAYER) != 0, (h->flags & N3CB_HIT_VIC_PLAYER) != 0); }  // before the floors below
     if (rawDmg > 0 && hp && g_entryCover.active) { // lesson enemies can hit before any FIGHT line
         uint64_t me = PlayerChar(), pst = 0;
         if (me && Rd64(me + 0x3A0, &pst) && pst && pst + 0x38 == hp) g_entryPlayerHit = 1;

@@ -57,7 +57,7 @@ template <class F> void EachDefault(int page, bool all, F&& f) {
         if (const auto set = (LastSet)TrainingExport("Nioh3Training_SetRepeatLast")) f(RepeatLastGet(chr) != 0, [=] { set(chr, 0); return true; });  // -1 = it stopped
         if (const auto set = (SlotSet)TrainingExport("Nioh3Training_SetSlotStance")) f(StanceIdle(SlotStance(g_bossSlot)) != waits, [=] { return set(g_bossSlot, waits) > 0; });
         if (const auto set = (SlotSet)TrainingExport("Nioh3Training_SetSlotAggro")) f(BossAggroGet() > 0, [=] { return set(g_bossSlot, 0) >= 0; });
-        if (const auto set = (GapSet)TrainingExport("Nioh3Training_SetRepeatGapChr")) f(BossGapGet() != 1000, [=] { return set(chr, 1000, 1) >= 0; });
+        if (const auto set = (GapSet)TrainingExport("Nioh3Training_SetRepeatGapChr")) f(BossGapGet() != 2000, [=] { return set(chr, 2000, 1) >= 0; });
     } else if (page == uMoveCat) {
         const uint32_t chr = MoveBoss();
         using Allow = int (*)(uint32_t, uint32_t, int, int);
@@ -68,7 +68,7 @@ template <class F> void EachDefault(int page, bool all, F&& f) {
             const N3Move& m = kN3Moves[i];
             if (m.chr != chr || N3MoveProtected(m.id)) continue;
             const bool sequence = g_moveCat == kMcSeq;
-            if (sequence ? !SeqHead(chr, m.id) : N3MoveCat(&m) != g_moveCat) continue;
+            if (sequence ? !SeqHead(chr, m.id) && RepeatIsOne(chr) : N3MoveCat(&m) != g_moveCat) continue;
             if (repeat) f(MoveRepeating(m), [&] { return repeat(chr, m.id, 0) > 0; });
             if (!sequence && allow) f(MoveAllowed(m) == 0, [&] { return allow(chr, m.id, 1, 1) > 0; });
         }

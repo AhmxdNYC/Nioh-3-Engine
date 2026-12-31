@@ -192,6 +192,7 @@ static void AwareTick(void) {
     if (g_aw.n++ >= 1) g_aw.a = 0; else g_aw.t = GetTickCount() + 1500;
 }
 // per-actor identity (bridge 12666): bosses summoned from the same owner share the +4 handle, so gauge / boss mode bind to the actor pointer WatchTick finds
+static uint32_t g_sess_h, g_sess_chr;  // the session boss put in last: handle and character (training_session.h OrphanTrack)
 static uint64_t g_newActor; static uint32_t g_newH, g_newSeq;
 // user #13164: Summon Boss menu 'Passive time' slider ([Summon] SummonPassiveMs, 0 = aggressive at once). A boss summoned into slot A/B keeps its AI
 // off (668D74, the #9133 BOSSHOLD call) for that long after it appears, re-held when the game switches it back on, then gets it back (66982C). SphTick.

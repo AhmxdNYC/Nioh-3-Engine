@@ -26,6 +26,7 @@ constexpr int kItLevelSync = -35;
 constexpr int kItNoBossList = 0x7E000001, kItNoBossListFix = 0x7E000002;  // in place of the bosses while the Bosses tool is missing
 constexpr int kItJourney = -37;  // the Journey a fight runs on (journey_calc.h)
 constexpr int kItRhythm = -41;    // a dim line under it: the boss rhythm is a beta (common/boss_rhythm.h)
+constexpr int kItGateStart = -42;  // Start before the boss gate (gate_start_calc.h), under "Shrine before the boss"
 constexpr int kItTier = -38;     // Difficulty: Default / Veteran / Demon / Nightmare, of One boss alone (host.h)
 constexpr int uGate = 900;
 // Page ids 901, 903-907, 909, 915 and item ids -45, -48, 0x30000-0x40000 and 0x48000 are retired: never reuse them.

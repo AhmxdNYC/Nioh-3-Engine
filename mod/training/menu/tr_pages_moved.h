@@ -215,6 +215,14 @@ bool MoveRepeating(const N3Move& move) {
 }
 // user #14423: 1 = this boss repeats the whole sequence (not just the move); older Training builds have no flag (= single move)
 bool RepeatIsSeq(uint32_t chr) { using Fn = int (*)(uint32_t); const auto f = (Fn)TrainingExport("Nioh3Training_GetMoveRepeatSeq"); return f && f(chr) == 1; }
+// The combo of boss_combos.h this boss repeats now, "" = none
+const char* RepeatComboName(uint32_t chr) {
+    using Fn = int (*)(uint32_t, char*, int);
+    static char nm[64]; nm[0] = 0;
+    const auto f = (Fn)TrainingExport("Nioh3Training_GetRepeatCombo");
+    return f && chr && f(chr, nm, (int)sizeof nm) > 1 ? nm : "";
+}
+bool RepeatIsOne(uint32_t chr) { return !RepeatIsSeq(chr) && !*RepeatComboName(chr); }  // the move alone, not a chain or combo that starts with it
 bool IsMoveItem(int item) { return item >= kItMoveBase && item < kItMoveBase + N3_MOVE_COUNT; }
 // user #13618: fighting-game repeat controls. On a move row A = ON / OFF, Right = ALWAYS 'repeat this move' (an OFF move is switched ON
 // first), Left = stop the repeat. 'Repeat selected move' (top row) repeats the last move the user pressed a button on, else the first ON
@@ -307,7 +315,7 @@ bool RepeatArm(const N3Move* m, const char* src, bool seq = false) {
         RepeatFail(src, m, !rr ? "the Training mod refused this move (see Nioh3Training.log)." : "the Training mod did not keep the repeat.");
         return false;
     }
-    const char* state = MstMatch(m->chr);
+    const char* state = MstMatch(m->chr, g_mstState);
     char what[96];
     RepeatWhat(*m, what, sizeof what);
     using StatusFn = int (*)();
@@ -328,7 +336,7 @@ void MoveToggle(int item, int dir) {
     if (move.chr != MoveBoss()) { snprintf(g_msg, sizeof g_msg, "The boss changed; reopen its page."); return; }
     // user #13623 / #14336 item 4: A = 'Repeat this move' ON / OFF (one repeat per boss: ON here moves it off any other move).
     // Left / Right = may the boss use this move on its own (OFF = never). No hidden key tricks.
-    if (dir == 0) { if (MoveRepeating(move) && !RepeatIsSeq(move.chr)) RepeatStop("A on move"); else RepeatArm(&move, "A on move"); return; }  // #14423: A on the head of a repeating sequence = repeat just this move
+    if (dir == 0) { if (MoveRepeating(move) && RepeatIsOne(move.chr)) RepeatStop("A on move"); else RepeatArm(&move, "A on move"); return; }  // #14423: A on the head of a repeating sequence = repeat just this move
     if (N3MoveProtected(move.id)) { snprintf(g_msg, sizeof g_msg, "Idle and initialization stay ON so the boss can resume after a skipped move."); return; }
     using Fn = int (*)(uint32_t, uint32_t, int, int);
     const auto f = (Fn)TrainingExport("Nioh3Training_SetMoveAllowed");

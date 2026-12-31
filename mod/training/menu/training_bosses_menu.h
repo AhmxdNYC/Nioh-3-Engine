@@ -270,3 +270,4 @@ void SeqToggle(int item, int dir) {  // A flips the repeat of this sequence, Rig
         snprintf(g_msg, sizeof g_msg, "Repeating chain %s, then waiting for Repeat delay. A again stops.", seq);
     }
 }
+#include "combo_rows_menu.h"  // his combos, on top of the Move chains page

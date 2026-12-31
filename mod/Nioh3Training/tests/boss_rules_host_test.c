@@ -14,6 +14,7 @@ static int Nioh3Training_PracticeStatSet(int w, int v, int p) { (void)p; return 
 static int Nioh3Training_SetPlayerCantDie(int v, int p) { (void)p; return g_cfg_cantdie = v; }
 static int g_cfg_brs, g_brs_can;
 static int BrsSet(int on) { return g_cfg_brs = on != 0; }
+static int g_cfg_normal_death; static int DmSet(int on) { return g_cfg_normal_death = on != 0; }
 static int TrModOn(void) { return g_on; }
 static struct { int session; } g_rf; static int g_held; static int TrMatchHeld(void) { return g_held; }
 static volatile LONG g_bv_run;
@@ -55,6 +56,7 @@ int main(void) {
     CHECK(TReady() & N3_BR_BIT(N3_BR_BOSS_SPEED)); g_match = 1; TrRulesTick(); CHECK(!(TReady() & N3_BR_BIT(N3_BR_BOSS_SPEED)) && (TReady() & N3_BR_BIT(N3_BR_DAMAGE)));
     CHECK((TReady() & N3_BR_BIT(N3_BR_INSTANT_RESET)) && TRule(N3_BR_INSTANT_RESET) == 0 && TSet(N3_BR_INSTANT_RESET, 0, 1) == 1 && TRule(N3_BR_INSTANT_RESET) == 1);
     CHECK(TSet(N3_BR_INSTANT_RESET, 0, 0) == 0); g_brs_can = -1; TrRulesTick(); CHECK(!(TReady() & N3_BR_BIT(N3_BR_INSTANT_RESET))); g_brs_can = 1; TrRulesTick();  // no row on such a version
+    CHECK((TReady() & N3_BR_BIT(N3_BR_NORMAL_DEATH)) && TRule(N3_BR_NORMAL_DEATH) == 0 && TSet(N3_BR_NORMAL_DEATH, 0, 1) == 1 && TRule(N3_BR_NORMAL_DEATH) == 1 && TSet(N3_BR_NORMAL_DEATH, 0, 0) == 0);
     { char ini[MAX_PATH]; TrIniPath(ini); DeleteFileA(ini); }
     // Boss infinite health: saved at each change; only in a run or a match, at once on and off, gone with Training's switch
     CHECK((TReady() & N3_BR_BIT(N3_BR_BOSS_INF)) && TRule(N3_BR_BOSS_INF) == 0 && TSet(N3_BR_BOSS_INF, 1, 0) == 1 && IniInf() == 1); TrRulesTick(); CHECK(!g_bv_run);

@@ -5,6 +5,7 @@
 #include <string.h>
 #undef NDEBUG // Zig -O2 defines it; harness assertions must execute, including API calls.
 #include <assert.h>
+#define TrIniPath(o) snprintf((o), MAX_PATH, "%s\\Nioh3Training.ini", g_dir)
 #define N3T_API
 static uintptr_t B;
 static uintptr_t Grva(uintptr_t rva) { return rva; }  // AOB build: identity in the fixture
@@ -52,6 +53,11 @@ static uint64_t g_slot_act[2]; static uint32_t g_slot_native[2], g_slot_chr[2];
 static int native_live;
 static int SlotAlive(int s) { return native_live && s == 0; }
 static int NativeSlotsActive(void) { return native_live; }
+typedef struct { uint32_t plan, count, wait; } AiPlanOff;  // ai_offsets.h
+static const AiPlanOff* AiOffPlans(void) { return 0; }  // not proven: no plan is held
+static inline int MvCmbAiHeld(uint32_t chr) { (void)chr; return 0; }  // move_combo_hold.h: no boss stands still here
+static inline int MvCmbLiftHold(uint32_t chr) { (void)chr; return 0; }
+static inline void MvCmbRestoreHold(int s1) { (void)s1; }
 #include "../../training/moves/move_toggle.h"
 static inline int MvRepStanding(uint32_t chr) { (void)chr; return standing; }
 
@@ -613,6 +619,55 @@ int main(void) {
         uint32_t before = forced_n; MvRepTick(); assert(forced_n == before);
         assert(Nioh3Training_GetRepeatLast(16102u) == 0);
         puts("PASS: unsafe Last replay skipped, all-unsafe stops, safe order retained, native landing preserved, death/recovery cannot advance cycle");
+    }
+    // user 2026-12-25 (Rodrigo 0x59D8: boss idle 7.3 s with gap 1000): a single-move repeat's gap starts on the pump frame the boss is back at
+    // rest after the move was read playing, not at the AI's next pick ~6 s later. Not in Stand still, not at gap 0.
+    {
+        g_tr.practice = 1; g_tr.active = g_bm.active = 1; g_bm.id = 7; g_mv_hooked = 1; o_mvsel = Select; o_mvcom = Commit; g_tr.chr = 16102u; standing = 0;
+        g_cfg_rep_gap = 2000; assert(Nioh3Training_SetRepeatGapChr(16102u, 2000, 0) == 2000);  // earlier blocks left a per-boss gap
+        assert(Nioh3Training_SetMoveRepeat(16102u, 0x4E7B, 1) == 1); const int ri = MvRepFind(16102u); assert(ri >= 0);
+        cur_act = 2; fake_now = 300000; Pick(0x4E30); assert(h_mvsel(0x3000, 0) == 0x4E7B);
+        cur_act = 0x4E7B; fake_now = 300020; Pick(0x4E30); assert(h_mvsel(0x3000, 0) == MV_KEEP && !g_rep_end[ri]);
+        uint32_t before = forced_n;
+        fake_now = 301000; MvRepTick(); assert(!g_rep_end[ri] && forced_n == before);          // the move plays: no end
+        cur_act = 2; fake_now = 304000; MvRepTick(); assert(g_rep_end[ri] == 304000);          // back at rest, no AI pick needed
+        fake_now = 305999; MvRepTick(); assert(forced_n == before);
+        fake_now = 306000; MvRepTick(); assert(forced_n == before + 1 && forced_id == 0x4E7B); // 2000 ms after the real end
+        // Stand still: the drill plays the repeat, the pump does not end the round
+        standing = 1; cur_act = 0x4E7B; fake_now = 306020; Pick(0x4E30); h_mvsel(0x3000, 0); MvRepTick();
+        cur_act = 2; fake_now = 309000; MvRepTick(); assert(!g_rep_end[ri]);
+        standing = 0;
+        assert(Nioh3Training_SetMoveRepeat(16102u, 0, 0) == 1);
+        cur_act = 0xFFFFFFFFu; g_cfg_rep_gap = 0; Nioh3Training_SetRepeatGapChr(16102u, 0, 0);
+        puts("PASS: single-move repeat gap counts from the move's real end (pump), not the AI's next pick; Stand still unchanged");
+    }
+    // user 2026-12-25 (Rodrigo 478923, logs 11:55-14:03): 'Repeat last move' on a combo head repeats the whole combo the boss chained.
+    // Live: own 0x55F0 (1891 ms) > 0x55F1 (1641 ms) > 0x55F2 = 6 hits; the repeat played 0x55F0 alone (idle pick at 4172 ms) or 0x55F0 >
+    // 0x55F2 (pick at 3687 ms). And 0x5604 > 0x5605 > 0x5606: the same-frame pick 0x5605 during 0x5605 was refused, so 0x5605 ran ~750 ms
+    // instead of ~1500 ms (6 hits -> 4). Rodrigo's rows are runtime-only, so Yoritomo's same-family chain 0x4E78 > 0x4E79 > 0x4E7A stands in.
+    {
+        g_tr.practice = 1; g_tr.active = g_bm.active = 1; g_bm.id = 7; g_mv_hooked = 1; o_mvsel = Select; o_mvcom = Commit; g_tr.chr = 16102u; standing = 0;
+        g_cfg_rep_gap = 2000; Nioh3Training_SetRepeatGapChr(16102u, 2000, 0);
+        Nioh3Training_SetMoveRepeat(16102u, 0, 0); memset(g_ml, 0, sizeof g_ml);
+        assert(MvContinues(16102u, 0x4E78, 0x4E79) && MvContinues(16102u, 0x4E79, 0x4E7A) && MvContinues(16102u, 0x4E78, 0x4E7A));
+        // the boss's own combo, Shift+2 pressed while its last piece still plays
+        fake_now = 400000; MlNote(16102u, 2, fake_now);
+        MlNote(16102u, 0x4E78, fake_now += 50);
+        MlNote(16102u, 0x4E79, fake_now += 1891);
+        MlNote(16102u, 0x4E7A, fake_now += 1641);
+        uint32_t ids[3] = {0};
+        assert(Nioh3Training_GetLastMoves(16102u, ids, 3) == 1 && ids[0] == 0x4E78);  // pieces are not separate moves
+        assert(Nioh3Training_SetRepeatLast(16102u, 1) == 1);
+        const int ri = MvRepFind(16102u); assert(ri >= 0);
+        // combo mode (moves/move_combo.h) plays it: his own AI picks, the older pick-substitution path stays out. Rounds: combo_mode_test.c
+        assert(g_cmb[ri].on && g_cmb[ri].n == 3 && g_cmb[ri].ids[0] == 0x4E78 && g_cmb[ri].ids[1] == 0x4E79 && g_cmb[ri].ids[2] == 0x4E7A);
+        assert(g_cmb[ri].own[0] == 1891 && g_cmb[ri].own[1] == 1641 && g_rep_npc[ri] == 0);
+        // a move row (not Repeat last) has no combo; stopping clears it
+        assert(Nioh3Training_SetMoveRepeat(16102u, 0, 0) == 1 && !g_cmb[ri].on);
+        assert(Nioh3Training_SetMoveRepeat(16102u, 0x4E78, 1) == 1 && !g_cmb[MvRepFind(16102u)].on);
+        assert(Nioh3Training_SetMoveRepeat(16102u, 0, 0) == 1);
+        memset(g_ml, 0, sizeof g_ml); cur_act = 0xFFFFFFFFu; g_cfg_rep_gap = 0; Nioh3Training_SetRepeatGapChr(16102u, 0, 0);
+        puts("PASS: Repeat last move arms the boss's whole combo (combo mode, his own pieces and times); a move row or stop clears it");
     }
     // A saved block and repeat must resume after a match without being overwritten.
     g_tr.active=1;g_tr.practice=1;g_tr.chr=16102u;g_mv_hooked=1;

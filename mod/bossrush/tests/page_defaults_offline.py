@@ -79,7 +79,7 @@ def ini_values(path):
 tr=ini_values(repo/'mod/Nioh3Training/Nioh3Training.ini')
 for key,value in {'PlayerCantDie':'0','BossLoot':'0','DeathBlowRequired':'1','CutsceneOnKill':'0','KiBreakNoFinisher':'0','FinisherKillTimeoutMs':'6000','KiBreakHp0WindowMs':'1000'}.items():
  assert tr['Summon',key]==value,(key,tr['Summon',key],value)
-assert tr['Training','RepeatGapMs']=='1000' and tr['Training','BossAggro']=='0'
+assert tr['Training','RepeatGapMs']=='2000' and tr['Training','BossAggro']=='0'
 print('9 shipped defaults cross-checks PASS')
 
 # S25: the soul-core shipped-default cross-checks moved with the code: mod/soulcores/tests/sc_shipped_defaults_offline.py

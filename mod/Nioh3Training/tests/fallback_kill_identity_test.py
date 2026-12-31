@@ -39,9 +39,12 @@ static DWORD FadeDeleteMs(void){return 10000;}
 // Boss Rush hooks in TrainTick / TrainBeatenTick (training_rush_flow.h): no rush session here, so the Training paths run
 static struct {int session;DWORD traceHitAt;} g_rf;
 static void RushLost(void){}
+static void TrainStop(const char*s){}
+static int g_sum_nodeath;
 enum {RT_LOST=1,RT_WON};
 static void RushTrace(int phase,const char*fmt,...){}
 '''
+pre+=''.join('#include "%s"\n' % (Path(__file__).resolve().parents[2]/'training'/f).as_posix() for f in ('player/death_mode.h','orphan_rules.h'))
 main=r'''
 int main(void){
  // Actual pc2 log pairs: catalogue placement vs CreateDynamic returned handle.

@@ -19,6 +19,7 @@ Nioh3Training_GetMoveHookStatus
 Nioh3Training_GetMoveRepeat
 Nioh3Training_GetMoveRepeatSeq
 Nioh3Training_GetPlayerCantDie
+Nioh3Training_GetRepeatCombo
 Nioh3Training_GetRepeatFlow
 Nioh3Training_GetRepeatGap
 Nioh3Training_GetRepeatGapChr
@@ -49,6 +50,7 @@ Nioh3Training_SetMoveRepeatSeq
 Nioh3Training_SetMoveSlot
 Nioh3Training_SetPlayerCantDie
 Nioh3Training_SetPracticeNext
+Nioh3Training_SetRepeatCombo
 Nioh3Training_SetRepeatFlow
 Nioh3Training_SetRepeatGap
 Nioh3Training_SetRepeatGapChr

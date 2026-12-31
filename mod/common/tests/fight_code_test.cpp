@@ -18,6 +18,7 @@ static void THost(const N3BossRulesHost*, uint64_t) {}
 static int TCarry(const int*, int) { return 0; }
 static void TFix(const char*, int) {}
 static const char* const kGolden = "N3FO1-0OK0aN44PKkBQ6Px7TecyKOg3K";  // out there: must be read for ever
+static const char* const kGolden15 = "N3FO1-0O2LPcqXuKePn67S3IesG0Fy25";  // the same with "Normal death in boss fights" (15 rules)
 static std::vector<int> RowsOf(const Set& s) { std::vector<int> v; Rows(s, [&](int i) { v.push_back(i); }); return v; }
 static bool In(const std::vector<int>& v, int item) { for (int i : v) if (i == item) return true; return false; }
 static std::string TextOf(const Set& s, int item, bool* dim) { char b[200] = ""; Text(s, item, ">", b, sizeof b, dim); return b; }
@@ -54,7 +55,9 @@ int main() {
     Change(practice, code::kCopy, 0, msg, sizeof msg);
     const std::string some = Clip(); printf("seven changed: %s (%d characters)\n", some.c_str(), (int)some.size());
     { code::Values x; CHECK(ReadBack(some, &x)); for (int i = 0; i < code::kN; ++i) CHECK(x.v[i] == g_v[code::kSpec[i].rule]); }
-    { code::Values x; CHECK(some == kGolden && ReadBack(kGolden, &x)); }
+    { code::Values x; CHECK(ReadBack(kGolden, &x)); for (int i = 0; i < 14; ++i) CHECK(x.v[i] == g_v[code::kSpec[i].rule]);  // from 14 rules
+      for (int i = 14; i < code::kN; ++i) CHECK(x.v[i] == -1); }
+    CHECK(some == kGolden15);
     { code::Values lo, hi, x; for (int i = 0; i < code::kN; ++i) { lo.v[i] = code::kSpec[i].lo; hi.v[i] = code::kSpec[i].hi; }
       CHECK(ReadBack(CodeOf(lo), &x) && !memcmp(&x, &lo, sizeof x)); CHECK(ReadBack(CodeOf(hi), &x) && !memcmp(&x, &hi, sizeof x)); printf("all at their highest: %d characters\n", (int)CodeOf(hi).size());
       for (int i = 0; i < code::kN; ++i) { code::Values q = lo; q.v[i] = -1; CHECK(ReadBack(CodeOf(q), &x) && x.v[i] == -1);

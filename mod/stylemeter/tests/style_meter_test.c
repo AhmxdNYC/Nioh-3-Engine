@@ -871,6 +871,32 @@ static void BurstBreak(void) {  // human: a boss's red (GreatAttack) attack inte
     SmBurstReset(&b); SmBurstStep(&b, &k, 0, 1, 170, 200, 1, N, 1, SM_BB_HIT_CTR, 20, &e);
     CHECK(SmBurstStep(&b, &k, 100, 1, 171, 300, 0, N, 0, 0, 0, &e) == SM_BB_AWARD && !e.noSkill);
 }
+static void BurstCounterRedNoGreat(void) {  // human 2026-12-26: Rodrigo's red attack 0x5DC3 has no GreatAttack bit (row flags 0x0200, red events)
+    SmCfg c; SmCfgDefaults(&c); SmBurst b; SmBurstEnd e; SmState s; SmReset(&s); const double never = -1e18; const uint32_t N = SM_ACT_NONE;
+    static const uint16_t ev[16] = {60, 55, 62, 67, 10297, 45, 92, 10254, 10250, 10251, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF}; int red = 0;
+    for (int i = 0; i < 16; ++i) red |= SmRedEvent(ev[i]);
+    CHECK(red && !SmRedEvent(10224) && !SmRedEvent(0xFFFF) && !SmRedEvent(0));
+    // the SS fight of 2026-12-26 14:29:51..14:31:29: 3 burst counters (hit, avoid, his stagger 0x4E3F); ms from the log (avoid, action change)
+    static const int av[3] = {65, 67, 67}, end[3] = {358, 274, 250};
+    SmBurstReset(&b);
+    for (int k = 0; k < 3; ++k) {
+        const double t = 30000.0 * k; const uint64_t key = 200 + 2 * (uint64_t)k;
+        SmBurstStep(&b, &c, t, 1, key, 0x5DC3, SM_BB_ROW_RED, 0x2, 0, 0, 0, &e); CHECK(b.red && !b.burst);
+        SmBurstStep(&b, &c, t + 800, 1, key, 0x5DC3, SM_BB_ROW_RED, 0x2, 0, SM_BB_HIT, 20, &e); CHECK(b.hits == 0);  // a plain hit (25150) before it
+        SmBurstStep(&b, &c, t + 1600, 1, key, 0x5DC3, SM_BB_ROW_RED, 0x2, 0, SmBurstHitKind(&c, 1095, 0), 20, &e); CHECK(b.hits == 1 && b.ctr == 1);
+        CHECK(SmBurstAvoid(&b, never, t + 1600 + av[k], SM_AV_DODGE) == 1);
+        const int r = SmBurstStep(&b, &c, t + 1600 + end[k], 1, key + 1, 0x4E3F, 0, 0x2, 0, 0, 0, &e);
+        CHECK(r == SM_BB_AWARD && e.ctr == 1 && e.held == SM_AV_DODGE); if (r == SM_BB_AWARD) SmOnBurst(&s, &c, t + 1600 + end[k]);
+    }
+    CHECK(s.bursts == 3);  // the card's Burst Counters row
+    // no new Burst Breaks: plain / skill / guardian spirit hits in a red run without GreatAttack never count
+    SmBurstReset(&b); SmBurstStep(&b, &c, 0, 1, 300, 0x5DC3, SM_BB_ROW_RED, 0x2, 0, SM_BB_HIT, 20, &e); SmBurstStep(&b, &c, 50, 1, 300, 0x5DC3, SM_BB_ROW_RED, 0x2, 0, SM_BB_HIT_SKILL, 20, &e);
+    CHECK(SmBurstStep(&b, &c, 300, 1, 301, 0x4E3F, 0, N, 0, SM_BB_HIT_SKILL, 20, &e) == SM_BB_NONE);
+    CHECK(SmBurstAvoid(&b, never, 320, SM_AV_DODGE) == 0);
+    // unchanged: a GreatAttack broken by a plain hit into a red action without GreatAttack is still a Burst Break
+    SmBurstReset(&b); SmBurstStep(&b, &c, 0, 1, 310, 200, 1, N, 0, SM_BB_HIT, 20, &e);
+    CHECK(SmBurstStep(&b, &c, 300, 1, 311, 0x5DC3, SM_BB_ROW_RED, N, 0, 0, 0, &e) == SM_BB_AWARD);
+}
 static void BurstCounterAvoid(void) {  // human: a burst counter shows Burst Break, not also Dodge! (its i-frames avoid the red attack)
     SmCfg c; SmCfgDefaults(&c); SmBurst b; SmBurstEnd e; const uint32_t N = SM_ACT_NONE; const double never = -1e18;
     CHECK(SmBurstAvoid(0, never, 0, SM_AV_NONE) == 0 && SmBurstAvoid(0, never, 1000, SM_AV_DODGE) == 0);
@@ -1355,6 +1381,7 @@ int main(void) {
     DamageHalf(); Loop(); LoopAvoid(); LoopTiers(); MultiCap(); MultiChain(); LoopOneCast();
     BurstBreak();
     BurstCounterAvoid();
+    BurstCounterRedNoGreat();
     Blocked(); BlockQueue();
     Combo();
     GuardianSummon(); GsSafeguards();

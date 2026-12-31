@@ -14,6 +14,8 @@ DWORD FakeTicks();
 #include <cstring>
 #include <cstdio>
 #include "bossrush/one/rematch_core.h"
+#include "bossrush/one/gate_start_calc.h"
+static bool g_gateOn=false; static bool GateStartOn() { return g_gateOn; }
 #include "bossrush/one/fresh_mission_calc.h"
 #include "shared/abi/trips_abi.h"
 #include "tools/trips/trips_scroll_map.h"
@@ -677,6 +679,16 @@ int main(int argc,char** argv) {
     if(!check(!requests && g_attemptPhase==aNone && !g_gateWant && !g_fightWarp)) return 1;
     post(kReqShrine);
     if(!check(requests==1 && !g_gateWant && !g_fightWarp)) return 1;
+    // Start before the boss gate: the shrine start goes on with one warp of the player, no gate right, no other start point, nothing to verify
+    for(int on=0;on<2;++on) {
+        fresh(); g_gateOn=on; rcore::Row& r=g_rows[0]; r.atFight=false; r.arenaOk=false; r.boxOk=true; r.fightStart=67064; r.gateId=1;
+        const float box[7]={0,0,0,0,1000,500,1000}; memcpy(r.box,box,sizeof box); r.warp[0]=r.warp[1]=0; r.warp[2]=-2500;
+        post(kReqShrine);
+        if(!check(requests==1 && g_fightGate==(on!=0) && g_fightWarp==(on!=0) && !g_sp.st && !g_gateWant && g_fn==kFnIdle)) return 1;
+        step(21000,true,0,0); step(22000,false,0x1CBC,67064); step(26001,false,0x1CBC,67064); step(28000,false,0x1CBC,67064);
+        if(!check(warps==on && !rights && g_fn==kFnIdle)) return 1;
+    }
+    g_gateOn=false;
     fresh(); post(kReqPractice);
     if(!check(requests==1 && g_practiceOwned && g_attempt.requestedStart==67064 && !g_fightWarp && !g_sp.st && !g_gateWant && g_fn==kFnIdle)) return 1;
     step(21000,true,0,0); step(22000,false,0x1CBC,67064); step(26001,false,0x1CBC,67064);
@@ -712,7 +724,7 @@ ATTEMPT='''AttemptPhase Admission NativeAttempt g_attempt g_attemptSequence g_at
 AttemptQuarantine ResumeHoldState g_resume ResumeDeferMap SaveWriteFn BackupWriteFn AutosaveFn g_saveWrite g_backupWrite g_rollingBackup g_restoreBackup g_saveHeld g_holdOk g_writers g_autoSave ReadLiveMission ResumeSkipNow ResumeSaveWrite
 ResumeBackupWrite ResumeRollingBackup ResumeRestoreBackup ResumeArm AttemptBegin AttemptMatch'''
 EXEC='''g_pend g_pendAt g_openAt g_menuSeen g_msAtOpen g_fightMission g_freshMission g_freshDone FreshMissionReset g_gateReq g_gateDue g_posLive g_posLiveOk g_loadRiseAt
-g_fightByMission g_fightLoading g_fightLoads g_fightWarp g_warpPending g_warpDue g_warps g_lastFightRow
+g_fightByMission g_fightLoading g_fightLoads g_fightGate g_gatePt g_fightWarp g_warpPending g_warpDue g_warps g_lastFightRow
 g_lastFightEnd FnState g_fn g_fnFights0 g_fnFirst FnName g_qHashAtOpen g_refusals'''
 # Globals required by gates precede the actual helper bodies.
 head=pick('ReqKind g_nativeAgainRow g_nativeAgainAt g_nativeAgainSequence g_requestEpoch g_fastLoad TfState g_tf TeleReset g_req State g_state g_activeRow FightScrollStarted '

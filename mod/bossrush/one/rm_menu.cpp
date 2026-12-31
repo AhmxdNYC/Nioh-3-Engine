@@ -237,6 +237,7 @@ uint64_t NavNowMs() { return GetTickCount64(); }
 static __forceinline bool UiChangeToggles(int item, int dir) {
     if (item == kItLevelSync) { LvSyncToggle(dir); return true; }
     if (item == kItTier) { TierStep(dir); return true; }
+    if (item == kItGateStart) { GateStartToggle(); return true; }
     if (item == kItJourney) { JourneyStep(dir); return true; }
     if (item == fightopt::kItOpen) { if (!dir) { g_uiPages.Enter(fightopt::kPage, g_sel); g_sel = 0; g_confirm = -9; g_msg[0] = 0; } return true; }
     if (FightChange(item, dir, g_msg, sizeof g_msg)) { if (const int s = fightopt::CursorWish(); s >= 0) g_sel = s; return true; }
@@ -363,6 +364,7 @@ bool StartScrollRecord(int row, int item) {
 // ActBossRoute helpers (split #162669)
 static __forceinline void ActRouteConfirmText(bool arena, int row) {
     snprintf(g_msg, sizeof(g_msg), arena ? "Fight %s now in its arena? A confirm / B back. Solo only." : "Start at the shrine before %s? A confirm / B back. Solo only.", Rows()[(size_t)row].name);
+    if (!arena && GateStartNow(row)) snprintf(g_msg, sizeof(g_msg), "Start before the gate of %s? A confirm / B back. Solo only.", Rows()[(size_t)row].name);
     if (Rows()[(size_t)row].warning[0]) {  // human #94922: say the known problem before the player confirms
         const size_t used = strlen(g_msg);
         snprintf(g_msg + used, sizeof(g_msg) - used, " WARNING: %s", Rows()[(size_t)row].warning);
@@ -410,6 +412,7 @@ bool ActBossRoute(int item) {
         return false;
     }
     Post(arena ? kReqFight : kReqShrine, row, "the menu");
+    if (!arena && GateStartNow(row)) { ToastF(cWhite, 6000, "To the gate of %s...", Rows()[(size_t)row].name); return true; }
     ToastF(cWhite, 6000, arena ? "Into the fight with %s..." : "To the shrine before %s...", Rows()[(size_t)row].name);
     return true;
 }
@@ -544,6 +547,7 @@ bool UiAct() {
     if (item == kItStagedStart) { UiChange(0); return false; }
     if (item == kItLevelSync) { LvSyncToggle(0); return false; }
     if (item == kItTier) { TierStep(1); return false; }
+    if (item == kItGateStart) { GateStartToggle(); return false; }
     if (item == kItJourney) { JourneyStep(1); return false; }
     if (item == fightopt::kItOpen || fightopt::Is(item)) { UiChange(0); return false; }
     if (item == kItRootRematch) return UiActRootOpen();  // user #13164 / #13265

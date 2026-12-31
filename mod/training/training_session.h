@@ -226,7 +226,7 @@ static int TrainStart(const char* tok, float d) {
     memset(&g_fb, 0, sizeof g_fb);
     TrainClear("train start");
     g_ar.active = 0; g_ar.placement = g_arena_placement = 0;
-    memset(&g_tr, 0, sizeof g_tr); snprintf(g_tr.tok, sizeof g_tr.tok, "%s", tok); g_tr.tCmd = GetTickCount(); g_tr.round = 1;
+    memset(&g_tr, 0, sizeof g_tr); g_tr_died = 0; g_sess_h = 0; snprintf(g_tr.tok, sizeof g_tr.tok, "%s", tok); g_tr.tCmd = GetTickCount(); g_tr.round = 1;
     // user #14546 (live 23:39 'IDLEHOLD adopted the load hold: chr 0'): only the arena path set g_tr.chr, so in a 'Training here' session the
     // Idle hold, the drill, MvBossChr and aggro saw boss character 0: no drill, Stand-still picks unfiltered, aggro skipped the held boss.
     g_tr.chr = TokChr(tok, 0);
@@ -242,8 +242,32 @@ static int g_cfg_tr_respawn = 2000;
 // user #7118 / round-2: [Summon] AutoRetryOnDeath (g_cfg_autoretry, default 0; legacy key InstantRespawn read as fallback). 0 = player beaten -> TrainLost: the boss is
 // removed (boss mode / BGM / bar ended), player healed and put back on the round-1 spot, NO respawn: the Return gate appears. 1 = instant round reset (TrainRetry).
 // Fight again is the Trips tool's: every way in asks it (TrainRetry), and it calls the two halves here with the refill in between.
+#include "orphan_rules.h"
+static int LiveDelQueued(uint64_t a) { for (int k = 0; a && k < 8; ++k) if (g_ld[k].a == a) return 1; return 0; }
+// The session's boss lives but nobody holds him: into the spawn table and a free slot again, as WatchTick does with a new one. 1 = taken back
+static int OrphanTrack(const char* why) {
+    if (!g_tr.active || !g_sess_h || g_watch) return 0;
+    const uint64_t a = ActorByHandle(g_sess_h); uint64_t hc = 0, hm = 0; uint32_t chr = 0;
+    if (!a) return 0;
+    __try { chr = *(volatile uint32_t*)a >> 4; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+    if (!ActorHp(a, &hc, &hm)) hc = hm = 0;
+    if (!OrphanAdoptOk(1, InSp(a), LiveDelQueued(a), a == PlayerChar(), chr, g_sess_chr, hc, hm)) return 0;
+    if (g_nsp >= MAXSP && SpCompact() >= MAXSP) { Log("ORPHAN %s: boss %p seen, the spawn table is full", why, (void*)a); return 0; }
+    g_sp_chr[g_nsp] = g_sess_chr; g_sp_handle[g_nsp] = g_sess_h; g_sp_actor[g_nsp++] = a;
+    FallbackTracked(g_sess_h, g_sess_chr);
+    int have = 0; for (int s = 0; s < N3T_SLOTS; ++s) if (g_slot_act[s] == a) have = 1;
+    const int fs = have ? -1 : SlotFree();
+    if (fs >= 0) {
+        float xyz[4] = {0}; __try { memcpy(xyz, (void*)(a + 0x110), 16); } __except (EXCEPTION_EXECUTE_HANDLER) { }
+        g_slot_act[fs] = a; g_slot_chr[fs] = g_sess_chr; memset(&g_sph[fs], 0, sizeof g_sph[0]);
+        memcpy(g_slot_sp[fs], xyz, sizeof xyz); g_slot_sp_ok[fs] = 1; SlotNew(fs); g_slot_ih[fs] = 1;
+    }
+    Log("ORPHAN %s: session boss %p (handle %08X chr %u, HP %llu / %llu) taken back, slot %d", why, (void*)a, g_sess_h, g_sess_chr, (unsigned long long)hc, (unsigned long long)hm, fs);
+    return 1;
+}
 static void TrainAgainClose(const char* why) {
     if (!g_tr.active) return;
+    OrphanTrack("round reset");  // else he stays in the world next to the new one
     if (g_np.armed) FightFinish(PlayerDeadNow() ? FL_LOSS : FL_QUIT); // commit held kill before replacing the attempt
     LootClearAsk();  // #65174: no reload here, so the last round's pickups would stay (training_loot.h)
     if (FallbackMulti()) {
@@ -262,7 +286,7 @@ static void TrainAgainStart(const char* why) {
     if (TrNoDeath() && !g_tr.nodeath) PlayerSetNoDeath(1);
     TrSafeStart("retry");
     if (g_tr.hasStart) { int w = PlayerRecoveryWarp(g_tr.pp); Log("TRAIN retry: player back to the round-1 position %.0f %.0f %.0f -> %d", g_tr.pp[0], g_tr.pp[1], g_tr.pp[2], w); }
-    g_dead_at = 0; g_dead_id = 0;
+    g_dead_at = 0; g_dead_id = 0; g_tr_died = 0;
     g_tr.round++; g_tr.beaten = 0; g_tr.lost = 0; g_tr.tWin = 0; g_tr.bodyGone = 0; g_tr.tFade = 0; g_tr.tFadeAt = 0; g_tr.tBeat = 0; g_tr.tCmd = GetTickCount(); g_tr.tRespawn = GetTickCount() + g_cfg_tr_respawn;  // bridge 6566: 300 ms after the delete the new boss kept ai+1AA8 = -1 (passive, only jumps)
     IhDefault(0);
     Log("TRAIN retry (%s): round %d", why, g_tr.round);
@@ -293,7 +317,7 @@ static void TrainStop(const char* why) {
     memset(&g_fb, 0, sizeof g_fb);
     g_sum_nodeath = 0;
     g_ar.active = 0; g_ar.placement = g_arena_placement = 0;
-    g_tr.active = 0; g_rf.session = 0; Log("TRAIN stop (%s)", why);
+    g_tr.active = 0; g_rf.session = 0; g_tr_died = 0; Log("TRAIN stop (%s)", why);
 }// human #121968 (live 23:19: Hanzo killed in a Training-here session, the menu stayed on Active bosses and 'Train here' / 'Train in a boss
 // arena' stayed hidden): an in-place Training session (no arena, no native Boss Match) whose won boss body is gone has nothing left to run,
 // so it ends like Despawn all (#121923). Fight again = the Training page pick / Repeat last. Arena sessions keep their Return gate.
@@ -310,7 +334,7 @@ static void TrainWonBodyGone(void) {
 static void TrainAttachArena(const ArenaRow* r, const float* pp, const float* bp, float face) {
     IhStop("new arena session", 0);
     if (g_tr.active && g_tr.nodeath) PlayerSetNoDeath(0);
-    memset(&g_tr, 0, sizeof g_tr); snprintf(g_tr.tok, sizeof g_tr.tok, "%s", r->id); g_tr.tCmd = GetTickCount(); g_tr.round = 1; g_tr.chr = r->chr; g_tr.arena = 1;
+    memset(&g_tr, 0, sizeof g_tr); g_tr_died = 0; g_sess_h = 0; snprintf(g_tr.tok, sizeof g_tr.tok, "%s", r->id); g_tr.tCmd = GetTickCount(); g_tr.round = 1; g_tr.chr = r->chr; g_tr.arena = 1;
     memcpy(g_tr.pp, pp, 4 * sizeof(float)); memcpy(g_tr.bp, bp, 3 * sizeof(float)); g_tr.face = face; g_tr.hasStart = 1;
     g_tr.practice = g_practice_next; g_practice_next = 0;  // user #13223
     RushSessionTake();  // Boss Rush: a rush fight (no Practice, no retry / warp / gate)
@@ -373,6 +397,9 @@ static inline __attribute__((always_inline)) void TrainNoDeathTick(DWORD now) {
     if (!g_ph_native_death_actor && TrNoDeath() && (!g_tr_nodeath_now || g_nd_char != PlayerChar()) && PlayerChar() && now - g_nd_try >= 1000 && !(GameState() && GameState()[2])) {
         g_nd_try = now; Log("TRAIN NoDeath re-apply (user #14147): %s", !g_tr_nodeath_now ? "was off" : "player character changed"); PlayerSetNoDeath(1);
     }
+    else if (g_cfg_normal_death && !g_rf.session && g_tr_nodeath_now && !g_sum_nodeath && PlayerChar() && now - g_nd_try >= 1000 && !(GameState() && GameState()[2])) {  // chosen in the middle of a fight
+        g_nd_try = now; PlayerSetNoDeath(0);
+    }
 }
 static inline __attribute__((always_inline)) void TrainBeatenTick(DWORD now) {
     // AutoRetryOnDeath 1 = the 'dejavu' instant round reset (player + boss) 2 s after the player is beaten; 0 (default) = TrainLost: boss removed, player healed,
@@ -382,6 +409,10 @@ static inline __attribute__((always_inline)) void TrainBeatenTick(DWORD now) {
     // ends on a defeat (only the player's own Return). AutoRetryOnDeath keeps applying to Boss Rematch Fight now sessions.
     // user #14150: the retry keeps the chosen stance (TrainRetry -> IhDefault(0): Stand still stays Stand still, Fight normally stays CPU); repeat
     // moves and aggro are global and untouched. Was IhDefault(1) here = always back to Stand still.
+    if (g_tr_died) {  // player/death_mode.h: the game's own death, then no session any more
+        if (DmStopDue(now - g_tr_died, GameState() && GameState()[2])) TrainStop("normal death");
+        return;
+    }
     if (g_tr.beaten && g_rf.session) { RushLost(); return; }  // Boss Rush: the run ends; no retry, no warp back, no Return gate
     if (g_tr.beaten && g_tr.practice && now - g_tr.tBeat >= (DWORD)g_cfg_beat_ms) TrainRetry("player beaten (Practice: retry in place)");
     else if (g_tr.beaten && now - g_tr.tBeat >= (DWORD)g_cfg_beat_ms) {  // #14267: BeatenRespawnMs (default 0 = instant)
@@ -405,12 +436,21 @@ static void TrainTick(void) {
     uint64_t c = 0, m = 0;
     const int ph = !g_ph_native_death_actor && PlayerHp(&c, &m) ? PhDecide(PhMode(), TrNoDeath(), g_tr.beaten, g_tr.lost, c, m) : PH_NONE;  // player_hp.h; PhMode: 0 while Training is off on the Mods page
     if (ph == PH_REFILL) PlayerRefill(c, m);  // user #14267 Infinite health ON: never lose HP
+    else if (ph == PH_BEATEN && !g_tr_died && !g_rf.session && DmBeaten(g_cfg_normal_death, 0, c) != DM_RESET) {
+        if (DmBeaten(g_cfg_normal_death, 0, c) == DM_DIED) { FightFinish(FL_LOSS); g_tr_died = now | 1; Log("TRAIN round %d: the player died (Normal death): the game goes on by itself, the session ends", g_tr.round); }
+    }
+    else if (ph == PH_BEATEN && g_tr_died) { }
+    else if (ph == PH_BEATEN && !g_rf.session && RetryGraceIgnore(g_tr.beaten, now - g_tr.tCmd, g_tr.round > 1)) {
+        PlayerRefill(c, m);
+        static DWORD at; if (now - at > 1000) { at = now; Log("TRAIN round %d: deadly reading %lu ms after the reset is the last round's: health back", g_tr.round, now - g_tr.tCmd); }
+    }
     else if (ph == PH_BEATEN) {
         if (!g_tr.beaten) FightFinish(FL_LOSS);
         g_tr.beaten = 1; g_tr.tBeat = now; Log("TRAIN round %d: player beaten (HP %llu / %llu), %s in %d ms", g_tr.round, c, m, g_rf.session ? "ending the Boss Rush fight (no retry)" : g_tr.practice ? "resetting the round in place (Practice session)" : g_cfg_autoretry ? "resetting the round (AutoRetryOnDeath 1)" : "removing the boss for the Return gate (AutoRetryOnDeath 0)", g_cfg_beat_ms);
         RushTrace(RT_LOST, "death input: PhDecide = beaten, player HP %llu / %llu (CantDie %d, NoDeath %d, native-death actor %d), last player HP change %lu ms ago", c, m, g_cfg_cantdie, TrNoDeath(), g_ph_native_death_actor != 0, g_rf.traceHitAt ? now - g_rf.traceHitAt : 0UL);
     }
     TrainBeatenTick(now);
+    if (!g_tr.active) return;
     KillFadeDue();
     if (!g_tr.tWin && !g_tr.tRespawn && !g_sp.active && g_nsp > 0 && !g_bm.active && g_tr.tReport == 0 && now - g_tr.tCmd > 3000 && g_dead_at && g_dead_at >= g_tr.tCmd && g_dead_id) {
         if (FallbackNext(now)) return;

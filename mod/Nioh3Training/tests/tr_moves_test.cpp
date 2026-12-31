@@ -7,6 +7,7 @@ static int g_fail;
 static const uint32_t kChr = 4242;
 static uint32_t g_chr = kChr, g_rep;
 static MstRow g_known[8];
+static uint32_t g_knownChr = kChr; static int g_combo; static const char* const kHeadName = "6-hit fire combo (2 + 2 + 2)";
 static int g_knownN, g_act, g_want = -9, g_take, g_key;
 extern "C" {
 void TrPagesLog(const char*, ...) {}
@@ -32,7 +33,7 @@ int TrPagesEnemyRegular(void) { return 0; }
 unsigned TrPagesEnemyRow(int, char*, int, int*, unsigned*) { return 0; }
 int TrPagesEnemySummon(int, int) { return 0; }
 int TrPagesEnemyNote(char*, int) { return 0; }
-int TrPagesMoveRows(uint32_t chr, MstRow* out, int cap) { int n = 0; for (; chr == kChr && n < g_knownN && n < cap; ++n) out[n] = g_known[n]; return n; }
+int TrPagesMoveRows(uint32_t chr, MstRow* out, int cap) { int n = 0; for (; chr == g_knownChr && n < g_knownN && n < cap; ++n) out[n] = g_known[n]; return n; }
 int TrPagesMoveMatch(uint32_t, int want) { g_want = want; return g_act; }
 int TrPagesMovesTake(void) { const int t = g_take; g_take = 0; return t; }
 int TrPagesMovesKey(int on) { if (on >= 0) g_key = on; return g_key; }
@@ -41,7 +42,10 @@ EXPORT uint32_t Nioh3Training_SlotChr(int s) { return s == 1 ? g_chr : 0; }
 EXPORT int Nioh3Training_GetMoveAllowed(uint32_t, uint32_t) { return 1; }
 EXPORT int Nioh3Training_SetMoveAllowed(uint32_t, uint32_t, int, int) { return 1; }
 EXPORT uint32_t Nioh3Training_GetMoveRepeat(uint32_t) { return g_rep; }
-EXPORT int Nioh3Training_SetMoveRepeat(uint32_t, uint32_t id, int on) { g_rep = on ? id : 0; return 1; }
+EXPORT int Nioh3Training_SetMoveRepeat(uint32_t, uint32_t id, int on) { g_rep = on ? id : 0; g_combo = 0; return 1; }
+static int g_refuse;
+EXPORT int Nioh3Training_SetRepeatCombo(uint32_t chr, int k) { const BossCombo* c = BossComboAt(chr, k); if (g_refuse || !c || c->ids[0] != g_rep) return g_refuse; g_combo = k + 1; return c->n; }
+EXPORT int Nioh3Training_GetRepeatCombo(uint32_t chr, char* o, int cap) { const BossCombo* c = g_combo ? BossComboAt(chr, g_combo - 1) : nullptr; snprintf(o, cap, "%s", c ? c->name : ""); return c ? c->n : 0; }
 }
 static N3PageRow g_line[pk::kMaxRows];
 static char g_foot[240];
@@ -101,6 +105,28 @@ int main() {
     // the switch of the key: Active bosses, its last option
     g_uiPages.Reset(); g_uiPages.page = uTools; EXPECT(Go(kItMoveKey) && Lines("Quick Move-List Hotkey (Shift+M): OFF") == 1 && strstr(g_foot, "Hotkeys page"));
     EXPECT(!PgAct(kItMoveKey) && g_key == 1 && Lines("Quick Move-List Hotkey (Shift+M): ON") == 1); PgChange(kItMoveKey, -1); EXPECT(!g_key);
+    // a boss with a phase of its own name and combos (Rodrigo): "Start: Fire phase now", the state's name, the combos on top of Move chains
+    const uint32_t rod = 478923; g_rep = 0; g_act = 0;
+    static AmMove rm[3]{};
+    const uint16_t rid[3] = {0x55F0, 0x5212, 0x59D9};
+    for (int i = 0; i < 3; ++i) { rm[i].id = rid[i]; rm[i].kind = 'A'; rm[i].attack = 1; rm[i].fact = 1; rm[i].hits = 2; rm[i].motion = 200 + i; }
+    N3CatMerge(rod, rm, 3, "Rodrigo");
+    g_knownN = 0; g_knownChr = g_chr = rod;
+    Know(0x55F0, 2, 0, 0, 0, 0, ""); Know(0x5212, 1, 0, 0, 0, 0, ""); Know(0x4E35, 0, 3, 5, 0, 0, "Fire phase");
+    for (int i = 0; i < 3; ++i) g_known[i].chr = rod;
+    g_uiPages.Reset(); g_uiPages.page = uBoss; g_bossSlot = 1; MstOf(kChr); g_msg[0] = 0;
+    EXPECT(Go(kItMstPhase) && Lines("Start: Fire phase now") == 1 && strstr(g_foot, "health stays as it is"));
+    g_want = -9; g_act = MST_DO_PHASE; EXPECT(PgAct(kItMstPhase) && g_want == MST_LOW);
+    g_act = 0; EXPECT(!PgAct(kItMstPhase) && strstr(pk::Msg(), "already in that phase"));
+    g_mstState = MST_LOW; EXPECT(Go(kItMoveState) && Lines("Moves of: Fire phase") == 1);
+    EXPECT(ComboCount(rod) == 1); g_mstState = MST_NORMAL; EXPECT(ComboCount(rod) == 1); g_mstState = MST_ALL; EXPECT(ComboCount(rod) == 2);
+    const int fire = kItComboBase + 4;
+    EXPECT(!strcmp(ComboOf(fire)->name, kHeadName) && Go(kItMoveCatBase - kMcSeq) && !PgAct(kItMoveCatBase - kMcSeq) && Go(fire) && Lines("Repeat OFF") == 2);
+    g_act = MST_DO_PHASE; g_want = -9; EXPECT(!PgAct(fire) && g_rep == 0x55F0 && g_combo == 5 && g_want == MST_LOW && strstr(pk::Msg(), "changes phase first") && Lines("Repeat ON") == 1);
+    EXPECT(!RepeatIsOne(rod) && ComboHeadMove(rod) && ComboHeadMove(rod)->id == 0x55F0);  // the move alone is not shown as repeating
+    EXPECT(!PgAct(fire) && !g_rep && !g_combo && Lines("Repeat ON") == 0);
+    PgChange(fire, 1); EXPECT(g_combo == 5); PgChange(fire, -1); EXPECT(!g_combo && !g_rep);
+    g_refuse = -2; EXPECT(!PgAct(fire) && !g_rep && strstr(pk::Msg(), "Fight normally")); g_refuse = 0;  // refused: nothing half on
     printf("tr_moves_test: %s\n", g_fail ? "FAILED" : "PASS");
     return g_fail != 0;
 }

@@ -4,23 +4,25 @@
 #include "../../../shared/ini_defaults.h"
 #define INI_DEFAULTS_REV 30000  /* latest revision that changed this mod's defaults */
 static const IniDefHist kIniDefH0[] = {{10800, 0}, {10807, L"0"}};
-static const IniDefHist kIniDefH1[] = {{10800, 0}, {10847, L"0"}};
-static const IniDefHist kIniDefH2[] = {{10800, 0}, {10819, L"0"}};
-static const IniDefHist kIniDefH3[] = {{10800, 0}, {10807, L"1000"}};
+static const IniDefHist kIniDefH1[] = {{10800, 0}, {20030, L"0"}};
+static const IniDefHist kIniDefH2[] = {{10800, 0}, {10847, L"0"}};
+static const IniDefHist kIniDefH3[] = {{10800, 0}, {10819, L"0"}};
 static const IniDefHist kIniDefH4[] = {{10800, 0}, {10807, L"1000"}};
-static const IniDefHist kIniDefH5[] = {{10800, 0}, {10819, L"4000"}};
-static const IniDefHist kIniDefH6[] = {{10800, 0}, {10819, L""}};
-static const IniDefHist kIniDefH7[] = {{10800, 0}, {10819, L"0"}};
-static const IniDefHist kIniDefH8[] = {{10800, L"Nioh3BossRematch_bosses.tsv"}};
+static const IniDefHist kIniDefH5[] = {{10800, 0}, {10807, L"1000"}};
+static const IniDefHist kIniDefH6[] = {{10800, 0}, {10819, L"4000"}};
+static const IniDefHist kIniDefH7[] = {{10800, 0}, {10819, L""}};
+static const IniDefHist kIniDefH8[] = {{10800, 0}, {10819, L"0"}};
+static const IniDefHist kIniDefH9[] = {{10800, L"Nioh3BossRematch_bosses.tsv"}};
 static const IniDefKey kIniDefaults[] = {
     {L"Rematch", L"IgnoreProgress", L"0", kIniDefH0, 2},
-    {L"Rematch", L"LevelSync", L"0", kIniDefH1, 2},
-    {L"Rematch", L"FightAgainDirect", L"0", kIniDefH2, 2},
-    {L"Rematch", L"FightSettleMs", L"1000", kIniDefH3, 2},
-    {L"Rematch", L"FightNudgeMs", L"1000", kIniDefH4, 2},
-    {L"Rematch", L"SelfTestHoldMs", L"4000", kIniDefH5, 2},
-    {L"Rematch", L"SelfTestPlaceAt", L"", kIniDefH6, 2},
-    {L"Rematch", L"SelfTestStagedFinal", L"0", kIniDefH7, 2},
-    {L"Rematch", L"Catalog", L"", kIniDefH8, 1},
+    {L"Rematch", L"GateStart", L"0", kIniDefH1, 2},
+    {L"Rematch", L"LevelSync", L"0", kIniDefH2, 2},
+    {L"Rematch", L"FightAgainDirect", L"0", kIniDefH3, 2},
+    {L"Rematch", L"FightSettleMs", L"1000", kIniDefH4, 2},
+    {L"Rematch", L"FightNudgeMs", L"1000", kIniDefH5, 2},
+    {L"Rematch", L"SelfTestHoldMs", L"4000", kIniDefH6, 2},
+    {L"Rematch", L"SelfTestPlaceAt", L"", kIniDefH7, 2},
+    {L"Rematch", L"SelfTestStagedFinal", L"0", kIniDefH8, 2},
+    {L"Rematch", L"Catalog", L"", kIniDefH9, 1},
 };
-#define INI_DEFAULTS_N 9
+#define INI_DEFAULTS_N 10

@@ -86,6 +86,8 @@ rem Fight again directly: the mission flag offsets read from the game's own rese
 cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\fresh_mission_test.obj /Febuild\fresh_mission_test.exe tests\fresh_mission_test.cpp >build\fresh_mission_test.txt 2>&1 || (type build\fresh_mission_test.txt & exit /b 1)
 build\fresh_mission_test.exe || exit /b 1
 rem the journey a fight counts for (bossrush/one/journey_calc.h)
+cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\gate_start_test.obj /Febuild\gate_start_test.exe tests\gate_start_test.cpp >build\gate_start_test.txt 2>&1 || (type build\gate_start_test.txt & exit /b 1)
+build\gate_start_test.exe Nioh3BossRematch_bosses.tsv || exit /b 1
 cl /nologo /EHsc /std:c++17 /W4 /I.. /Fobuild\journey_test.obj /Febuild\journey_test.exe tests\journey_test.cpp >build\journey_test.txt 2>&1 || (type build\journey_test.txt & exit /b 1)
 build\journey_test.exe || exit /b 1
 rem the page bridge: attach / queue / worker / close / stale / cover / hosted test (menu\menu_bridge_impl.h)

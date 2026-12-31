@@ -83,6 +83,19 @@ static void Plans(void) {
     CHECK(MstPlan(L, MST_LOW) == MST_DO_LOW && MstPlan(L | MST_NOW_PHASE, MST_LOW) == (MST_DO_LOW | MST_DO_PHASE) && MstPlan(L | MST_NOW_LOW, MST_LOW) == 0);
     CHECK(MstPlan(L | D | MST_NOW_PHASE, MST_LOW) == (MST_DO_HOLD | MST_DO_LOW | MST_DO_PHASE));  // his change of phase must not cost him the realm
 }
+static void Fire(void) {  // a phase that comes at any health (Rodrigo): only his own move, his health stays
+    const int L = MST_NOW_LIVE, F = MST_NOW_PHASE | MST_NOW_FREE;
+    CHECK(MstPlan(L | F, MST_LOW) == MST_DO_PHASE && MstPlan(L | F | MST_NOW_LOW, MST_LOW) == 0 && MstPlan(L | F, MST_ALL) == 0);
+    memset(&g_mst, 0, sizeof g_mst);
+    Load("7\t0x4E20\t2\t4\t0\t0\t0\tblast\r\n7\t0x4E22\t0\t3\t5\t0\t0\tFire phase\r\n7\t0x4E25\t0\t5\t5\t0\t0\t\r\n", 0);
+    CHECK(MstIsAttack(7, 0x4E20) && !MstIsAttack(7, 0x4E22) && !MstIsAttack(8, 0x4E20) && !g_mst.r[2].phase && !MstHidden(&g_mst.r[0]));
+    Actor* b = &A[2]; b->hp = b->top = 1000; g_slot_act[2] = (uint64_t)b; g_slot_chr[2] = 7;
+    CHECK(MstPhaseAction(&g_mst, 7) == 0x4E22 && MstNow((uint64_t)b, 7) == (L | F));
+    b->hp = 100; CHECK(MstNow((uint64_t)b, 7) == (L | F));  // low health is not that phase
+    b->hp = 800; g_mst_ask = (LONG64)7 << 8 | MstPlan(MstNow((uint64_t)b, 7), MST_LOW); Tick(10); CHECK(b->act == 0x4E22 && b->hp == 800);
+    MstSee(2, (uint64_t)b, 7, 0x4E22); CHECK(MstNow((uint64_t)b, 7) == (L | F | MST_NOW_LOW));
+    g_slot_act[2] = 0; memset(&g_mst, 0, sizeof g_mst); memset(g_mst_life, 0, sizeof g_mst_life); memset(b, 0, sizeof *b);
+}
 static void Counts(void) {
     for (int i = 0; i < 3; ++i) { A[i].hp = A[i].top = 1000; }
     A[0].realm = 1;
@@ -153,9 +166,16 @@ static void Shipped(const char* path) {
     const int n = MstLoadText(&g_mst, t, 0);
     CHECK(n == lines - 2 && n == g_mst.n && n < 3000);  // all but the comment and the header, no move twice, room for what the player sees
     CHECK(MstPhaseAction(&g_mst, 810814) != 0);  // Demon of Pride
+    // Rodrigo: his fire phase, its moves, and the attacks the game files as movement
+    const uint32_t R = 478923; const int c = MstFind(&g_mst, R, MstPhaseAction(&g_mst, R));
+    CHECK(c >= 0 && g_mst.r[c].id == 0x4E35 && g_mst.r[c].phase == MST_PHASE_FREE && !strcmp(g_mst.r[c].name, "Fire phase"));
+    static const uint16_t fire[] = {0x55F0, 0x5604, 0x5607, 0x59D8, 0x59D9, 0x61A8, 0x1911, 0x5726}, sword[] = {0x5208, 0x5212, 0x521C};
+    for (int i = 0; i < 8; ++i) { const int k = MstFind(&g_mst, R, fire[i]); CHECK(k >= 0 && MstUsedIn(&g_mst.r[k], MST_LOW) && !MstUsedIn(&g_mst.r[k], MST_NORMAL)); }
+    for (int i = 0; i < 3; ++i) { const int k = MstFind(&g_mst, R, sword[i]); CHECK(k >= 0 && MstUsedIn(&g_mst.r[k], MST_NORMAL) && !MstUsedIn(&g_mst.r[k], MST_LOW)); }
+    CHECK(MstIsAttack(R, 0x59D9) && MstIsAttack(R, 0x59D8) && MstIsAttack(R, 0x5604) && !MstIsAttack(R, 0x5208));
 }
 int main(int argc, char** argv) {
-    Table(); Plans(); Counts(); Match(); SaveIt(); Key();
+    Fire(); Table(); Plans(); Counts(); Match(); SaveIt(); Key();
     if (argc > 1) Shipped(argv[1]);
     printf("move_states_test: %s\n", fails ? "FAILED" : "PASS");
     return fails != 0;

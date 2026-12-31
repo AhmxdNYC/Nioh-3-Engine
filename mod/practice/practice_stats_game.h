@@ -241,8 +241,10 @@ static __attribute__((noinline)) float PstKiScale(uint64_t K, float amt, uint64_
 // then the KiLog snapshot right before the game's call) and the KiLog hit line (OBSERVE). The meters are Combat users themselves.
 static float g_kl_c0, g_kl_s0; static int g_kl_on;  // KiLog snapshot of this hit (game thread)
 static void TrKiScale(void* ctx, N3CbKiHit* h) { (void)ctx; h->amt = PstKiScale(h->K, h->amt, h->hit, h->attacker); }
+static void TrKiPre(void* ctx, N3CbKiHit* h) { (void)ctx; if (g_dmgx > 1) h->flags |= N3CB_HIT_NO_SCORE; }
 static void TrKiAdjust(void* ctx, N3CbKiHit* h) {
     (void)ctx;
+    if (g_dmgx > 1) h->amt = DmgxScaleKi(h->amt, g_dmgx, (h->flags & N3CB_HIT_ATK_PLAYER) != 0, (h->flags & N3CB_HIT_VIC_PLAYER) != 0);
     h->amt = BvKiDmgFloor(h->K, h->amt);  // #127382: delayed infinite boss Ki, no break from small hits
     g_kl_on = g_pst.v[PS_KI_LOG] && g_pst_live && KfBossSlot(h->K) >= 0;  // user #23013 KiLog: one line per Ki-damage hit on a Training boss
     if (g_kl_on) { __try { g_kl_c0 = *(volatile float*)(h->K + 0x14); g_kl_s0 = *(volatile float*)(h->K + 0x60); } __except (EXCEPTION_EXECUTE_HANDLER) { } }
@@ -392,6 +394,7 @@ static __attribute__((noinline)) void PstHoldBreak(int s, int on) {
 static void DrTick(int on); static void DrFail(void);  // darkrealm_game.h
 static void BnTick(int live);  // human 2026-12-03 boss HP / Ki numbers (boss_numbers_game.h)
 static void BhkTick(int live);  // human 2026-12-03 boss action keyboard shortcuts (boss_hotkeys_game.h)
+static void DmgxTick(void);  // boss_ai/boss_hotkeys_game.h
 static void AssistCtxTick(void);  // assist_ctx_game.h: the assists as Core ctx keys (Boss Rush records)
 static void ReportCtxTick(void);  // training/report_ctx_game.h: report state as Core ctx keys (EngineFix crash report)
 #include "../common/ap_status_read.h"
@@ -480,6 +483,7 @@ static void PstTick(void) {
     if (live != g_pst_live) { InterlockedExchange(&g_pst_live, live); InterlockedExchange(&g_pst_logs, 0); g_pst_kiSeen = 0; InterlockedExchange(&g_kl_lines, 0); InterlockedExchange(&g_kf_logs, 0); }
     KfRefresh(live);  // user #23013: Training boss Ki structs for the floor hook / KiLog
     __try { BnTick(live); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // human 2026-12-03 boss HP / Ki numbers (read only)
+    __try { DmgxTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
     __try { BhkTick(live); } __except (EXCEPTION_EXECUTE_HANDLER) { }  // human 2026-12-03 boss action keyboard shortcuts
     if (g_pst.v[PS_PLAYER_INF_SOUL]) PstPlayerSoul();  // pc #57367: everywhere (the Style Meter counts soul core uses itself)
     else memset(g_soul_have, 0, sizeof g_soul_have);

@@ -10,7 +10,7 @@ def cut(a, b):
     return s[i:s.index(b, i)]
 
 
-code = cut('static void FzKeys(void) {', '// Our stop request, thread-safe') + cut('enum { BHK_REPEAT = 0', 'static LONG g_bhk_req;') + 'static LONG g_bhk_req;\n' \
+code = cut('static void FzKeys(void) {', '// Our stop request, thread-safe') + cut('enum { BHK_REPEAT = 0', '#define BHK_ANYWHERE') + cut('#define BHK_ANYWHERE', 'static LONG g_bhk_req;') + 'static LONG g_bhk_req;\n' \
     + cut('static void BhkKeys(void) {', 'static int BhkFirstSlot(void)')
 pump = cut('uint64_t h_pump(', 'return o_pump(')
 assert pump.index('FzTick();') > 0 and pump.index('BhkKeys();') < pump.index('PstTick();'), 'both are asked for in every pump tick'
@@ -71,8 +71,8 @@ int main(void) {
     g_menu = 1; for (int k = 0; k < BHK_N; ++k) assert(!Boss(kBhkIni[k])); assert(!Boss(0));  // typed in the menu
     g_mlk_open = 1; for (int k = 0; k < BHK_N; ++k) assert(Boss(kBhkIni[k]) == (k == BHK_MOVES ? 1 << k : 0)); g_menu = g_mlk_open = 0;  // its own menu: it closes it
     g_pst_live = 0; assert(Boss("KeyMoveList") == 1 << BHK_MOVES); g_cfg_mlk = 0;   // also in the game's own fights
-    g_pst_live = 0; for (int k = 0; k < BHK_N; ++k) assert(Boss(kBhkIni[k]) == (k == BHK_NUMBERS ? 1 << k : 0) && g_asked == 1);
-    g_cfg_cd_all = 1; assert(Boss("PlayerKeyCantDie") == 1 << BHK_CANTDIE && g_asked == 2);
+    g_pst_live = 0; for (int k = 0; k < BHK_N; ++k) assert(Boss(kBhkIni[k]) == (k == BHK_NUMBERS || k == BHK_DMGX || k == BHK_FBRESET || k == BHK_STILL ? 1 << k : 0) && g_asked == 4);  // these four with no session too
+    g_cfg_cd_all = 1; assert(Boss("PlayerKeyCantDie") == 1 << BHK_CANTDIE && g_asked == 5);
     puts("PASS: practice keys");
     return 0;
 }

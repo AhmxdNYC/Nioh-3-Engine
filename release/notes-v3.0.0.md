@@ -14,6 +14,13 @@ Mod Forge is a new program in this version. If your Mod Forge says "Forge downlo
 - **Boss Rush difficulties**: Default is the plain game. On Veteran, Demon and Nightmare the boss changes between slower, normal and faster stretches, and his Ki bar shows which one is on. Green is your opening. You can change every value, also during a fight.
 - **Boss Rush: random weather** for each fight of a run, on the Mod Combos tab. Off at first.
 - **Training**: go to boss arenas, also empty ones, add any enemy or boss beside you, let a boss repeat one move, and set enemy health in the Dojo missions. There are switches for infinite health and Ki and for Arts Proficiency that never ends. Offline only.
+- **From v2.0.30, by Zack7214:**
+  - **Combo repeat**: a boss plays his whole combo by himself, again and again. Rodrigo's combos are on his Move chains page. **Shift + 2** repeats a boss's whole last chain; press it again within 2 seconds for the one before, later to turn it off.
+  - **Rodrigo's fire phase**: its moves have their own filter on his Move list page, with a row to start the phase now. Shift + M opens the page once you turn on Quick Move-List Hotkey (Active bosses).
+  - **Start before the boss gate**: begin 3 m outside the gate and walk in. 14 bosses have such a place, once you have beaten them; the others start at the shrine. Off at first.
+  - **Shift + P** starts a fight again right away. Outside a fight it turns Instant Retry on or off.
+  - **Shift + J**: your damage x100, on or off. Offline only, off at every game start; the Style Meter pauses meanwhile.
+  - **Normal death in boss fights**, on the Fight options page: on, you die as in the game and wake at the shrine. Off at first: in Training the round starts again in the arena.
 - **Combat Flow**: break off your attacks with a dodge, Mist or a block, each with its own switch. A third weapon for each style shows as a third diamond in the game's own display.
 - **Combat Colors**: your own colours for slashes, Ki Pulse, Martial Arts, Guardian Spirit attacks, talismans, after images and more. All off at first.
 - **Heavier Movement**: jumps and air attacks take less time, the jump height stays. All sliders start at the game's own values.
@@ -29,6 +36,9 @@ Mod Forge is a new program in this version. If your Mod Forge says "Forge downlo
 - Works on game version 3.01.01.
 - Beating or restarting a boss fight right after your defeat could crash the game.
 - Infinite health and Can't die: no more falling down as if dead after a hit that would have killed you.
+- Style Meter: Burst Counters against red attacks that can be blocked count as Burst Counters (Zack7214).
+- Repeat move: the delay counts from the real end of the move and is 2 seconds at first; a delay you set stays (Zack7214).
+- A boss the mod lost after a new round is picked up again (Zack7214).
 - Dying in a Boss Rush fight no longer costs your Amrita.
 - Soul core damage and transform damage work without Training and have their own tab.
 - Bosses your game version does not have are grey in every list and say why.
@@ -37,6 +47,7 @@ Mod Forge is a new program in this version. If your Mod Forge says "Forge downlo
 ### Notes
 - At the first start you are asked once, in the game or in Mod Forge, whether crash and bug data may be shared. Nothing is sent before you say yes, and closing the question means no. Reports are public on GitHub; the zip with your logs stays private. You can change it at any time.
 - Not in this version: Roguelike and Enemy Encounters. They are still in the works.
+- Two options of v2.0.29 are not in this version: NativeBossRoutes and the Depths test boss row.
 - Play offline. Bosses, enemies and arenas of a DLC need that DLC.
 
 ### Which file?

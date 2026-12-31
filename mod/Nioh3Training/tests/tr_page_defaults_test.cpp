@@ -89,6 +89,7 @@ bool N3MoveProtected(uint32_t id) { return id == 0; }
 int N3MoveCat(const N3Move* m) { return m->cat; }
 bool MoveRepeating(const N3Move& m) { return m.repeat; }
 int MoveAllowed(const N3Move& m) { return m.allowed; }
+bool RepeatIsOne(uint32_t) { return true; }
 bool SeqHead(uint32_t chr, uint32_t id) { for (auto& m : kN3Moves) if (m.chr == chr && m.id == id) return m.sequence; return false; }
 // Dojo practice page (training/menu/dojo_page_menu.h), the real rows on a stub of its two calls
 constexpr uint32_t cWhite = 1, cGray = 2, cDim = 3, cGreen = 4;
@@ -146,7 +147,7 @@ int main() {
     reset(uBossVitals); matchHeld = true; CHECK(did(4) && vitals[0] == 0 && vitals[1] == 0);
     // Boss X: a Training boss waits again (stance 1), a Boss Match boss fights (stance 0); repeat off, aggro off, gap 1 s
     reset(uBoss); CHECK(did(4));
-    CHECK(has(7, 123, 0, 0) && has(8, 3, 1, 0) && has(9, 3, 0, 0) && has(10, 123, 1000, 1) && calls.size() == 4);
+    CHECK(has(7, 123, 0, 0) && has(8, 3, 1, 0) && has(9, 3, 0, 0) && has(10, 123, 2000, 1) && calls.size() == 4);
     reset(uBoss); sessionMode = 1; CHECK(did(3)); reset(uBoss); sessionMode = 1; stance = 3; CHECK(did(4) && has(8, 3, 0, 0));
     // the boss of a match that runs as its own mission fights, whoever started it
     reset(uBoss); matchHeld = true; stance = 2; CHECK(did(4) && has(8, 3, 0, 0));

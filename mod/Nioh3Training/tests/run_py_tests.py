@@ -21,6 +21,7 @@ TESTS = [
     "fight_resolved_test.py",
     "kill_ends_session_test.py",
     "live_delete_test.py",
+    "lost_boss_wiring_test.py",
     "menu_pause_presence_test.py",
     "native_entry_box_data_test.py",
     "native_entry_identity_test.py",
@@ -45,6 +46,7 @@ NOT_HERE = {
     "run_code_ready.py": "own suite Training:run_code_ready",
     "run_owned_registry_tests.py": "own suite Training:run_owned_registry_tests",
     "exports_test.py": "build.bat",
+    "chain_repeat_wiring_test.py": "build.bat",
     "test_anybuild_patterns.py": "build.bat + own suite",
     "training_source.py": "library: the tests here import it",
 }

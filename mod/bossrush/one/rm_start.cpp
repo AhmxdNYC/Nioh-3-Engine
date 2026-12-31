@@ -169,6 +169,21 @@ bool ApplyLiveSetting(int index, bool log) {
     return true;
 }
 
+std::atomic<int> g_gateStart{-1};
+bool GateStartOn() {
+    int v = g_gateStart.load();
+    if (v < 0) { v = IniInt(L"Rematch", L"GateStart", 0) != 0; g_gateStart.store(v); }
+    return v != 0;
+}
+bool GateStartNow(int row) { return GateStartOn() && g_cfg.fightWarp && WarpOk() && row >= 0 && (size_t)row < Rows().size() && rcore::GatePointOf(Rows()[(size_t)row]).ok; }
+void GateStartToggle() {
+    const bool on = !GateStartOn();
+    g_gateStart.store(on);
+    const wchar_t* ini = IniPath();
+    const bool saved = ini && ini[0] && WritePrivateProfileStringW(L"Rematch", L"GateStart", on ? L"1" : L"0", ini);
+    Log("Rematch: start before the boss gate %s%s", on ? "ON" : "OFF", saved ? "" : " (not saved: the ini cannot be written)");
+}
+
 // ---- what other files may read ----
 namespace at {
 uintptr_t MissionCleared() { return F_CLEARED; }

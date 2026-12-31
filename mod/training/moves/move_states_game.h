@@ -53,13 +53,24 @@ static void MstSave(DWORD now) {
     HANDLE h = t ? CreateThread(0, 0, MstSaveThread, t, 0, 0) : 0;
     if (h) CloseHandle(h); else { free(t); InterlockedExchange(&g_mst_saving, 0); }
 }
+// auto_moves_game.h, when it reads his moves: the game files this attack of his as movement
+static int MstIsAttack(uint32_t chr, uint32_t id) {
+    AcquireSRWLockShared(&g_mst_lock);
+    const int i = MstFind(&g_mst, chr, id), yes = i >= 0 && g_mst.r[i].phase == MST_PHASE_ATTACK;
+    ReleaseSRWLockShared(&g_mst_lock);
+    return yes;
+}
 static int MstPhase(uint64_t a) { for (int i = 0; i < KB_MAX; ++i) if (g_mst_life[i].a == a) return g_mst_life[i].phase; return 0; }
 static int MstNow(uint64_t a, uint32_t chr) {  // MST_NOW_*
     uint64_t hc = 0, hm = 0; int now = MST_NOW_LIVE;
     if (!a || !ActorHp(a, &hc, &hm) || !hc || !hm) return 0;
     __try { if (DrIsOn(a)) now |= MST_NOW_DARK | MST_NOW_REALM; } __except (EXCEPTION_EXECUTE_HANDLER) { }
     if (AbActorRealm(a) == 1) now |= MST_NOW_REALM;
-    if (MstPhaseAction(&g_mst, chr)) now |= MST_NOW_PHASE | (MstPhase(a) ? MST_NOW_LOW : 0);
+    const uint32_t change = MstPhaseAction(&g_mst, chr);
+    if (change) {
+        const int i = MstFind(&g_mst, chr, change);
+        now |= MST_NOW_PHASE | (MstPhase(a) ? MST_NOW_LOW : 0) | (i >= 0 && g_mst.r[i].phase == MST_PHASE_FREE ? MST_NOW_FREE : 0);
+    }
     else if (hc * 100 <= hm * MST_LOW_PCT) now |= MST_NOW_LOW;
     return now;
 }
@@ -79,7 +90,7 @@ static void MstSee(int s, uint64_t a, uint32_t chr, uint32_t id) {
         if (r) InterlockedExchange(&g_mst_dirty, 1);
     }
     const int i = MstFind(&g_mst, chr, id);
-    if (i >= 0 && g_mst.r[i].phase == MST_PHASE_CHANGE) g_mst_life[s].phase = 1;
+    if (i >= 0 && MstChange(&g_mst.r[i])) g_mst_life[s].phase = 1;
 }
 static void MstHoldEnd(const char* why) {
     if (g_mst_hold.chr) Log("MOVE STATES: the Dark Realm of boss %u is his own again (%s), entered again %d time(s)", g_mst_hold.chr, why, g_mst_hold.n);

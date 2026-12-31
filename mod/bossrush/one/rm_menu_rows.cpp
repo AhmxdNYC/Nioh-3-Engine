@@ -160,6 +160,7 @@ int ItemsBase(int* out, int cap) {
                 return n;
             }
             add(kItShrine + UiBoss());
+            if (Live() && rcore::GatePointOf(Rows()[(size_t)UiBoss()]).ok) add(kItGateStart);
             if (Rows()[(size_t)UiBoss()].route != rcore::kE) {  // a Picture Scroll has no boss rules
                 if (Live()) { add(kItTier); add(kItRhythm); add(kItJourney); }  // the Journey before the start only: inside a fight it cannot change
                 AddBossFightItems(add);
@@ -234,6 +235,7 @@ static bool UiFillRowRules(UiAdd& add, const int* it, int i, bool sel, const cha
         const bool pending = NativeGateMission() && LvSyncNeedsLoad();  // this fight was loaded with the other choice
         add(sel ? cWhite : cGray, sel, "%s %-24s < %s >%s", mk, "Level Sync:", on ? "On" : "Off", pending ? " (not in this fight)" : "");
     }
+    else if (it[i] == kItGateStart) add(sel ? cWhite : GateStartOn() ? cGreen : cGray, sel, "%s    Start before the boss gate: %s", mk, GateStartOn() ? "ON" : "OFF");
     else if (it[i] == kItTier) {
         const char* why = HostTierWhy();
         add(sel ? cWhite : HostTierNow() && !why ? cOrange : cGray, sel, "%s %-24s < %s >%s%s%s", mk, "Difficulty:", HostTierName(), why ? " (not used: " : "", why ? why : "", why ? ")" : "");
@@ -292,6 +294,7 @@ static void UiFillRowList(UiAdd& add, const int* it, int i, bool sel, const char
         const uint32_t c = stt == 2 && !why ? (!strcmp(r.fightConf, "high") ? cGreen : !strcmp(r.fightConf, "medium") ? cYellow : cOrange) : cDim;
         if (stt != 2) add(sel ? cWhite : cDim, sel, "%s    Shrine before the boss   - not beaten on this journey", mk);
         else if (why) add(sel ? cWhite : c, sel, "%s    Shrine before the boss   - %s", mk, why);
+        else if (GateStartNow(srow)) add(sel ? cWhite : c, sel, "%s    Before the boss gate   (walk in to start the fight)", mk);
         else add(sel ? cWhite : c, sel, "%s    Shrine before the boss   %s, %d m   [%s]", mk, r.fightKind, r.fightDist, r.fightConf);
         }
     } else if (it[i] >= kItFight) {
@@ -371,6 +374,7 @@ static bool UiFillFooterRules(char* footer, size_t nf, int item) {
     else if (item == kItReturnHome && NativeGateMission()) snprintf(footer, nf, "Return to where you were before this fight.");
     else if (item == kItReturnHome) snprintf(footer, nf, "%s", n3cat::kReturnHelp);
     else if (item == kItLevelSync) snprintf(footer, nf, "Level Sync Off or On is written before the mission load. It does not change a fight that is already loaded. Saved.");
+    else if (item == kItGateStart) snprintf(footer, nf, "ON: the row above puts you 3 m before the gate instead of at the shrine. Walk in and the fight starts as in the game. Beaten bosses only. Saved.");
     else if (item == kItTier) snprintf(footer, nf, "%s", HostTierHelp());
     else if (item == kItRhythm) snprintf(footer, nf, "%s", HostRhythmHelp());
     else if (item == kItJourney) snprintf(footer, nf, "%s", MenuMsg()[0] ? MenuMsg() : "The Journey the fight runs on. Only Journeys this save has unlocked, started outside a mission. A mission you have not cleared on that Journey never counts as cleared. Not saved.");
@@ -400,6 +404,7 @@ static void UiFillFooterList(char* footer, size_t nf, int item, int n) {
         const Row& r = Rows()[(size_t)(item - kItShrine)];
         const char* why = CanShrine(item - kItShrine);
         if (why) snprintf(footer, nf, "%s. B back.", why);
+        else if (GateStartNow(item - kItShrine)) snprintf(footer, nf, "%s: starts the mission and puts you 3 m before the gate. Walk in to start the fight. A start, B back.", r.mission[0] ? r.mission : r.name);
         else snprintf(footer, nf, "%s: starts the mission at start point %u (%s, %d m from the boss, %s confidence). A start, B back.",
                  r.mission[0] ? r.mission : r.name, r.fightStart, r.fightKind, r.fightDist, r.fightConf);
     } else if (item >= kItFight) {

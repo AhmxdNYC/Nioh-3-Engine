@@ -55,6 +55,7 @@ enum{N3TRIP_BOSS_MATCH=1,N3TRIP_TRAINING=2};  // shared/abi/trips_abi.h
 static void TripLabelSend(int,int,int,bool){}  // Trips tool label, not under test
 static bool CoverReady(){return false;}
 static void BeginHostedFight(int,void*,char*,size_t){assert(false);}
+static bool GateStartNow(int){return false;}  // gate_start_calc.h: test_native_attempt.py
 static void Post(int,int,const char*);
 '''
 code=pick('ClearedNow UnbeatenArm VetoClear VetoProgress CanMatchArena ActRouteConfirmText ActBossRoute')

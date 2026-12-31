@@ -74,6 +74,8 @@ ULONGLONG g_gateDue = 0;     // when to request it (landing + 1 s, after the are
 bool g_fightByMission = false;                   // exit detection on mission state +28h (seen == the mission after the load)
 bool g_fightLoading = false;
 int g_fightLoads = 0;
+bool g_fightGate = false;        // "Start before the boss gate": the warp after the load goes to g_gatePt
+rcore::GatePoint g_gatePt;
 bool g_fightWarp = false;        // "Fight now (in the arena)": warp after the load
 bool g_warpPending = false;      // a warp is due once the mission is idle (load done, player, no fight)
 ULONGLONG g_warpDue = 0;
@@ -128,6 +130,7 @@ void ToIdle(const char* why, bool normalExit) {
     g_fightByMission = g_fightLoading = false;
     g_fightLoads = 0;
     g_fightWarp = g_warpPending = false;
+    g_fightGate = false;
     g_warps = 0;
     if (g_fightRow >= 0) { g_lastFightRow = g_fightRow; g_lastFightEnd = Ms(); }
     g_fightRow = -1;
@@ -195,6 +198,10 @@ static void ExecDirectArmFight(int row, const Row& r, uint32_t start, bool warp,
     g_fightLoads = 0;
     g_fightRow = row;
     g_fightWarp = warp && !r.atFight && r.arenaOk && Config().fightWarp && WarpOk();
+    g_gatePt = rcore::GatePointOf(r);
+    g_fightGate = !warp && GateStartOn() && g_gatePt.ok && Config().fightWarp && WarpOk();
+    if (!warp && GateStartOn() && !g_fightGate)
+        Log("Rematch: F %s: no start before the gate (%s): at the shrine", r.id, !g_gatePt.ok ? g_gatePt.why : !Config().fightWarp ? "[Rematch] FightNowWarp = 0" : WarpWhy());
     EdGateArm(r, warp);
     g_warpPending = false;
     g_warps = 0;
@@ -204,6 +211,10 @@ static void ExecDirectArmFight(int row, const Row& r, uint32_t start, bool warp,
         Log("Rematch: F %s: arena warp armed: %.0f %.0f %.0f yaw %.0f (%s, %s) after the load", r.id, r.arena[0], r.arena[1], r.arena[2], r.arena[3],
             r.arenaSrc, r.arenaConf);
     EdSpawnArm(r, start, warp);
+    if (g_fightGate) {  // after EdSpawnArm: the start point stays the game's
+        g_fightWarp = true;
+        Log("Rematch: F %s: warp to the gate armed: %.0f %.0f %.0f yaw %.0f, %.1f m from the start point", r.id, g_gatePt.at[0], g_gatePt.at[1], g_gatePt.at[2], g_gatePt.at[3], g_gatePt.fromStart);
+    }
     TeleReset();
     if (g_fastLoad && IniInt(L"Rematch", L"TeleportFastLoad", 1)) {
         ExecDirectTeleportArm(row, r, t);
@@ -358,6 +369,16 @@ void DoWarp(const Snap& s, ULONGLONG t) {
     float before[4] = {}, after[4] = {};
     if (!PlayerPos(before)) return;  // the controller is not readable yet: try next frame
     g_warpPending = false;
+    if (g_fightGate) {
+        const int rc = CallWarp(g_gatePt.at[0], g_gatePt.at[1], g_gatePt.at[2], g_gatePt.at[3]);
+        PlayerPos(after);
+        ++g_warps;
+        Log("Rematch: F %s: warp #%d to the gate -> %s (step %d); player %.0f %.0f %.0f -> %.0f %.0f %.0f, %s the trigger box", r.id, g_warps, rc == 0 ? "ok" : rc == 1 ? "NO PLAYER" : "EXCEPTION",
+            WarpStep(), before[0], before[1], before[2], after[0], after[1], after[2], rcore::InTriggerBox(r, after) ? "INSIDE" : "outside");
+        if (rc != 0) ToastF(cRed, 8000, "The warp to the gate failed (see the log); you are at the shrine");
+        else ToastF(cGreen, 7000, "Before the gate of %s: walk in to start the fight", r.name);
+        return;
+    }
     const int rc = CallWarp(r.arena[0], r.arena[1], r.arena[2], r.arena[3]);
     PlayerPos(after);
     ++g_warps;

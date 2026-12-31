@@ -10,7 +10,7 @@ static int PhSurviveApply(uint64_t hp, int dmg);
 // dmg = what is written if the hit goes on, lands = what it takes in the end. Returns the damage to go on with.
 static int BrsHit(uint64_t player, uint64_t hp, int dmg, int lands, const char* where) {
     uint64_t cur = 0;
-    if (!g_brs_live || dmg <= 0 || !Rd64(hp + 0x20, &cur) || !BrsLethal(cur, lands) || PlayerNativeHazard(player)) return dmg;
+    if (!g_brs_live || g_cfg_normal_death || dmg <= 0 || !Rd64(hp + 0x20, &cur) || !BrsLethal(cur, lands) || PlayerNativeHazard(player)) return dmg;
     const int d = PhSurviveApply(hp, lands);
     if (d < 0) return dmg;  // already dead
     InterlockedExchange(&g_brs_beaten, 1);

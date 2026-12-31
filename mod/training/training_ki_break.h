@@ -136,6 +136,7 @@ static void AiDecTick(uint64_t actor, uint64_t algo, uint64_t ctrl, uint32_t chr
     Log("%s", line);
 }
 #include "moves/move_states_game.h"  // in which state a boss uses a move
+static void MvPlanSeen(uint64_t a, uint32_t chr, uint64_t ai, uint32_t id, int started, DWORD now);  // moves/move_combo.h: which plan started which action
 static __attribute__((noinline)) void ActLogTick(void) {
     if (!g_cfg_actlog) return;
     DWORD now = GetTickCount(); if (now - g_al_lastTick < 40) return; g_al_lastTick = now;
@@ -155,6 +156,7 @@ static __attribute__((noinline)) void ActLogTick(void) {
         if (g_alw[s].valid) {
             int b = AlSlot(chr, g_alw[s].id); if (b >= 0) { g_al[b].samples++; g_al[b].ms += now - g_alw[s].seen; }
         }
+        MvPlanSeen(a, chr, ai, id, g_alw[s].valid && g_alw[s].id != id, now);
         if (!g_alw[s].valid || g_alw[s].id != id) {
             int b = AlSlot(chr, id); if (b >= 0) g_al[b].entries++;
             if (g_alw[s].valid) MoveDoneLog(chr, g_alw[s].id, id, now - g_alw[s].t);
@@ -172,6 +174,7 @@ static __attribute__((noinline)) void ActLogTick(void) {
 static void AgSeqFace(uint64_t st);  // aggro.h, user #14546: a Stand-still sequence boss faces the player before its head is forced
 #define MV_PREFORCE(st) AgSeqFace(st)
 #include "moves/move_toggle.h"
+#include "moves/move_combo_hold.h"  // a combo under Stand still
 static void IhNativeAi(uint64_t actor, int on) { ((void (*)(uint64_t))(on ? GrFn(0x66982C) : GrFn(0x668D74)))(actor); }
 static uint32_t IhReadAction(uint64_t ctrl) { return ((uint32_t (*)(uint64_t))GrFn(0x358528))(ctrl); }
 #include "ih_alive.h"

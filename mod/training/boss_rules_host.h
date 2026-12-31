@@ -9,6 +9,7 @@ static int TrRuleGet(int rule) {
     if (rule == N3_BR_BOSS_INF) return g_cfg_run_inf;
     if (rule == N3_BR_INF_HEALTH) return g_cfg_cantdie;
     if (rule == N3_BR_INSTANT_RESET) return g_cfg_brs;
+    if (rule == N3_BR_NORMAL_DEATH) return g_cfg_normal_death;
     return rule >= N3_BR_INF_KI && rule <= N3_BR_DARK_REALM ? Nioh3Training_PracticeStatGet(kTrRulePs[rule - N3_BR_INF_KI]) : -1;
 }
 static int TrRuleSet(int rule, int value, int dir) {
@@ -23,6 +24,7 @@ static int TrRuleSet(int rule, int value, int dir) {
     }
     if (rule == N3_BR_INF_HEALTH) return Nioh3Training_SetPlayerCantDie(!dir ? value : (g_cfg_cantdie + (dir > 0 ? 1 : 2)) % 3, 1);
     if (rule == N3_BR_INSTANT_RESET) return BrsSet(dir ? !g_cfg_brs : value);
+    if (rule == N3_BR_NORMAL_DEATH) return DmSet(dir ? !g_cfg_normal_death : value);
     if (rule < N3_BR_INF_KI || rule > N3_BR_DARK_REALM) return -1;
     const int ps = kTrRulePs[rule - N3_BR_INF_KI];
     return Nioh3Training_PracticeStatSet(ps, dir ? PstStep(ps, Nioh3Training_PracticeStatGet(ps), dir) : value, 1);
@@ -33,7 +35,7 @@ static uint64_t TrRuleBits(void) {  // what Training can do right now
     uint64_t b = (1ull << N3_BR_OWN) - 1;
     for (int r = N3_BR_INF_HEALTH; r <= N3_BR_DARK_REALM; ++r) if (r != N3_BR_BOSS_SPEED || !PstBossMatchOn()) b |= N3_BR_BIT(r);  // a match and a run have their own speed
     if (g_brs_can >= 0) b |= N3_BR_BIT(N3_BR_INSTANT_RESET);  // boss_reset.h: on this game version
-    return b | N3_BR_BIT(N3_BR_BOSS_INF);
+    return b | N3_BR_BIT(N3_BR_BOSS_INF) | N3_BR_BIT(N3_BR_NORMAL_DEATH);
 }
 static const N3BossesApi* TrRules(void) {  // NULL = no Bosses tool with the Fight options (yet)
     static const N3BossesApi* api; static DWORD at;

@@ -234,7 +234,8 @@ static int PlayerSetNoDeath(int on) {  // Character::SetNoDeath (VM 239711C): ms
     }
     g_tr.nodeath = g_tr_nodeath_now = on; g_nd_char = on ? PlayerChar() : 0; Log("TRAIN player NoDeath %d (wrapper %p)", on, (void*)w); return 1;
 }
-static int TrNoDeath(void) { return g_cfg_tr_nodeath || g_cfg_session_nodeath; }  // user #14147
+#include "player/death_mode.h"
+static int TrNoDeath(void) { return DmNoDeath(g_cfg_tr_nodeath, g_cfg_session_nodeath, g_cfg_normal_death, g_rf.session); }  // user #14147
 #include "player/player_hp.h"  // user #14267: Infinite health decision (PhDecide)
 // human 2026-12-18 Can't die everywhere (player_hp.h PhEffMode / PhCantDieKeyOk). Online state from the game's own check 85930
 // (mov rax,[rip+x]; test rax,rax; jz; cmp dword [rax+34h],1; sete al; ret), same as extra_weapons_game.h EwOnline (1 or 2 = online).

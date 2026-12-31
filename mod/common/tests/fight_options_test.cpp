@@ -28,7 +28,7 @@ int main() {
     t.rule = TRule; t.rule_set = TSet; t.rules_ready = TReady; t.rules_host = THost; t.rules_carry = TCarry; t.rules_fix = TFix;
     const auto defaults = [] { for (const auto& r : fightopt::kRows) g_v[r.rule] = r.def; };
     defaults();
-    g_ready = ~(uint64_t)0 & ~N3_BR_BIT(N3_BR_INSTANT_RESET);
+    g_ready = ~(uint64_t)0 & ~N3_BR_BIT(N3_BR_INSTANT_RESET) & ~N3_BR_BIT(N3_BR_NORMAL_DEATH);  // an older Training: neither row
     fightopt::Set rush{&t, 1, &GearSet, true, false}, practice{&t, 1, &GearSet, false, true};
     bool dim; char msg[200];
     const int I = fightopt::kItem;
@@ -43,6 +43,7 @@ int main() {
     CHECK(Text(rush, N3_BR_COMBO_MS, &dim) == "> No-Grapple Finish Delay: < 1.0 s >" && !dim);
     defaults(); g_v[N3_BR_FINAL_BLOW] = 0; CHECK(Text(rush, N3_BR_DEATH_ANIM, &dim) == "> Boss death animation: OFF   (final blow is off)" && dim);
     defaults(); g_ready |= N3_BR_BIT(N3_BR_INSTANT_RESET); CHECK(In(Rows(rush), I + N3_BR_INSTANT_RESET)); g_ready &= ~N3_BR_BIT(N3_BR_INSTANT_RESET);
+    CHECK(!In(Rows(rush), I + N3_BR_NORMAL_DEATH)); g_ready |= N3_BR_BIT(N3_BR_NORMAL_DEATH); CHECK(Rows(rush).back() == I + N3_BR_NORMAL_DEATH && Text(rush, N3_BR_NORMAL_DEATH, &dim) == "> Normal death in boss fights: OFF" && !dim); g_ready &= ~N3_BR_BIT(N3_BR_NORMAL_DEATH);
     { fightopt::Set s = rush; s.gear = -1; CHECK(!In(Rows(s), fightopt::kItGear)); }
     // the run says what its records do with it, on the "You" rows only
     CHECK(strstr(fightopt::Group(rush, I + N3_BR_DAMAGE), "assisted") && !strcmp(fightopt::Group(practice, I + N3_BR_DAMAGE), "You") && !strcmp(fightopt::Group(rush, I + N3_BR_LOOT), "Rules"));
@@ -68,7 +69,7 @@ int main() {
     CHECK(Text(rush, N3_BR_BOSS_INF, &dim) == "> Boss infinite health: OFF" && !dim && fightopt::Change(rush, I + N3_BR_BOSS_INF, 0, msg, sizeof msg) && g_v[N3_BR_BOSS_INF] == 1);
     // reset: every rule of the page, the speed only where it is on the page
     g_ready = all; for (int& x : g_v) x = 777;
-    CHECK(fightopt::Differ(rush) == fightopt::kRowN - 1 - !(all & N3_BR_BIT(N3_BR_INSTANT_RESET)) && !fightopt::Reset(rush) && g_v[N3_BR_LOOT] == 0 && g_v[N3_BR_FINAL_BLOW] == 1 && g_v[N3_BR_FINAL_BLOW_MS] == 6000 && g_v[N3_BR_BOSS_DAMAGE] == 100 && g_v[N3_BR_BOSS_SPEED] == 777);
+    CHECK(fightopt::Differ(rush) == fightopt::kRowN - 1 - !(all & N3_BR_BIT(N3_BR_INSTANT_RESET)) - !(all & N3_BR_BIT(N3_BR_NORMAL_DEATH)) && !fightopt::Reset(rush) && g_v[N3_BR_LOOT] == 0 && g_v[N3_BR_FINAL_BLOW] == 1 && g_v[N3_BR_FINAL_BLOW_MS] == 6000 && g_v[N3_BR_BOSS_DAMAGE] == 100 && g_v[N3_BR_BOSS_SPEED] == 777);
     CHECK(fightopt::Differ(rush) == 0 && fightopt::Differ(practice) == 1 && !fightopt::Reset(practice) && g_v[N3_BR_BOSS_SPEED] == 100);
     { fightopt::Set s = rush; s.gear = 0; g_gear = 0; CHECK(fightopt::Differ(s) == 1 && !fightopt::Reset(s) && g_gear == 1); }  // the gear row too
     g_refuse = N3_BR_LOOT; g_v[N3_BR_LOOT] = 1; CHECK(fightopt::Reset(rush) == 1);

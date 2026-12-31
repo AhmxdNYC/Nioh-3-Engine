@@ -534,9 +534,8 @@ def main():
     # One boss has no version of its own: it says Boss Rush's
     rush = re.search(r'^Version=(\S+)', tree('mod/bossrush/manifest.ini'), re.M).group(1)
     assert '#define ADDON_VERSION "' + rush + '"' in tree('mod/bossrush/one/common/addon.h'), ('one/common/addon.h', 'version differs from manifest.ini', rush)
-    for ref, path, macro in ((RELEASE, 'mod/Nioh3EngineFix/src/dllmain.cpp', '#define MOD_VERSION '),):
-        line = next(l for l in content(ref, path).splitlines() if l.startswith(macro))
-        assert line in tree(path), (path, 'version differs from release', line)
+    line = '#define MOD_VERSION "' + tree('release/VERSION').strip() + '"'  # the version of this tree, not of the last release
+    assert line in tree('mod/Nioh3EngineFix/src/dllmain.cpp').splitlines(), ('Engine Fix dllmain.cpp', 'version differs from release/VERSION', line)
     print('PASS: catalog/defaults, enum/order/keys/Remote semantics, native v4 routes/commands preserved, no Training group in Boss Rematch')
 
 def merged_1201_present():

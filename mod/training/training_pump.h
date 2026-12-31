@@ -17,6 +17,7 @@ static void TrRegisterCombat(const N3CombatApi* t) {
     TR_CB(t->hp_add(N3CB_SCALE, 100, TrHpScale, 0, g, "Training"));
     TR_CB(t->hp_add(N3CB_JUDGE, 100, TrHpJudge, 0, g, "Training"));
     TR_CB(t->hp_add(N3CB_ADJUST, 100, TrHpAdjust, 0, g, "Training"));
+    TR_CB(t->ki_add(N3CB_PRE, 90, TrKiPre, 0, g, "Training"));
     TR_CB(t->ki_add(N3CB_SCALE, 100, TrKiScale, 0, g, "Training"));
     TR_CB(t->ki_add(N3CB_ADJUST, 100, TrKiAdjust, 0, g, "Training"));
     TR_CB(t->ki_add(N3CB_OBSERVE, 100, TrKiObserve, 0, g, "Training"));
@@ -44,7 +45,7 @@ static __attribute__((noinline)) uint64_t h_pump(uint64_t c, uint64_t d, uint64_
     __try { TrailTick(); VerifyTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
     __try { PhaseTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
     __try { PoolTick(g_sp.id); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("POOL: release faulted"); }
-    __try { WatchTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_watch = 0; }
+    __try { WatchTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("SPAWN watch: exception %08lX, watch for handle %08X ended (OrphanTrack takes the boss back)", GetExceptionCode(), g_watch_id); g_watch = 0; }
     __try { MonTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_mon.a = 0; }
     __try { PcTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { g_pc.busy = 0; }  // the camera after a long move
     __try { EnterTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("ENTER tick exception %08lX", GetExceptionCode()); }

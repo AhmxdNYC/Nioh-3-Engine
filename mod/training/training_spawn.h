@@ -377,6 +377,7 @@ static void SpawnTick(void) {
     SnapTake();
     uint32_t r = CreateBoss(g_sp.id, p, face, owner, "SPAWN");
     g_watch = r != 0; g_watch_id = r; g_watch_t0 = GetTickCount(); g_watch_chr = g_sp.id; g_watch_slot = r ? g_sp.slot : -1; g_watch_session = r && g_tr.active && g_sp.boss && g_sp.slot < 0;
+    if (g_watch_session) { g_sess_h = r; g_sess_chr = g_sp.id; }  // training_session.h OrphanTrack
     Log("SPAWN %u: resources ready after %lu ms; camyaw %.1f fwd %.2f %.2f; CreateDynamic(owner %u) player %.0f %.0f %.0f -> at %.0f %.0f %.0f yaw %.1f -> 0x%X%s", g_sp.id, dt, cy, dx, dz, owner, pos[0], pos[1], pos[2], p[0], p[1], p[2], face, r, r ? "" : " (refused)");
     if (!r) SpawnGaveUp(g_sp.id, "the game refused to place this boss here");
     if (r && g_autogauge) { FakeGaugeRequest(r, owner); Log("SPAWN %u: boss gauge requested for 0x%X", g_sp.id, r); }

@@ -11,7 +11,7 @@ static __forceinline void UrmCat(UiAdd& add, const int* const& it, const int& i,
     const int c = kItMoveCatBase - it[i];
     int off = 0, cnt = 0;
     const N3Move* rpt = nullptr;
-    if (c == kMcSeq) { cnt = SeqCount(g_uiMoveChr); for (int j = 0; j < N3_MOVE_COUNT; ++j) if (kN3Moves[j].chr == g_uiMoveChr && SeqHead(g_uiMoveChr, kN3Moves[j].id) && MoveRepeating(kN3Moves[j])) rpt = &kN3Moves[j]; }
+    if (c == kMcSeq) { cnt = SeqCount(g_uiMoveChr) + ComboCount(g_uiMoveChr); if (*RepeatComboName(g_uiMoveChr)) rpt = ComboHeadMove(g_uiMoveChr); for (int j = 0; j < N3_MOVE_COUNT; ++j) if (kN3Moves[j].chr == g_uiMoveChr && SeqHead(g_uiMoveChr, kN3Moves[j].id) && MoveRepeating(kN3Moves[j])) rpt = &kN3Moves[j]; }
     else cnt = MoveCatCount(g_uiMoveChr, c, &off, &rpt);
     char extra[48] = "";
     if (off > 0 && rpt) snprintf(extra, sizeof extra, ", %d OFF, repeating 0x%04X", off, rpt->id);
@@ -29,7 +29,7 @@ static bool UiFillRowMove(UiAdd& add, const int* it, int i, bool sel, const char
     else if (IsMoveItem(it[i])) {  // #14336 item 4: one 'Repeat ON / OFF' per row, 'Used ON / OFF' = the boss may pick it
         const auto& move = kN3Moves[it[i] - kItMoveBase];
         const int allowed = MoveAllowed(move);
-        const bool rpt = MoveRepeating(move) && !RepeatIsSeq(move.chr);  // #14423: a sequence repeat shows on its Sequences row
+        const bool rpt = MoveRepeating(move) && RepeatIsOne(move.chr);  // #14423: a sequence repeat shows on its Sequences row
         char msTxt[12] = "";  // user #13786: typical natural run time from the Training logs
         if (move.ms && !N3MoveProtected(move.id)) snprintf(msTxt, sizeof msTxt, "%u.%us", move.ms / 1000u, (move.ms % 1000u) / 100u);
         if (N3MoveProtected(move.id)) add(sel ? cWhite : cDim, sel, "%s 0x%04X  Idle / initialization (required, always used)", mk, move.id);

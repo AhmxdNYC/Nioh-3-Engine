@@ -54,6 +54,13 @@ build\fight_code_test.exe || (echo ERROR: fight_code_test failed & exit /b 1)
 rem a hit that would kill starts the game's own boss fight again (training/boss_reset.h)
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -Wall -Wno-unused-function tests/boss_reset_test.c -o build/boss_reset_test.exe || (echo ERROR: boss_reset_test did not build & exit /b 1)
 build\boss_reset_test.exe || (echo ERROR: boss_reset_test failed & exit /b 1)
+rem your damage x100, a lost round boss, normal death: the rules, and that they are wired in (lost_boss_wiring_test.py runs with the Python tests)
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -Wall -Wno-unused-function tests/dmg_boost_test.c -o build/dmg_boost_test.exe || (echo ERROR: dmg_boost_test did not build & exit /b 1)
+build\dmg_boost_test.exe || (echo ERROR: dmg_boost_test failed & exit /b 1)
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -Wall -Wno-unused-function tests/orphan_rules_test.c -o build/orphan_rules_test.exe || (echo ERROR: orphan_rules_test did not build & exit /b 1)
+build\orphan_rules_test.exe || (echo ERROR: orphan_rules_test failed & exit /b 1)
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -Wall -Wno-unused-function tests/death_mode_test.c -o build/death_mode_test.exe || (echo ERROR: death_mode_test did not build & exit /b 1)
+build\death_mode_test.exe || (echo ERROR: death_mode_test failed & exit /b 1)
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -Wall -Wno-unused-function tests/boss_rules_host_test.c -o build/boss_rules_host_test.exe || (echo ERROR: boss_rules_host_test did not build & exit /b 1)
 build\boss_rules_host_test.exe || (echo ERROR: boss_rules_host_test failed & exit /b 1)
 rem Dojo practice (training/dojo): the pure rules, then the real DojoTick / hit user on fake actors and a fake Combat tool
@@ -86,6 +93,12 @@ py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG -Wall -Wno-unuse
 build\move_states_test.exe Nioh3Training_boss_moves.tsv || (echo ERROR: move_states_test failed & exit /b 1)
 py -m ziglang c++ -target x86_64-windows-gnu -mcx16 -std=c++17 -Wall -Wno-unused-function tests/tr_moves_test.cpp -o build/tr_moves_test.exe -lgdi32 -lmsimg32 || (echo ERROR: tr_moves_test did not build & exit /b 1)
 build\tr_moves_test.exe || (echo ERROR: tr_moves_test failed & exit /b 1)
+rem his combos (moves/boss_combos.h, move_combo.h), his last chains (move_chain_hist.h, boss key 2), the plans held for a combo, the delay from the move's end
+for %%T in (combo_mode chain_hist plan_hold move_toggle) do (
+    py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG -fms-extensions -Xclang -fasync-exceptions -w tests/%%T_test.c -o build/%%T_test.exe || (echo ERROR: %%T_test did not build & exit /b 1)
+    build\%%T_test.exe || (echo ERROR: %%T_test failed & exit /b 1)
+)
+py -I tests\chain_repeat_wiring_test.py || (echo ERROR: chain_repeat_wiring_test failed & exit /b 1)
 rem audit #12: the fight recorder takes Boss Rematch's ctx fight events (training/match_fight_ctx_game.h): loss, stale token,
 rem Training owns the row, late clear, mission, ring catch-up (was Boss Rematch's test_fight_result / test_roster_ownership)
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG -Wall tests/match_fight_ctx_test.c -o build/match_fight_ctx_test.exe || (echo ERROR: match_fight_ctx_test did not build & exit /b 1)

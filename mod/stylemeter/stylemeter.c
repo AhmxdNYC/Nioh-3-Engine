@@ -266,8 +266,8 @@ static void SmFeedCb(void* ctx, double gdt) {
     if (g_sm_kiflag_frames <= 120) InterlockedIncrement(&g_sm_kiflag_frames);
     SmFeed(gdt);
 }
-static void SmHpObs(void* ctx, N3CbHpHit* h) { (void)ctx; SmHpEvent(h->hp, h->raw, h->hit); }
-static void SmKiPre(void* ctx, N3CbKiHit* h) { (void)ctx; SmKiEvent(h->K, h->raw, h->hit); }
+static void SmHpObs(void* ctx, N3CbHpHit* h) { (void)ctx; if (!(h->flags & N3CB_HIT_NO_SCORE)) SmHpEvent(h->hp, h->raw, h->hit); }
+static void SmKiPre(void* ctx, N3CbKiHit* h) { (void)ctx; if (!(h->flags & N3CB_HIT_NO_SCORE)) SmKiEvent(h->K, h->raw, h->hit); }
 static DWORD g_sm_pst_t;
 static void SmCoreTick(void* ctx) {  // Core tick (game thread, every frame): what the old meter host / Training pump ran for this meter
     (void)ctx;

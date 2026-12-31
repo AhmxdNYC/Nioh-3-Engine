@@ -1,6 +1,6 @@
 // human 2026-12-03: keyboard shortcuts for the boss actions of the Boss X pages. Included by training.c after practice_freeze_game.h.
 // Keys ([Practice]; declared as [Hotkey] in Nioh3Training/manifest.ini, read by the Input tool; 0 = off; defaults the top-row number keys 1..5, human 2026-12-04: no number pad on their keyboard):
-//   BossKeyRepeat  50 2      repeat the boss's last move on / off      (Nioh3Training_SetRepeatLast n 1 / 0, the Boss X page 'Repeat last move')
+//   BossKeyRepeat  50 2      repeat the boss's last chain of moves (Nioh3Training_SetRepeatChain); again within 2 s = the chain before it, later = off
 //   BossKeyStill   49 1      Stand still / Fight normally               (Nioh3Training_SetSlotStance)
 //   BossKeyKiBreak 52 4      Ki break: the boss's Ki is held at 0.5 for up to 10 s, so your next hit breaks it the natural way (kibreaknow)
 //   BossKeyInfHp   53 5      infinite health on / off                    (Nioh3Training_BossVitalsSet BV_INF_HP)
@@ -23,6 +23,9 @@
 //   KeyBossNumbers 187 =    (human 2026-12-18) 'Boss HP / Ki numbers' on / off ([Practice] BossNumbers, saved like the Practice
 //                            page row, which shows the same value). Works anywhere (no session needed): the numbers also show for the
 //                            game's own HUD boss bars in missions / Carnage (boss_numbers_game.h, read only). Default Shift + Equals (187).
+//   KeyDamageBoost 74 J     your damage x100 on / off anywhere offline (player/dmg_boost.h): never saved
+//   KeyFieldBossReset 80 P  starts the fight again at once (a Practice / arena round, or a game boss fight with BossInstantReset); elsewhere
+//                            BossInstantReset on / off
 //   KeyMoveList    77 M     the moves of the boss in front of you, in the mod menu (boss_moves_key.h). Off until [Practice] MoveListKey = 1.
 // human 2026-12-10: [Practice] BossHotkeysShift 1 (default): a shortcut fires only while Shift is held (Shift + 1, Shift + 2, ...). The game binds
 // keyboard 2 / 4 to soul core use, and a plain press of the mod's keys also threw a seal; 0 = the old plain keys.
@@ -30,17 +33,20 @@
 // window is in front and the mod menu is closed. They apply to every live Training boss (Boss A, B, ..); a toggle sets all of them to the
 // opposite of the first live boss. BhkKeys asks for the keys in every pump tick; the actions run in BhkTick (PstTick, every 50 ms).
 // A short line confirms each press at the top of the screen (click-through layered GDI window, like the boss numbers).
-enum { BHK_REPEAT = 0, BHK_STILL = 1, BHK_KIBREAK = 2, BHK_INFHP = 3, BHK_INFKI = 4, BHK_THIRD = 5, BHK_DARKNOW = 6, BHK_DARKKEEP = 7, BHK_CANTDIE = 8, BHK_KILL = 9, BHK_ONEHP = 10, BHK_NUMBERS = 11, BHK_MOVES = 12, BHK_N = 13 };
-static const char* const kBhkIni[BHK_N] = {"BossKeyRepeat", "BossKeyStill", "BossKeyKiBreak", "BossKeyInfHp", "BossKeyInfKi", "BossKeyThirdHp", "BossKeyDarkNow", "BossKeyDarkKeep", "PlayerKeyCantDie", "BossKeyKill", "BossKeyOneHp", "KeyBossNumbers", "KeyMoveList"};
+enum { BHK_REPEAT = 0, BHK_STILL = 1, BHK_KIBREAK = 2, BHK_INFHP = 3, BHK_INFKI = 4, BHK_THIRD = 5, BHK_DARKNOW = 6, BHK_DARKKEEP = 7, BHK_CANTDIE = 8, BHK_KILL = 9, BHK_ONEHP = 10, BHK_NUMBERS = 11, BHK_MOVES = 12, BHK_DMGX = 13, BHK_FBRESET = 14, BHK_N = 15 };
+static const char* const kBhkIni[BHK_N] = {"BossKeyRepeat", "BossKeyStill", "BossKeyKiBreak", "BossKeyInfHp", "BossKeyInfKi", "BossKeyThirdHp", "BossKeyDarkNow", "BossKeyDarkKeep", "PlayerKeyCantDie", "BossKeyKill", "BossKeyOneHp", "KeyBossNumbers", "KeyMoveList", "KeyDamageBoost", "KeyFieldBossReset"};
+#define BHK_ANYWHERE(k) ((k) == BHK_NUMBERS || (k) == BHK_DMGX || (k) == BHK_FBRESET || (k) == BHK_STILL)  // asked for with no session too (Stand still: says why not)
 static LONG g_bhk_req;  // bit per BHK_* (BhkKeys -> BhkTick, both on the game thread)
 static char g_bhk_msg[160]; static volatile LONG g_bhk_msg_t, g_bhk_msg_ver; static SRWLOCK g_bhk_lock = SRWLOCK_INIT;
 N3T_API int Nioh3Training_DarkRealmEnterNow(void); N3T_API int Nioh3Training_BossHasRealm(void);  // darkrealm_game.h (included later)
 static DWORD WINAPI BhkToastThread(LPVOID p);
 static void BhkSay(const char* fmt, ...);
+static void BrsKey(void); static int BrsRun(void);  // boss_reset.h
 #include "boss_moves_key.h"
 static void BhkLoadIni(const char* ini) {
     const N3InputApi* t = N3InputGet();
     for (int k = 0; t && k < BHK_N; ++k) t->bind("Training", "Practice", kBhkIni[k]);  // here on the worker: it reads the manifest and the ini
+    g_mv_say = BhkSay;  // the line after each round of a combo (moves/move_combo.h)
     g_cfg_mlk = GetPrivateProfileIntA("Practice", "MoveListKey", 0, ini) != 0;
     g_cfg_cd_all = (int)GetPrivateProfileIntA("Practice", "CantDieEverywhere", 1, ini) != 0;  // human 2026-12-18
     Log("BOSS HOTKEYS: CantDieEverywhere %d, MoveListKey %d (the keys: INPUT lines in Nioh3Engine.log)", g_cfg_cd_all, g_cfg_mlk);
@@ -58,7 +64,7 @@ static void BhkKeys(void) {
     const int menu = GateMenuOpen();
     if (g_mlk_open) MlkOurs();
     for (int k = 0; k < BHK_N; ++k) {
-        if (k == BHK_MOVES ? !g_cfg_mlk : k != BHK_NUMBERS && !g_pst_live && !(k == BHK_CANTDIE && g_cfg_cd_all)) continue;  // human 2026-12-18: these two anywhere; BhkTick checks player / online
+        if (k == BHK_MOVES ? !g_cfg_mlk : !BHK_ANYWHERE(k) && !g_pst_live && !(k == BHK_CANTDIE && g_cfg_cd_all)) continue;  // human 2026-12-18: these two anywhere; BhkTick checks player / online
         if (N3KeyPressed(&keys[k], "Training", "Practice", kBhkIni[k]) && (!menu || (k == BHK_MOVES && MlkOurs()))) g_bhk_req |= 1 << k;  // typed in the menu: gone
     }
 }
@@ -68,6 +74,26 @@ static int BhkSlotsTxt(char* b, size_t n) {  // "Boss A" / "Bosses A, B"
     for (int s = 0; s < N3T_SLOTS; ++s) if (SlotAlive(s) && g_slot_act[s]) { o += (size_t)snprintf(b + o, o < n ? n - o : 0, "%s%c", c ? ", " : "", 'A' + s); ++c; if (o >= n) o = n - 1; }
     char t[48]; snprintf(t, sizeof t, "%s %s", c > 1 ? "Bosses" : "Boss", b); snprintf(b, n, "%s", t);
     return c;
+}
+// Your damage x100 (player/dmg_boost.h). Game thread.
+static const char* DmgxNo(void) {  // why not now, NULL = fine
+    return !TrModOn() ? "Training is off" : !PlayerChar() ? "no character right now" : CdOnlineRead() == 1 ? "not in online / co-op play" : g_rf.session || BrsRun() ? "not in a run" : 0;
+}
+static void DmgxTick(void) {
+    static DWORD at; const DWORD now = GetTickCount();
+    if (g_dmgx <= 1) return;
+    HpDmgHookInstall("your damage x100"); PstKiHookInstall();
+    if (now - at < 1000) return;
+    at = now;
+    if (GameState() && GameState()[2]) return;  // no character while the game loads: it stays on
+    const char* const no = DmgxNo();
+    if (no) { InterlockedExchange(&g_dmgx, 1); BhkSay("Your damage x100 OFF: %s", no); }
+}
+static void DmgxKey(void) {
+    const char* const no = g_dmgx > 1 ? 0 : DmgxNo();
+    if (no) { BhkSay("Your damage x100: %s", no); return; }
+    InterlockedExchange(&g_dmgx, g_dmgx > 1 ? 1 : 100);
+    if (g_dmgx > 1) BhkSay("Your damage x100 ON: your own hits, health and Ki. The Style Meter waits"); else BhkSay("Your damage x100 OFF");
 }
 // game thread (PstTick)
 static void BhkTick(int live) {
@@ -94,15 +120,32 @@ static void BhkTick(int live) {
         if (!(rq & ~((1 << BHK_NUMBERS) | (1 << BHK_CANTDIE)))) return;
     }
     if (rq & (1 << BHK_MOVES)) MlkPress();
-    if (!live || !(rq & ~((1 << BHK_NUMBERS) | (1 << BHK_CANTDIE) | (1 << BHK_MOVES)))) return;
-    const int s0 = BhkFirstSlot(); char who[48];
+    if (rq & (1 << BHK_DMGX)) DmgxKey();
+    if (rq & (1 << BHK_FBRESET)) BrsKey();
+    if (!live && (rq & (1 << BHK_STILL))) BhkSay("Stand still: only in Boss Practice or a Boss Rush fight, not in the game's own boss fights");
+    if (!live || !(rq & ~((1 << BHK_NUMBERS) | (1 << BHK_CANTDIE) | (1 << BHK_MOVES) | (1 << BHK_DMGX) | (1 << BHK_FBRESET)))) return;
+    int s0 = BhkFirstSlot(); char who[48];
+    if (s0 < 0 && OrphanTrack("boss key")) s0 = BhkFirstSlot();
     if (s0 < 0 || !BhkSlotsTxt(who, sizeof who)) { BhkSay("No Training boss: summon one first"); return; }
     if (rq & (1 << BHK_REPEAT)) {
-        const int on = !Nioh3Training_GetRepeatLast(g_slot_chr[s0]); int ok = 0;
-        for (int s = 0; s < N3T_SLOTS; ++s) if (SlotAlive(s) && g_slot_act[s] && g_slot_chr[s]) ok += Nioh3Training_SetRepeatLast(g_slot_chr[s], on ? 1 : 0) > 0;
-        if (!on) BhkSay("%s: repeat last move OFF", who);
-        else if (ok) BhkSay("%s: repeat last move ON", who);
-        else BhkSay("%s: no attack seen yet, let the boss attack first", who);
+        // Zack7214, public v2.0.30: his whole last chain (moves/move_chain_hist.h), and the line says which; again within 2 s = the one before it
+        static DWORD rep_t; static int rep_back;
+        const DWORD now = GetTickCount();
+        const int armed = Nioh3Training_GetRepeatLast(g_slot_chr[s0]) != 0, step = armed && rep_t && now - rep_t < 2000;
+        if (armed && !step) {
+            for (int s = 0; s < N3T_SLOTS; ++s) if (SlotAlive(s) && g_slot_act[s] && g_slot_chr[s]) Nioh3Training_SetRepeatLast(g_slot_chr[s], 0);
+            rep_t = 0; rep_back = 0;
+            BhkSay("%s: repeat last move OFF", who);
+        } else {
+            const int back = step ? rep_back + 1 : 0; int ok = 0; char d[96] = ""; DWORD ago = 0;
+            for (int s = 0; s < N3T_SLOTS; ++s) if (SlotAlive(s) && g_slot_act[s] && g_slot_chr[s])
+                ok += Nioh3Training_SetRepeatChain(g_slot_chr[s], back, s == s0 ? d : 0, sizeof d, s == s0 ? &ago : 0) > 0;
+            if (ok) {
+                rep_t = now ? now : 1; rep_back = back;
+                BhkSay("%s: repeat %s: %s, %lu.%lu s ago. Press again now = the one before", who, back ? "the one before" : "ON", d, ago / 1000, ago % 1000 / 100);
+            } else if (step) { rep_t = 0; BhkSay("%s: no earlier move recorded, still repeating this one", who); }
+            else BhkSay("%s: no attack seen yet, let the boss attack first", who);
+        }
     }
     if (rq & (1 << BHK_STILL)) {
         const int still = Nioh3Training_GetSlotStance(s0) < 1;  // fighting -> stand still; standing / getting ready / repeating -> fight

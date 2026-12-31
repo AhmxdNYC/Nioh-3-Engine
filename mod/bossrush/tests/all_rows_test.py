@@ -240,7 +240,7 @@ Files that do not work
 KEYS = {  # settings and hotkeys, by the mod that reads them: in its ini file or in a [Hotkey] / [Row] of its manifest
     "Boss Match": """
 AnyBoss ArenaCapture Arenas BossLog Catalog DecryptWaitSeconds DirectStart FightAgainDirect FightNow FightNowSpawn FightNowWarp
-FightNudgeMs FightSettleMs HiddenDuels HostedFightTest IgnoreProgress InvLog LevelSync Pipe RematchLog SelfTest
+FightNudgeMs FightSettleMs GateStart HiddenDuels HostedFightTest IgnoreProgress InvLog LevelSync Pipe RematchLog SelfTest
 SelfTestHoldMs SelfTestPlaceAt SelfTestStagedFinal ShowAll ShowUnverified TeleportCoverReleaseMs TeleportFastLoad TeleportGateMs
 TeleportLoadingScreenEndMs Verified
 """,

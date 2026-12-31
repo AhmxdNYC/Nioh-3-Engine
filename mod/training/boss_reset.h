@@ -24,6 +24,7 @@ static void TrFreshRound(const char* why) {
 static void BrsSay(int round) { if (g_cfg_brs_say) BhkSay("The fight starts again (round %d)", round); }
 static void BrsLoadIni(const char* ini) {
     g_cfg_brs = GetPrivateProfileIntA("Summon", "BossInstantReset", 0, ini) != 0;
+    g_cfg_normal_death = GetPrivateProfileIntA("Summon", "NormalDeath", 0, ini) != 0;  // player/death_mode.h
     g_cfg_brs_say = GetPrivateProfileIntA("Summon", "BossResetNotice", 0, ini) != 0;
     Log("BOSS RESET: %s, notice %s", g_cfg_brs ? "on" : "off", g_cfg_brs_say ? "on" : "off");
 }
@@ -32,6 +33,12 @@ static int BrsSet(int on) {  // any thread; saved
     g_cfg_brs = on != 0; WritePrivateProfileStringA("Summon", "BossInstantReset", g_cfg_brs ? "1" : "0", ini);
     Log("BOSS RESET: %s (saved)", g_cfg_brs ? "on" : "off");
     return g_cfg_brs;
+}
+static int DmSet(int on) {  // any thread; saved. The page says "Normal death in boss fights"
+    char ini[MAX_PATH]; TrIniPath(ini);
+    g_cfg_normal_death = on != 0; WritePrivateProfileStringA("Summon", "NormalDeath", g_cfg_normal_death ? "1" : "0", ini);
+    Log("NORMAL DEATH: %s (saved)", g_cfg_normal_death ? "on" : "off");
+    return g_cfg_normal_death;
 }
 static const N3TripsApi* BrsTrips(void) {
     if (!GetModuleHandleW(L"Core.dll")) return 0;
@@ -112,6 +119,21 @@ static void BrsJoin(int s, DWORD now) {  // a boss of this fight, seen for the f
 static void BrsForget(void) {
     if (g_brs.begun == 1) { const N3TripsApi* t = BrsTrips(); if (t) t->try_end(BRS_OWNER); }
     memset(g_brs.b, 0, sizeof g_brs.b); g_brs.slot = -1; g_brs.begun = 0; g_brs.tBeat = 0; g_brs.waits = 0;
+}
+// Shift + P (KeyFieldBossReset). Game thread.
+static void BrsKey(void) {
+    if (g_rf.session || BrsRun()) { BhkSay("No instant reset in a run"); return; }
+    if (g_tr.active) { TrainRetry("Shift + P"); BhkSay("The round starts again"); return; }
+    if (g_cfg_brs && g_brs.slot >= 0) {
+        if (g_brs.waits) return;  // just done
+        if (g_brs_live) { g_brs.tBeat = 0; InterlockedExchange(&g_brs_beaten, 0); BrsReset(); if (!g_cfg_brs_say) BhkSay("The fight starts again"); }
+        else BhkSay("The fight cannot start again now%s", PhMode() ? ": Infinite health or Can't die is on" : "");
+        return;
+    }
+    if (g_brs_can < 0) { BhkSay("Boss instant reset: not on this game version"); return; }
+    if (!TrModOn()) return;
+    const int on = BrsSet(!g_cfg_brs);
+    BhkSay("Boss instant reset %s%s", on ? "ON" : "OFF", !on ? "" : g_cfg_normal_death ? ": only with this key (Normal death is on)" : ": a deadly hit starts the fight again");
 }
 static void BrsTick(void) {
     const DWORD now = GetTickCount(); const uint8_t* gs = GameState();

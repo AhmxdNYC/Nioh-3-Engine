@@ -58,6 +58,7 @@
 #define N3CB_HIT_RUSH_TO_BOSS 0x10u  // set by Combat: the player's hit on a Boss Rush boss
 #define N3CB_HIT_RUSH_BY_BOSS 0x20u  // set by Combat: a Boss Rush boss's hit on the player
 #define N3CB_HIT_KI_TAKEN 0x40u      // Ki OBSERVE: the hit really took Ki (after != before)
+#define N3CB_HIT_NO_SCORE 0x80u      // set by a user (HP before OBSERVE, Ki in PRE before order 100): the fight is not a fair one now, a score skips the hit
 
 typedef struct N3CbHpHit {
     uint32_t size;      // sizeof(N3CbHpHit) of the Combat build

@@ -83,6 +83,7 @@ typedef uint64_t (*N3FwResolveFn)(uint32_t id);
 #define N3_BR_DARK_REALM 38    // a boss with a Dark Realm keeps it up the whole fight, 0 / 1
 #define N3_BR_INSTANT_RESET 39 // a deadly hit starts a mission or field boss fight again, 0 / 1
 #define N3_BR_BOSS_INF 40      // the boss of a run or a match does not die, 0 / 1. Saved by Training
+#define N3_BR_NORMAL_DEATH 41  // a death in a boss fight is the game's own, 0 / 1. Saved by Training
 #define N3_BR_BEFORE 256       // room for rules_before() with its end
 #define N3_BR_BIT(rule) (1ull << (rule))
 // The mod that carries rules out (Training). set: dir 0 = `value` as given, -1 / 1 = one step left / right from what it is now. Both

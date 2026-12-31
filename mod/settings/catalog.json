@@ -8321,6 +8321,7 @@
       "Spirit.FormPreloadCores",
       "Rematch.AnyBoss",
       "Rematch.FightAgainDirect",
+      "Rematch.GateStart",
       "Rematch.LevelSync",
       "Rematch.SelfTestHoldMs",
       "Rematch.SelfTestPlaceAt",

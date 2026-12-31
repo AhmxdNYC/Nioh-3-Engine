@@ -30,5 +30,6 @@ static void AssistCtxTick(void) {
     static const int ids[] = N3_ASSIST_PS_IDS;
     for (unsigned i = 0; i < sizeof ids / sizeof ids[0]; ++i)
         if (ids[i] >= 0 && ids[i] < N3_BOSSES_ASSIST_PS_MAX) a.ps[ids[i]] = Nioh3Training_PracticeStatGet(ids[i]);
+    if (g_dmgx > 1) a.ps[PS_DMG_DEALT] = 100 * (int)g_dmgx;  // player/dmg_boost.h: records see it
     b->assist_set(&a);
 }

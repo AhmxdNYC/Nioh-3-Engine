@@ -16,7 +16,7 @@ namespace fightopt { namespace code {
 struct Spec { int rule, lo, hi, step, usual; };  // usual: is written shorter; it stays as it is, whatever the default is one day
 constexpr Spec kSpec[] = {{N3_BR_FINAL_BLOW, 0, 1, 1, 1}, {N3_BR_NO_GRAPPLE, 0, 1, 1, 0}, {N3_BR_COMBO_MS, 200, 5000, 100, 1000}, {N3_BR_LOOT, 0, 1, 1, 0}, {N3_BR_DEATH_ANIM, 0, 1, 1, 0},
                           {N3_BR_FINAL_BLOW_MS, 500, 30000, 100, 6000}, {N3_BR_INF_HEALTH, 0, 2, 1, 0}, {N3_BR_INF_KI, 0, 1, 1, 0}, {N3_BR_DAMAGE, 10, 1000, 1, 100}, {N3_BR_BOSS_DAMAGE, 0, 1000, 1, 100},
-                          {N3_BR_BOSS_SPEED, 10, 300, 1, 100}, {N3_BR_NUMBERS, 0, 1, 1, 0}, {N3_BR_DARK_REALM, 0, 1, 1, 0}, {N3_BR_INSTANT_RESET, 0, 1, 1, 0}};
+                          {N3_BR_BOSS_SPEED, 10, 300, 1, 100}, {N3_BR_NUMBERS, 0, 1, 1, 0}, {N3_BR_DARK_REALM, 0, 1, 1, 0}, {N3_BR_INSTANT_RESET, 0, 1, 1, 0}, {N3_BR_NORMAL_DEATH, 0, 1, 1, 0}};
 constexpr int kN = (int)(sizeof kSpec / sizeof kSpec[0]);
 static_assert(kN == kRowN - 1, "every rule of the page is in the code but Boss infinite health: a test switch, not a way to play");
 struct Values { int v[kN]; };              // -1 = not in it

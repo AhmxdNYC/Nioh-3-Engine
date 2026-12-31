@@ -72,7 +72,7 @@ static void EndStuckArena(void) {}
 static void TrainStop(const char* why) { ++stops; snprintf(stopWhy, sizeof stopWhy, "%s", why); g_tr.active = 0; }  // production TrainStop ends with g_tr.active = 0
 static void TrainClear(const char* w) { (void)w; }
 static uint32_t TokChr(const char* t, uint32_t* b) { (void)t; (void)b; return 1; }
-static int TrNoDeath(void) { return 0; }
+static int TrNoDeath(void) { return 0; } static uint32_t g_tr_died, g_sess_h;
 static int TrDlcBlockChr(uint32_t chr) { (void)chr; return 0; }
 ''' + (root.parent / 'common/dlc_text.h').read_text(encoding='utf-8') + r'''
 static int PlayerSetNoDeath(int on) { (void)on; return 1; }

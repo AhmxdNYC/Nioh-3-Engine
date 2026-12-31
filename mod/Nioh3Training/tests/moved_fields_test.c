@@ -2,6 +2,7 @@
 // k_sop / k_beh are what the disassembly of each version says, so the numbers of another version fail here.
 //   Stone of Penance (3.01.01: + 10h): it lies in data the game saves, so a write goes to these three fields and to nothing else
 //   an enemy's behaviour (3.01.01: + 4)
+//   his plans (2.02 lies lower): the combo repeat writes their waiting times
 // Then the same with one changed offset in the game's code: not proven, nothing is read or written.
 #include "../../common/tests/game_image.h"
 static int Rd64(uintptr_t a, uint64_t* out) { __try { *out = *(volatile uint64_t*)a; return 1; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
@@ -16,6 +17,7 @@ static const SopOff k_sop[GI_N] = {
     [GI_30101] = {0x7398, 0x7399, 0x739C, 0x73A0, 0x73A6, 0x7918}, [GI_30002] = {0x7388, 0x7389, 0x738C, 0x7390, 0x7396, 0x7908},
     [GI_30001] = {0x7388, 0x7389, 0x738C, 0x7390, 0x7396, 0x7908}};  // 2.02: the Stone row is for the DLC2 game
 static const uint32_t k_beh[GI_N] = {[GI_30101] = 0x1AEC, [GI_30002] = 0x1AE8, [GI_30001] = 0x1AE8, [GI_202] = 0x1AA8};
+static const AiPlanOff k_plan[GI_N] = {[GI_30101] = {0x1436, 0x2080, 0x1520}, [GI_30002] = {0x1436, 0x2080, 0x1520}, [GI_30001] = {0x1436, 0x2080, 0x1520}, [GI_202] = {0x1426, 0x1FF8, 0x14F0}};
 enum { ST = 0x8000 };
 static uint8_t g_st[ST], g_was[ST]; static uint64_t g_holder;  // [[StoneState]] = g_st
 
@@ -38,6 +40,9 @@ static void Ask(int v) {
     uint8_t* const img = (uint8_t*)B; const uint32_t slot = Grva(0x4EB40D0);
     Stone(&k_sop[v], slot);
     CHECK(GameField2(Grva(0x27D2AE), 7, Grva(0x27D448), 9) == k_beh[v]);
+    { const AiPlanOff p = AiReadPlans(); CHECK(!memcmp(&p, &k_plan[v], sizeof p)); }
+    static const struct { uint32_t rva; int d; } plan[] = {{0x4A0D45, 3}, {0x2760DF, 3}, {0x49FEA0, 7}, {0x49DB18, 4}, {0x49FEA0, 18}, {0x49DB18, 11}};
+    for (int i = 0; i < 6; ++i) { uint8_t* q = img + Grva(plan[i].rva) + plan[i].d; *q ^= 4; const AiPlanOff p = AiReadPlans(); CHECK(!(p.plan && p.count && p.wait)); *q ^= 4; }
     // one changed offset in the game's code, each place in turn
     static const struct { uint32_t rva; int d; } sop[] = {{0x241E596, 10}, {0x241E596, 27}, {0x241E645, 2}, {0x241E645, 23}, {0x241EAE5, 13}, {0x241EB33, 12}, {0x241E1CD, 3},
         {0x241E1CD, 20}, {0x241DFC6, 2}, {0x241DFC6, 15}, {0x241D54E, 2}, {0x241D54E, 11}};

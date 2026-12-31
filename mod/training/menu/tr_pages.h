@@ -174,9 +174,10 @@ int ItemsBase(int* out, int cap) {
         if (TrainingExport("Nioh3Training_ResetSlotPos")) add(kItBossReset);
         if (BvAvailable()) add(kItBvOpenBase + g_bossSlot);
         if (TrainingExport("Nioh3Training_SetMoveAllowed")) {
+            if (PhaseRowShown(chr)) add(kItMstPhase);
             if (MstChoice(chr)) add(kItMoveState);
             for (int c : kMcOrder) if (MoveCatCount(chr, c)) add(kItMoveCatBase - c);  // user #22349
-            if (SeqCount(chr)) add(kItMoveCatBase - kMcSeq);  // user #14317
+            if (SeqCount(chr) + ComboCount(chr)) add(kItMoveCatBase - kMcSeq);  // user #14317
         }
         if (TrainingExport("Nioh3Training_DespawnSlot")) add(kItBossRemove);
         add(kItBack);
@@ -202,6 +203,7 @@ int ItemsBase(int* out, int cap) {
         const uint32_t chr = MoveBoss();
         if (g_uiMoveChr != chr) { g_uiMoveChr = chr; g_sel = 0; g_msg[0] = 0; }
         if (g_moveCat == kMcSeq) {  // user #14317
+            for (int i = 0; i < BOSS_COMBO_N; ++i) if (ComboShown(kBossCombos[i], chr)) add(kItComboBase + i);
             for (int i = 0; i < N3_MOVE_COUNT; ++i) if (kN3Moves[i].chr == chr && SeqHead(chr, kN3Moves[i].id) && MstPass(kN3Moves[i])) add(kItSeqBase + i);
             add(kItBack);
             return add.n;
@@ -417,6 +419,8 @@ bool UiActAgain() {
 bool PgAct(int item) {
     if (IsMoveItem(item)) { MoveToggle(item, 0); return false; }
     if (IsSeqItem(item)) { SeqToggle(item, 0); return false; }  // user #14317
+    if (ComboOf(item)) { ComboToggle(item, 0); return false; }
+    if (item == kItMstPhase) return PhaseStart(MoveBoss());
     if (IsBossOpenItem(item)) return UiActBossOpen(item);
     if (item == kItMoveState) { MstStep(MoveBoss(), 1); return false; }
     if (item == kItMoveKey) { MoveKeyToggle(0); return false; }
@@ -475,6 +479,7 @@ void PgChange(int item, int dir) {
     }
     if (IsMoveItem(item)) { MoveToggle(item, dir); return; }
     if (IsSeqItem(item)) { SeqToggle(item, dir); return; }  // user #14317
+    if (ComboOf(item)) { ComboToggle(item, dir); return; }
     if (item == kItMoveState) { if (dir) MstStep(MoveBoss(), dir); return; }
     if (item == kItMoveKey) { if (dir) MoveKeyToggle(dir); return; }
     if (item == kItBossStance) { BossStanceSet(dir); return; }  // user #14309: per boss
@@ -539,7 +544,7 @@ void PgTitle(char* buf, size_t n) {
         else if (g_bossSlot >= 0) { snprintf(movesTitle, sizeof movesTitle, "%s", who); snprintf(status, sizeof status, "gone"); }
         for (int i = 0; g_uiPages.page != uBoss && i < N3_MOVE_COUNT; ++i)
             if (kN3Moves[i].chr == chr) {  // user #14291: 'Attacks: 24', below it 'Boss A - Minamoto no Yoritomo'
-                snprintf(movesTitle, sizeof movesTitle, "%s: %d", CatName(g_moveCat), g_moveCat == kMcSeq ? SeqCount(chr) : MoveCatCount(chr, g_moveCat));
+                snprintf(movesTitle, sizeof movesTitle, "%s: %d", CatName(g_moveCat), g_moveCat == kMcSeq ? SeqCount(chr) + ComboCount(chr) : MoveCatCount(chr, g_moveCat));
                 snprintf(status, sizeof status, "%s - %.40s%s%s", who, kN3Moves[i].boss, g_mstState == MST_ALL ? "" : " - ", g_mstState == MST_ALL ? "" : MstStateName(g_mstState));
                 break;
             }
@@ -568,9 +573,9 @@ const char* PgGroup(int item) {  // section header above an item (nullptr = none
     if (p == uEnemies) return EnemyGroup(item);
     if (p == uTools) return IsBossOpenItem(item) ? "Active bosses" : item == kItSumAnother ? "Add a boss" : item == kItStanceTimer ? "All bosses" : item == kItDespawnAll ? "Remove" : item == kItMoveKey ? "Options" : item == kItReturnHome ? n3cat::kLeaveGroup : nullptr;
     if (p == uBoss) return item == kItBossStance || item == kItBossAggro || item == kItBossLast || item == kItRepFlow || item == kItBossGap || item == kItBossReset ? "This boss" : IsBvOpenItem(item) ? "Health and Ki"
-                         : item == kItMoveState || IsMoveCatItem(item) ? "His moves, by type and hit count" : item == kItBossRemove ? "Remove" : nullptr;
+                         : item == kItMstPhase || item == kItMoveState || IsMoveCatItem(item) ? "His moves, by type and hit count" : item == kItBossRemove ? "Remove" : nullptr;
     if (p == uSummon) return item >= kItSummonA && item < kItSummonRosterEnd ? "Add a boss" : nullptr;
-    if (p == uMoveCat) return IsSeqItem(item) ? "Move chains (A: repeat on/off)" : IsMoveItem(item) ? "A: repeat | Left: block move | Right: allow move" : nullptr;
+    if (p == uMoveCat) return IsSeqItem(item) || ComboOf(item) ? "Move chains (A: repeat on/off)" : IsMoveItem(item) ? "A: repeat | Left: block move | Right: allow move" : nullptr;
     return nullptr;
 }
 
@@ -581,6 +586,8 @@ void PgRow(UiAdd& add, const int* it, int i, bool sel, const char* mk) {
     if (BvRowText(item, sel, mk, t, sizeof t, &c) || SubOpenRowText(item, sel, mk, t, sizeof t, &c) || PstRowText(item, sel, mk, t, sizeof t, &c)) { add(c, sel, "%s", t); return; }
     if (DojoRowText(item, sel, mk, t, sizeof t, &c) || EnemyRowText(item, sel, mk, t, sizeof t, &c)) { add(c, sel, "%s", t); return; }
     if (RhythmRowText(item, sel, mk, t, sizeof t, &c) || FoRowText(item, sel, mk, t, sizeof t, &c)) { add(c, sel, "%s", t); return; }
+    if (const BossCombo* cb = ComboOf(item)) { ComboRow(add, *cb, sel, mk); return; }
+    if (item == kItMstPhase) { char ph[96]; PhaseRowText(MoveBoss(), ph, sizeof ph); add(sel ? cWhite : cGray, sel, "%s %s", mk, ph); return; }
     if (item == kItMoveState) { add(sel ? cWhite : g_mstState == MST_ALL ? cGray : cYellow, sel, "%s Moves of: %s", mk, MstStateName(g_mstState)); return; }
     if (item == kItMoveKey) { const int on = TrPagesMovesKey(-1); add(sel ? cWhite : on ? cGreen : cGray, sel, "%s Quick Move-List Hotkey (Shift+M): %s", mk, on ? "ON" : "OFF"); return; }
     if (UiFillRowBoss(add, it, i, sel, mk)) return;
@@ -671,6 +678,8 @@ void PgFooter(char* footer, size_t nf, const int* it, int n) {
     else if (item == kItBossGap) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Pause after this boss finishes a repeated move or chain (0.25 s steps). Saved per boss type.");
     else if (item == kItBossReset) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Teleports this boss back to its spawn point, facing you.");
     else if (item == kItBossRemove) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Removes this boss and its health bar while leaving other bosses in place.");
+    else if (ComboOf(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "He plays the whole combo by himself, piece by piece, then waits for Repeat delay.");
+    else if (item == kItMstPhase) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : PhaseRowHelp(MoveBoss()));
     else if (IsSeqItem(item)) snprintf(footer, nf, "%s", g_msg[0] ? g_msg : "Toggles repeating this linked move chain, waiting Delay Between Repeats after each cycle.");
     else if (UiFillFooterTraining(footer, nf, item) || FooterPages(footer, nf, item)) {}
     else if (g_msg[0]) snprintf(footer, nf, "%s", g_msg);

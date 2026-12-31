@@ -8,6 +8,7 @@
 #include "boss_realm_gen.h"  // TASK #163556: catalogue row -> a boss of it has a Dark Realm (tools/bossai/gen_boss_realm.py)
 #include "../../common/staged_start.h"
 #include "rematch_core.h"
+#include "gate_start_calc.h"
 #include "../../common/list_pick_calc.h"  // the arena pick list
 #include "../../common/trip_save.h"  // the save before a trip, the title screen (shared with the Trips tool)
 #include "../../common/writer_calls.h"  // the save backups the game writes besides (the same)

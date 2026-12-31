@@ -17,6 +17,7 @@ Every mod, tool, article and thread this work used, and what it was used for.
 - **[Nioh 3 Skill Mod](https://www.nexusmods.com/nioh3/mods/185)** by Bonhomme (v2.4): basic weapon move names (Quick / Strong strings, plunges), the weapon hashes and the row signature of the move tables behind the Attack Names overlay, used with his permission.
 - **Attack Names overlay** by Zack7214 (public v2.0.28): the idea, the naming rules, the look and the name list; here it is a mod of its own (`mod/attacknames`).
 - **Public v2.0.29** by Zack7214: the ways to the bosses no mission belongs to, a boss's moves by his state, Boss instant reset, a fresh round for the meters, and fixes (crouch cancel, attack names, the Rodrigo & Cerberus crash); each went into the mod that owns it here.
+- **Public v2.0.30** by Zack7214: Burst Counters against blockable red attacks, the choice of a normal death in boss fights, the start before the boss gate, restart now (Shift + P), damage x100 (Shift + J), a lost round boss picked up again, and the boss move part (whole combos repeated, Rodrigo's phases); each went into the mod that owns it here.
 - **[Hennadiy1](https://github.com/Hennadiy1)** (public pull request 359): how the Combat tool gives an enemy its curse and its attack turns, and how the Bosses tool gets enemies ready. The enemy AI overhaul itself is not in this version yet.
 
 ## Same-engine games (Team Ninja / Koei Tecmo)
