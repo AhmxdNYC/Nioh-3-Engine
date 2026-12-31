@@ -140,12 +140,13 @@ static int ElNearSample(const float (*s)[3], int n, float x, float z, float my, 
 #define EL_FL_UP 200.0f
 static int ElLowThird(float* y, int n, float* out) { if (n <= 0) return 0; for (int i = 1; i < n; ++i) { const float v = y[i]; int k = i; while (k > 0 && y[k - 1] > v) { y[k] = y[k - 1]; --k; } y[k] = v; } *out = y[(n - 1) / 3]; return 1; }
 static int ElRoom(int want, int cap, int used) { const int r = cap - used; return r <= 0 ? 0 : want < r ? want : r; }
-static int ElFieldAddCount(int live, int extra, int max) { if (live < 1) return 0; const int n = 2 + (live >= 5) + (extra != 0 && live >= 2); return n > max ? max : n; }   // 2 to 4 (2026-12-28 17:21, after a day with 3 to 5: "keep chance at 100%, just reduce max and min"; 2 to 3 until 12-27)
+// field = the open field: 3 to 5 again, as on the day of 2026-12-28 (user 2026-12-31 18:45: "undo enemy adds being lowered, keep ambushes"; testers met a lot of 1v1 and 1v2). A mission keeps 2 to 4, as since that evening
+static int ElFieldAddCount(int live, int extra, int max, int field) { if (live < 1) return 0; const int n = (field ? 3 : 2) + (live >= 5) + (extra != 0 && live >= 2); if (!field && max > 4) max = 4; return n > max ? max : n; }
 // what one place takes: at most EL_FA_MAX of ours within EL_FA_R of a field group, all neighbours together; where that is full a group still gets one. (2026-12-24, the whole game reckoned: up to 14 of ours
 // within 50 m where the game's own groups stand closest, 7 % of the groups with 8 or more.) Those who are dead do not count.
 #define EL_FA_R 5000.0f
-#define EL_FA_MAX 8   // 5 until 2026-12-28, 9 that morning
-static int ElFieldRoom(int near_) { const int r = EL_FA_MAX - near_; return r < 1 ? 1 : r; }
+#define EL_FA_MAX 9   // the open field: 9 and never less than two, as on 2026-12-28 (8 and one from that evening until 12-31); a mission: 8 and one
+static int ElFieldRoom(int near_, int field) { const int r = EL_FA_MAX - !field - near_, least = field ? 2 : 1; return r < least ? least : r; }
 static int ElAddPct(int size, int p2, int p3, int p4, int p5) { return size >= 5 ? p5 : size < 1 ? 0 : size <= 2 ? p2 : size == 3 ? p3 : p4; }   // add chance for a group of 1-2 / 3 / 4 / 5+
 static int ElBaseAddCount(int live, int pct, int max) { if (live < 1 || pct <= 0 || max <= 0) return 0; int n = (live * pct + 99) / 100; if (n < 2) n = 2; if (n > max) n = max; return n > 12 ? 12 : n; }   // two at the least
 // the k-th reinforcement uses the base's own types round-robin (0 = the base has none); types are key64, 0 ends the list
@@ -480,6 +481,7 @@ static int ElNBases(void) { int n = 0; for (int i = 0; i < EL_NCAMP; ++i) n += E
 static uint8_t g_el_area[EL_NCAMP]; static int g_el_areaw = -1;   // ElAreaOn of the map you are on
 static void ElAreaMap(int w) { if (w <= 0) return; if (w == g_el_areaw) return; g_el_areaw = w; ElTrailClear(); int n = 0; for (int i = 0; i < EL_NCAMP; ++i) { const int a = ElAreaOn(i, w); g_el_area[i] = (uint8_t)(a > 255 ? 255 : a); n += a >= g_el_basearea; } ElLog("map 0x%X: %d camps belong to an enemy base here", (unsigned)w, n); }
 static int ElNField(void) { int n = 0; for (int i = 0; i < EL_N; ++i) n += ElFieldOk(i); return n; }
+static int NwSay(int owner, float x, float z); static int NwNear(int owner, float x, float z); static int NwAt(float x, float z, float r, float o[2][2]);   // new_boss.h
 static int GhNb(int owner); static void NbLoadIni(const char* ini); static void NbRefused(void); static int NbClose(const float* p); static int BsInWave(int fight, int wave); static int NbAt(float x, float z); static int NbOwner(int camp); static int NbShare(int owner, int tab); static void NbSay(int i, int n, const char* what); static void NbTrim(int room, int* na, int* nb);   // boss_limit.h
 static void ElLoadIni(const char* ini) {
     { char s[1024], bad[64]; GetPrivateProfileStringA("Spawns", "AddBlacklist", BL_DEFAULT, s, sizeof s, ini); const int n = BlSet(s, bad, sizeof bad); Log("BLACKLIST: %s -> %d character(s) are never added", s[0] ? s : "(empty)", n); if (bad[0]) Log("BLACKLIST: no enemy is called \"%s\"", bad); }
@@ -519,7 +521,7 @@ static void ElLoadIni(const char* ini) {
     Log("ELITE plans: every add event answers what the group lacks (spawn_plan.h); %d%% of the picks from the whole game with both DLCs, the rest from the area; signature groups %d%%, brutes %s", g_el_any, g_el_sig, g_el_brute ? "ON" : "off");
     g_el_yextra = EcClamp((int)GetPrivateProfileIntA("Spawns", "AddExtraPct", 50, ini), 0, 100);
     Log("ELITE yokai adds: group of 1-2 / 3 / 4 / 5+ rolls %d / %d / %d / %d%%, one more add %d%% of the time (groups of 2+), yokai bases reinforce with %d%%", g_el_yp2, g_el_yp3, g_el_yp4, g_el_yp5, g_el_yextra, g_el_ybase);
-    g_el_ya = GetPrivateProfileIntA("Spawns", "YokaiAdds", 1, ini) != 0; g_el_ninjasq = EcClamp((int)GetPrivateProfileIntA("Spawns", "NinjaSquadPct", 50, ini), 0, 100); g_el_ninjasq3 = EcClamp((int)GetPrivateProfileIntA("Spawns", "NinjaSquad3Pct", 35, ini), 0, 100); g_el_nnatw = EcClamp((int)GetPrivateProfileIntA("Spawns", "NinjaNativeWeight", 1, ini), 1, 10); g_el_hamax = EcClamp((int)GetPrivateProfileIntA("Spawns", "AddMax", 4, ini), 1, 7);
+    g_el_ya = GetPrivateProfileIntA("Spawns", "YokaiAdds", 1, ini) != 0; g_el_ninjasq = EcClamp((int)GetPrivateProfileIntA("Spawns", "NinjaSquadPct", 50, ini), 0, 100); g_el_ninjasq3 = EcClamp((int)GetPrivateProfileIntA("Spawns", "NinjaSquad3Pct", 35, ini), 0, 100); g_el_nnatw = EcClamp((int)GetPrivateProfileIntA("Spawns", "NinjaNativeWeight", 1, ini), 1, 10); g_el_hamax = EcClamp((int)GetPrivateProfileIntA("Spawns", "AddMax", 5, ini), 1, 7);
     Log("ELITE human adds: %s, group of 1-2 / 3 / 4 / 5+ rolls %d / %d / %d / %d%%, 2-%d adds by plan", g_el_ha ? "ON" : "off", g_el_ha2, g_el_ha3, g_el_ha4, g_el_ha5, g_el_hamax);
     Log("ELITE plan weights: Ambush %d (2 ninjas, 3 in %d%% where the group allows 3, never one; recent ninja types weigh 1/4, those of the area x%d), Ritual %d, Vanguard 50", g_el_ninjasq, g_el_ninjasq3, g_el_nnatw, g_el_caster);
     g_el_rng ^= (uint32_t)GetTickCount() * 2654435761u; GvLoadIni(ini);
@@ -1073,10 +1075,11 @@ static int ElAddsRoll(int owner, int live, int hum, int yok, float mx, float my,
         if (d2 < m * m) { ElLog("%s adds %d: %d live, the group %.0f m away was decided already (%d add(s)) -> one event for both", kn, owner, live, sqrtf(d2) / 100.0f, g_el_ha_n[i]); return 2; } }   // this group was already decided (camp or pocket)
     const int hi = g_el_ha_ring_n++ & (EL_HA_N - 1); g_el_ha_p[hi][0] = mx; g_el_ha_p[hi][1] = mz; g_el_ha_t[hi] = now; g_el_ha_n[hi] = 0;
     if (NbOwner(owner) >= 0) { NbSay(NbOwner(owner), 0, "this group is in no table: nobody is rolled here"); return 1; }
+    if (NwSay(owner, mx, mz)) return 1;   // new_boss.h
     if (AbSolo(mx, mz)) { ElLog("%s adds %d: %d live, a lone enemy within 30 m is a trap (bait or an empty spot) -> nobody is added", kn, owner, live); return 1; }
     const int pct = human ? ElAddPct(live, g_el_ha2, g_el_ha3, g_el_ha4, g_el_ha5) : ElAddPct(live, g_el_yp2, g_el_yp3, g_el_yp4, g_el_yp5); const int roll = (int)(ElRnd() % 100u);
     if (roll >= pct) { ElLog("%s adds %d: %d live, %d human(s): roll %d >= %d%% -> none", kn, owner, live, hum, roll, pct); return 1; }
-    const int thin = AbThin(mx, mz), near_ = ElOursNear(mx, mz), room = ElFieldRoom(near_), keep = thin ? SdThinN(live) : 0, want = thin ? keep : ElFieldAddCount(live, (int)(ElRnd() % 100u) < g_el_yextra, g_el_hamax), n = want < room ? want : room; if (n <= 0) return 0;
+    const int thin = AbThin(mx, mz), near_ = ElOursNear(mx, mz), field = !(uint32_t)g_ps_place, room = ElFieldRoom(near_, field), keep = thin ? SdThinN(live) : 0, want = thin ? keep : ElFieldAddCount(live, (int)(ElRnd() % 100u) < g_el_yextra, g_el_hamax, field), n = want < room ? want : room; if (n <= 0) return 0;
     PlOut o; if (owner >= EL_NCAMP + EL_NPOCKET && SdSeedAt(SdFixedPlace() || SdCruHere())) {   // a group found while you play is in no table: from the seed and its place, the same for everybody
         memset(&o, 0, sizeof o); const ElPocket* k = ElPk(owner - EL_NCAMP); const uint32_t id = 0x80000000u | (uint32_t)(k->cx / 100) << 15 | (uint32_t)(k->cz / 100 & 0x7FFF);
         o.n = SdLocal(SdSeedAt(SdFixedPlace() || SdCruHere()), id, CurWorld(), (float)k->cx, (float)k->cz, human, n, n, live, g_el_nat, g_el_nn, o.a); }
@@ -1112,6 +1115,7 @@ static int PsAlive(uint32_t h, uint32_t chr) { uint32_t k = 0; const uint64_t a 
 // place what is remembered for this group. want = the parts that would be decided now. Returns the parts the memory answers for ("nothing" is an answer too), -1 = wait
 static int PsPlay(int owner, int base, int want, int live, int hum, int yok, float mx, float my, float mz, const float* pp, ULONGLONG now) {
     if (g_el_dry || live < 1) return 0;
+    { const PsRec* e = PsExact(g_ps_place, owner); if ((!e || e->src != SD_SRC_PIN) && NwSay(owner, mx, mz)) return PS_ADDS | PS_BOSS; }   // new_boss.h: nobody of ours round a new boss. A saved encounter you typed in wins
     if (!base && GhNb(owner) < 0 && AbSolo(mx, mz)) { const PsRec* e = PsExact(g_ps_place, owner); if (!e || e->src != SD_SRC_PIN) { static int said[8], sn; int q = 0; while (q < 8 && said[q] != owner + 1) ++q; if (q == 8) { said[sn++ & 7] = owner + 1; ElLog("group %d: a lone enemy within 30 m is a trap (bait or an empty spot) -> no adds, no boss", owner); } return PS_ADDS | PS_BOSS; } }   // a saved encounter you typed in wins
     float x, z; PsPos(owner, &x, &z); PsRec* r[2] = {0, 0}; int out = 0, need = 0; static const int kPart[2] = {PS_ADDS, PS_BOSS};
     for (int p = 0; p < 2; ++p) { if (!(want & kPart[p])) continue; PsRec* e = PsFind(g_ps_place, owner, x, z, base, kPart[p]); if (!e) continue;
@@ -1155,7 +1159,7 @@ static int ElHumanAdds(int owner, int live, int hum, int yok, float mx, float my
 // reinforcements of a base: one plan, as in the open field; four names, and what is left of the base's allowance (a brute may go one over it). Stock HP. Its size is what stands there, or
 // what the game's tables put there if less has loaded yet (as in the spawn codes). 0 = not decided yet (queue full)
 static int ElBaseAdds(int c, int live, int hum, int yok, float mx, float my, float mz, const float* pp, ULONGLONG now) {
-    if (g_el_dry || live < 1 || !ElQueueFor(c, PL_MAXA)) return 0; if (NbOwner(c) >= 0) return 1;   // boss_limit.h: nobody is rolled there
+    if (g_el_dry || live < 1 || !ElQueueFor(c, PL_MAXA)) return 0; if (NbOwner(c) >= 0 || NwSay(c, mx, mz)) return 1;   // boss_limit.h, new_boss.h: nobody is rolled there
     const float cx = (float)kElCamp[c].cx, cz = (float)kElCamp[c].cz; ElCluster* cl = ElClusterAt(cx, cz, now); const int size = live > SdSize(g_el_area[c]) ? live : SdSize(g_el_area[c]);
     const int room = cl ? ElRoom(99, EL_CL_ADDS, cl->adds + PsWaiting(g_ps_place, cx, cz, EL_CL_R, PS_ADDS, 1)) : 99, human = ElAddsKind(live, hum, yok, 1) == 1, q0 = g_elq_n;   // PsWaiting: remembered at the other camps of this base, not standing yet
     int nadd = ElBaseAddCount(size, !hum && yok ? g_el_ybase : g_el_baseadd, g_el_baseaddmax); if (nadd > room) nadd = room;
@@ -1178,6 +1182,7 @@ static int NbFind(uint32_t pid);
 static int ElNewBoss(uint64_t c) { uint32_t id = 0; return RxRd32(c + 4, &id) && id && ((g_bs_on && BsFind(id) >= 0) || (RxHasBossBar(c) && NbFind(id) < 0)); }   // or a boss with a bar where the game itself has none: whoever puts more of them somewhere, they block nothing and bring nobody
 #include "field_return.h"   // [Spawns] FieldBossesReturn
 #include "boss_limit.h"     // [Spawns] NearBossMax: few of ours near a boss of the game, always the same
+#include "new_boss.h"       // nobody of ours round the bosses the mod adds
 static int ElIsFront(int q) { return g_elqa[q].front && g_elqa[q].camp == GV_CAMP + 1 && g_elqa[q].add == 1; }   // the slots of the queue are not cleared: another group's spawn may carry an old mark
 static int ElNextFront(void) { for (int q = 0; q < g_elq_n; ++q) if (ElIsFront(q)) return q; return -1; }
 // spawns that never found their ground, of a group you have left: out of the queue. The memory (persist.h) places them on the next visit

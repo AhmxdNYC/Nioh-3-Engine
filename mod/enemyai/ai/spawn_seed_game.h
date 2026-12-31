@@ -96,7 +96,7 @@ static int SdPrime0(int owner, int hum, int yok, int dist, int waited, ULONGLONG
     return 1;
 }
 // who will come to group g of the tables once you are there? 1 = w is filled, 0 = nobody, -1 = the world is not ready
-static int SdScout(int g, FxWho* w) { SdEnc e; memset(&e, 0, sizeof e); const int owner = kSdGroup[g].owner; if (NbOwner(owner) >= 0) return 0; /* beside a boss: boss_limit.h has its own places */ g_sd_sc = &e; g_sd_scg = g; const int r = SdPrime0(owner, 0, 0, 0, 1, 0); g_sd_sc = 0; if (r < 1) return r; w->tab = kSdGroup[g].tab; w->owner = owner; FxList(w, e.a, e.na - e.nl, e.b, e.nb); return w->n > 0; }
+static int SdScout(int g, FxWho* w) { SdEnc e; memset(&e, 0, sizeof e); const int owner = kSdGroup[g].owner; if (NbOwner(owner) >= 0) return 0; /* beside a boss: boss_limit.h has its own places */ { float nx, nz; SdPos(owner, &nx, &nz); if (NwAt(nx, nz, 3500.0f /* NW_R */, 0)) return 0; } g_sd_sc = &e; g_sd_scg = g; const int r = SdPrime0(owner, 0, 0, 0, 1, 0); g_sd_sc = 0; if (r < 1) return r; w->tab = kSdGroup[g].tab; w->owner = owner; FxList(w, e.a, e.na - e.nl, e.b, e.nb); return w->n > 0; }
 static int GhPrime(int owner, ULONGLONG now);   // greater.h
 static int SdPrime(int owner, int hum, int yok, int dist, ULONGLONG now) {   if (GhOf(owner)) return GhPrime(owner, now); if (owner >= EL_NCAMP + EL_NPOCKET) return 0;   /* found_groups.h: no code knows it */ // -1 for 6 s at the most (its humans never come, only strangers stand there): then the answer, or the normal roll
     const int r = SdPrime0(owner, hum, yok, dist, g_sd_wait[owner] && now - g_sd_wait[owner] > 6000, now); if (r >= 0) g_sd_wait[owner] = 0; else if (!g_sd_wait[owner]) g_sd_wait[owner] = now; return r; }

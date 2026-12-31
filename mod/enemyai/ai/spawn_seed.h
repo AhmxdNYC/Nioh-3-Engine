@@ -13,8 +13,8 @@
 #include <stdlib.h>
 #include "spawn_seed_gen.h"
 #include "spawn_plan.h"   // which enemies: the same plans as the live rules
-#define SD_MASTER 0x6C95DECF51ull   // WHDJ-AXXK-THGV: the master world: what everybody has who installs the mod (user 2026-12-28 07:54). It decides the elites, the ambushes and which groups get anybody; WHO the adds are is written by hand (world_hand.h), so the seed of map version 16 stays: elites and ambushes where they were (user 2026-12-29 17:59: "The existing elite logic in open field is good"). tools/master_seed.c finds others
-#define SD_VER 17            // the map version: raise it when a change to the lists or rules makes a world code give other enemies
+#define SD_MASTER 0x6C95DECF51ull   // WJDJ-AXXK-THXT: the master world: what everybody has who installs the mod (user 2026-12-28 07:54). It decides the elites, the ambushes and which groups get anybody; WHO the adds are is written by hand (world_hand.h), so the seed of map version 16 stays: elites and ambushes where they were (user 2026-12-29 17:59: "The existing elite logic in open field is good"). tools/master_seed.c finds others
+#define SD_VER 18            // the map version: raise it when a change to the lists or rules makes a world code give other enemies
 #define SD_MAXA 7
 #define SD_MAXB 3
 #define SD_NOTAB 127
@@ -94,7 +94,7 @@ static int SdCruTab(int tab) { static const uint32_t k[] = {0xA4D49657u, 0xCBB9C
 // Now: one of ours beside a group, or two when the plan has two kinds for it, never two of a kind
 static int SdCruTrim(uint32_t* a, int n, int (*look)(uint32_t)) { int k = n > 0; for (int i = 1; i < n && k < 2; ++i) if (look(a[i]) != look(a[0])) a[k++] = a[i]; return k; }
 // beside an ambush (user 2026-12-29 19:23: "two only for small groups"): two of ours where the game has one or two enemies itself, else one. By the size in the tables, so it is the same at every visit
-static int SdThinN(int size) { return size <= 2 ? 2 : 1; }
+static int SdThinN(int size) { (void)size; return 2; }   // two for everybody again (user 2026-12-31 18:45: "undo enemy adds being lowered, keep ambushes"): 2026-12-28 had two, from that evening on one, from 12-29 on two for small groups only
 // the first of the plan stays, he is the idea of it. With him comes, if there is room for two: somebody dangerous if the first one is not, then another kind, then the next in line; a ninja brings a ninja
 static int SdThinCut(uint32_t* a, int n, int keep) { if (n <= keep) return n; if (keep < 2) return keep; const int t0 = PlFind(a[0]), calm = t0 >= 0 && !kPlType[t0].human && kPlTier[kPlType[t0].name] < PL_PAIR; int b = 1, bs = -1;
     for (int i = 1; i < n; ++i) { const int t = PlFind(a[i]); int s = 0; if (t < 0) continue; if (ElIsNinja(a[0]) && ElIsNinja(a[i])) s += 8; if (calm && kPlTier[kPlType[t].name] >= PL_PAIR) s += 4; if (t0 >= 0 && PlLook(kPlType[t].name) != PlLook(kPlType[t0].name)) s += 2; if (s > bs) { bs = s; b = i; } }
@@ -155,7 +155,7 @@ static void SdGroupAns(uint64_t seed, uint32_t table, int map, int owner, int pl
     for (int i = 0; i < nb; ++i) { const int t = SdType_(kEl[rows[i]].chr); if (t >= 0) o->b[o->nb++] = (uint16_t)t; }
     for (int k = 0; k < 2; ++k) { uint64_t q = SdMix(s + 77u + (uint64_t)k); if (k ? hum < 1 && yok > 0 : hum > 0 && yok < 1) continue;   // a group that is never of this kind
         int n; if (base) { n = ElBaseAddCount(size, 75, 6); if (n > roomA) n = roomA; if (n > 0) SdAdds(&q, &P[k], k, 1, n, roomA > SD_MAXA - 1 ? SD_MAXA - 1 : roomA, size, nat, nnat, k, rw, here, base ? SdTheme(seed, owner, map) : 0, no, nno, may, by, glut, o); continue; }
-        const int ex = SdPct(&q, map ? 50 : 100); SdAdds(&q, &P[k], k, 0, ElFieldAddCount(size, ex, 4), 4, size, nat, nnat, k, rw, here, base ? SdTheme(seed, owner, map) : 0, no, nno, may, by, glut, o); }
+        const int ex = SdPct(&q, map ? 50 : 100); SdAdds(&q, &P[k], k, 0, ElFieldAddCount(size, ex, map ? 5 : 4, map != 0), map ? 5 : 4, size, nat, nnat, k, rw, here, base ? SdTheme(seed, owner, map) : 0, no, nno, may, by, glut, o); }
 }
 // one event at a place no table knows as a group: a wave of a crucible (crucible.h), a group found while you play (found_groups.h). id = what it is known by, the same for everybody: a placement of the game
 static int SdLocal(uint64_t seed, uint32_t id, int map, float x, float z, int human, int n, int max, int size, const PlNat* nat, int nnat, uint32_t* out) {
@@ -236,7 +236,7 @@ static int SdWorld(uint64_t seed, SdAns* out) {
         for (int j = i - 1; j >= 0 && kSdGroup[j].tab == g->tab; --j) { if (!held[j]) continue; float x2, z2; SdPos(kSdGroup[j].owner, &x2, &z2); const float d = (x2 - x) * (x2 - x) + (z2 - z) * (z2 - z); const SdAns* a = &out[j]; if (d < SD_GL_A * SD_GL_A) { const int m = SdHum(&kSdGroup[j]); if (!m) for (int k = 0; k < a->na[0]; ++k) { const int t = PlFind(kSdType[a->a[0][k]].key); if (t >= 0) ad[PlLook(kPlType[t].name)] += 10; } } if (d < old * old) for (int k = 0; k < 2; ++k) if (a->sig[k] && nno < PL_NOLD) no[nno++] = a->sig[k];   // no recipe twice within a walk
             if (d < EL_CL_R * EL_CL_R) { if (!base) { const int m = a->na[0] > a->na[1] ? a->na[0] : a->na[1]; const float sm = PsSame(m); dupB = 1; dupA |= d < sm * sm || SdBase(kSdGroup[j].owner, map); } else { cb += a->nb; ca += a->na[0] > a->na[1] ? a->na[0] : a->na[1]; } } if (d < EL_BS_R * EL_BS_R) near_ += a->nb; if (d < EL_FA_R * EL_FA_R) of += a->na[0] > a->na[1] ? a->na[0] : a->na[1]; }
         if (dupA && dupB) continue; held[i] = 1; SdGlut(ow, ad, gl); SdGroupAns(seed, kSdTable[g->tab], map, g->owner, g->n, g->h, g->y, EL_CL_BOSS - cb, EL_BS_MAX - near_, EL_CL_ADDS - ca, &kSdNat[g->nat], g->nn, &g_sd_pool[g->owner * 2], no, nno, (nrc + 3) * 100 <= SdRc(seed) * (nall + 9) ? SdSig(seed) : 0, by, gl, &out[i]);   // at most a third (the master world: SD_RC_MAS) of the enemies of a map come by a recipe or a garrison, as in the live rules (elite.h ElRcMay)
-        if (!base) for (int k = 0; k < 2; ++k) if (out[i].na[k] > ElFieldRoom(of)) { out[i].na[k] = (uint8_t)ElFieldRoom(of); out[i].nl[k] = 0; }   // one place, one allowance (EL_FA_MAX)
+        if (!base) for (int k = 0; k < 2; ++k) if (out[i].na[k] > ElFieldRoom(of, map != 0)) { out[i].na[k] = (uint8_t)ElFieldRoom(of, map != 0); out[i].nl[k] = 0; }   // one place, one allowance (EL_FA_MAX)
         if (dupB) out[i].nb = 0; if (dupA) out[i].na[0] = out[i].na[1] = out[i].plan[0] = out[i].plan[1] = out[i].sig[0] = out[i].sig[1] = out[i].nl[0] = out[i].nl[1] = 0;
         const int q = SdHum(&kSdGroup[i]); if (seed == SD_MASTER && out[i].na[q]) { const WhRow* w = WhFind(g->tab, g->owner); if (w) WhPut(w, q, &out[i]); }
         nall += out[i].na[q]; if (out[i].plan[q] == PL_SIG || out[i].plan[q] == PL_GARR) { nrc += out[i].na[q]; ++by[out[i].sig[q]]; } }

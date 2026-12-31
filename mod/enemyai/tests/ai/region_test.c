@@ -25,5 +25,5 @@ int main(void) { BlSet(BL_DEFAULT, 0, 0);
             for (int k = 0; k < PL_NNAME; ++k) if (PlHas(&S[i], k)) { ++ng; again += PlHas(&met, k); } } }
     for (int k = 0; k < 5; ++k) printf("%4.0f - %4.0f m: %4.1f %% share a guest\n", B[k], B[k + 1], 100 * sh[k] / pr[k]); int nk = 0; for (int k = 0; k < PL_NNAME; ++k) nk += kinds[k] > 0; printf("met again within 250 m: %.0f %%, %d kinds in all\n", 100.0 * again / ng, nk);
     const double nearS = (sh[0] + sh[1] + sh[2]) / (pr[0] + pr[1] + pr[2]);
-    CK(nearS > 1.15 * sh[4] / pr[4] && sh[0] / pr[0] < 0.30 && again > ng * 65 / 100 && nk >= 45);   // a region still has its own folk (people of the same families), but since 2026-12-28 22:55 neighbours do not bring the same one over and over (SdGlut): until then 40 to 60 % of neighbours within 60 m shared a guest
+    CK(nearS > 1.05 * sh[4] / pr[4] && sh[0] / pr[0] < 0.30 && again > ng * 65 / 100 && nk >= 45);   // a region still has its own folk (people of the same families), but since 2026-12-28 22:55 neighbours do not bring the same one over and over (SdGlut): (1.15 until 2026-12-31: with 3 to 5 in a group any two groups have more in common) until then 40 to 60 % of neighbours within 60 m shared a guest
     printf(fails ? "region_test: %d FAILED\n" : "region_test: OK\n", fails); return fails != 0; }

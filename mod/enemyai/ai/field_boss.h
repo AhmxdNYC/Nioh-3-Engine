@@ -69,6 +69,7 @@ static int FbTell(uint32_t ms, int said, int fights) { return said < FB_STILL_N 
 #ifndef RX_PURE_ONLY
 typedef struct { uint8_t st, who, n, beaten, fails, dead, why, told, said, cu; int id[4]; uint32_t h[4]; uint64_t a[4]; ULONGLONG t, tw, tn, tf; float top, py; uint64_t ts, tb; float ref[3]; } FbState;   // dead: bit k = add k was killed; tw: since when why is true, tn: since when you are beside him, tf: when he last fell, ts/ref: since when he has not moved, off his place; tb: when he was taken up to be put back
 #define FB_BACK_MS 30000u
+static int g_fb_co = 1;   // [Spawns] NewBossCompany: 1 = with the company of the table (FbWho.n), 0 = every new boss comes alone
 static int g_fb_on, g_mb_on, g_fb_live, g_fb_bad; static FbState g_fb[FB_ALL]; static const char* FbK(int i) { return i < FB_N ? "FIELD" : "MISSION"; }
 static uint32_t FbOwned(void) { return (N3OwnsDlcBit(8) == 1 ? 1u : 0u) | (N3OwnsDlcBit(9) == 1 ? 2u : 0u); }
 static int FbWhoOf(const FbRow* r) { int has[3]; for (int i = 0; i < 3; ++i) has[i] = r->who[i].chr ? g_bs_has(r->who[i].chr) : 0; return FbPick(r, FbOwned(), has); }
@@ -87,7 +88,7 @@ static void FbCall(int i, int who, const float* pp) {
     const N3SummonApi* s = AiSummon(); const FbRow* r = FbR(i); const FbWho* w = &r->who[who]; FbState* f = &g_fb[i]; N3EnemyReq q[4]; int slot[4], ids[4] = {0}, n = 0; float y; char co[64] = "alone"; if (!s) return;
     if (!FbGround(r->at[0], &y)) { if (f->told < 2 && FbD(r->at[0], pp) < FB_INLOW) { f->told = 2; Log("%s BOSS %d %s: the game has no level ground at %.0f %.0f %.0f: he does not come", FbK(i), r->no, w->name, r->at[0][0], r->at[0][1], r->at[0][2]); } return; }
     memset(q, 0, sizeof q);
-    for (int k = 0; k <= w->n && k < 4; ++k) { float yk = y; if (k && ((f->dead >> k & 1) || BlHas(w->add) || DlcShut(w->add) || !FbGround(r->at[k], &yk))) continue;
+    for (int k = 0; k <= (g_fb_co ? w->n : 0) && k < 4; ++k) { float yk = y; if (k && ((f->dead >> k & 1) || BlHas(w->add) || DlcShut(w->add) || !FbGround(r->at[k], &yk))) continue;
         N3EnemyReq* e = &q[n]; e->size = sizeof *e; e->chr = k ? w->add : w->chr; e->flags = N3_EF_FLOOR; e->group = (uint32_t)i + 1; e->pos[0] = r->at[k][0]; e->pos[1] = yk + 5.0f; e->pos[2] = r->at[k][2]; e->yaw = r->yaw; snprintf(e->owner, sizeof e->owner, "%s", FB_TAG); slot[n++] = k; }
     if (s->enemy_queue(q, n, ids) != n) { static ULONGLONG t; const ULONGLONG now = GetTickCount64(); if (now - t > 10000) { char why[120] = ""; t = now; s->last_why(why, sizeof why); Log("%s BOSS %d refused: %s", FbK(i), r->no, why); } f->t = GetTickCount64(); return; }
     memset(f->id, 0, sizeof f->id); memset(f->h, 0, sizeof f->h); for (int k = 0; k < n; ++k) f->id[slot[k]] = ids[k];
@@ -124,7 +125,7 @@ static void FwTick(const float* pp, int w, ULONGLONG now) {   // killed ones sta
             for (int k = 1; k < 4; ++k) { if (!g_fw[i].id[k]) continue; N3EnemyInfo in; memset(&in, 0, sizeof in); in.size = sizeof in; const int ok = s->enemy_info(g_fw[i].id[k], &in);
                 if (ok && in.handle && !g_fw[i].h[k]) { g_fw[i].h[k] = in.handle; DaForget(in.handle); AdNoteOurs(in.handle); }
                 if (ok && in.state == N3_BS_DEAD) g_fw[i].dead |= (uint8_t)(1u << k); if (!ok || (in.state != N3_BS_ALIVE && in.state != N3_BS_LOADING)) g_fw[i].id[k] = 0; } continue; }
-        if (!here || now - g_fw[i].t < 5000 || d > FB_IN || d < FB_MIN || !BsMan(kFbWith[i].pid, c->chr) || BlHas(c->add) || DlcShut(c->add)) continue;
+        if (!g_fb_co || !here || now - g_fw[i].t < 5000 || d > FB_IN || d < FB_MIN || !BsMan(kFbWith[i].pid, c->chr) || BlHas(c->add) || DlcShut(c->add)) continue;
         N3EnemyReq q[4]; int slot[4], ids[4] = {0}, n = 0; memset(q, 0, sizeof q); g_fw[i].t = now;
         for (int k = 1; k <= c->n && k < 4; ++k) { float y; if ((g_fw[i].dead >> k & 1) || !FbGround(r->at[k], &y)) continue;
             N3EnemyReq* e = &q[n]; e->size = sizeof *e; e->chr = c->add; e->flags = N3_EF_FLOOR; e->group = FW_GROUP(i); e->pos[0] = r->at[k][0]; e->pos[1] = y + 5.0f; e->pos[2] = r->at[k][2]; e->yaw = r->yaw; snprintf(e->owner, sizeof e->owner, "%s", FB_TAG); slot[n++] = k; }

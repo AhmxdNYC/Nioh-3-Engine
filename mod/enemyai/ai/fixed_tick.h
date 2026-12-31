@@ -3,7 +3,7 @@
 // is decided its people have their places already and appear in the same moment as the game's own. If a group comes too soon, it waits for its places (some tenths of a second, more time a frame), nobody is put "near you" meanwhile.
 // The answer is written next to the DLL (Nioh3EnemyAI_places.tsv) and read at the next start: the same places tomorrow, whatever was loaded when. The key holds the group, who comes and FX_VER: other people = looked for anew.
 #pragma once
-#define FX_VER 1
+#define FX_VER 2   // 2: not within 30 m of a new boss (new_boss.h)
 #define FX_CAP 8192          // a power of two
 #define FX_AHEAD 11000.0f   // the ground is there at 85 m (his logs); too far off it may be loaded in part, and the answer is written down
 typedef struct { uint64_t key; uint32_t tab; uint8_t n, st, live, stay; uint16_t ok, no; float p[FX_N][3], yaw[FX_N]; } FxRec;   // st: 0 being looked for, 1 known, 2 nobody can stand there. no: a place that did not hold him. stay: from the file or in it
@@ -33,6 +33,7 @@ static int FxAskFor(FxJob* j, const FxWho* w, uint64_t key) {
     if (!nc) return 0; if (gh) { j->c[0] = x; j->c[1] = fl; j->c[2] = z; } else { j->c[0] = sx / (float)nc; j->c[1] = fl; j->c[2] = sz / (float)nc; }
     for (int i = 0; i < FX_CAP && j->nbusy < 256; ++i) { const FxRec* r = &g_fxr[i]; if (r->live && r->st == 1 && r->key != key && r->tab == kSdTable[w->tab]) for (int k = 0; k < r->n && j->nbusy < 256; ++k) if ((r->ok >> k & 1) && ScD2(r->p[k], j->c) < 4000.0f * 4000.0f) memcpy(j->busy[j->nbusy++], r->p[k], 12); }   // the places of the neighbours
     const int st = g_pp_st; g_pp_st = 0; const int map = kSdTabMap[w->tab] ? kSdTabMap[w->tab] : CurWorld(); j->hasShrine = PpShrine(map, j->c[0], j->c[2], 60000.0f, j->shrine); if (!gh && j->hasShrine) { j->nno = 1; j->no[0][0] = j->shrine[0]; j->no[0][1] = j->shrine[1]; j->no[0][2] = PP_SHRINE + 50.0f; } g_pp_st = st;
+    { float b_[2][2]; int k_ = NwAt(j->c[0], j->c[2], 6000.0f, b_); if (k_ > 2) k_ = 2; for (int i = 0; i < k_ && j->nno < 3; ++i) { float* o_ = j->no[j->nno++]; o_[0] = b_[i][0]; o_[1] = b_[i][1]; o_[2] = 3000.0f; /* NW_KEEP */ } }
     j->ahead = FxAhead(j->nat, j->nnat, j->c[0], j->c[2], j->c[1], j->hasShrine, j->shrine, (uint32_t)key); j->n = w->n; j->nadd = w->nadd; memcpy(j->who, w->a, sizeof j->who); PlAngles(w->a, w->nadd, 1e5f, j->ang, j->ring); j->form = w->nadd ? PlForm(w->a, w->nadd) : 0; j->lead = w->nadd ? PlLead(w->a, w->nadd) : -1;
     for (int i = 0; i < w->n; ++i) { PlBody(w->a[i], &j->rad[i], &j->high[i]); if (i >= w->nadd) { const int nb = w->n - w->nadd; j->ring[i] = 600.0f; j->ang[i] = nb == 1 ? 0.0f : -45.0f + 90.0f * (float)(i - w->nadd) / (float)(nb - 1); } }
     return 1; }
