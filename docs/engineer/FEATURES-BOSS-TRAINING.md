@@ -425,6 +425,16 @@ mutex). `fightlog.h` keeps the last 20 fights for the problem report (`[Report]`
 
 ---
 
+### 3.11 Regular enemies (`mod/training/enemies`, `mod/training/menu/enemy_page_*.h`)
+
+A menu page of its own (`page.Training.Enemies`): every enemy of the game that is not a boss. The boss pages list bosses only (`EnSides` in `enemy_list.h`).
+
+- They come through the summon service's enemy queue (`enemy_group.h`), not as Boss A / B / C: no boss bar, no boss mode, the map's travel stays. One to
+  five at once, 16 together.
+- Ground: a spot 5 to 11 m in front of you that the game's line test finds free (`enemy_spot.h`).
+- A boss or training partner never takes the placement such an enemy stands on (`enemy_anchor.h`): the game would give back the old character.
+- With "training partners" on, they come the old way, as a practice boss does.
+
 ## 4. Trip helpers
 
 ### 4.1 Keep gear (`mod/tools/trips/trips_guard.h`)

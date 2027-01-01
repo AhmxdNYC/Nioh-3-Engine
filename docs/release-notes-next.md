@@ -48,8 +48,10 @@ Nothing here is published. `*` = in the code and tested outside the game, but no
 - **Training > Player stats: Arts Proficiency always full, and never ends\***: two switches for practice. The gauge stays full and the weapon
   can glow without a fight, and Arts Proficiency can start without one. Once started, it does not run out of time. Off by default. Not in
   Boss Rush, not online.
-- **Training > Add an enemy**: every named enemy and boss in one list, with filters and favorites. Add any of them beside you, regular
-  enemies too.\* Enemies with the same name show their number, weapon and health. Not online or in co-op.
+- **Training > Every boss by name**: every named boss in one list, with filters and favorites. Add any of them beside you.\* Bosses with the same name
+  show their number, weapon and health. Not online or in co-op.
+- **Regular enemies** (new menu page of Training): soldiers, yokai and every other enemy that is not a boss, one to five at once, 16 together, as normal
+  enemies or as training partners.\* Enemy Encounters plays them like all others while it is on. Not online or in co-op.
 - **Training: a boss's moves by his state\***: moves his AI never uses are gone from the list. On a boss's page, "Moves of" shows only the attacks he uses
   normally, in his Dark Realm or at low health. Pick one there to repeat and he goes into that state first; in his Dark Realm he stays in it while he repeats.
   The row is there once two states are known. Most bosses have only one so far, and the list learns as you fight. First made by Zack7214.
