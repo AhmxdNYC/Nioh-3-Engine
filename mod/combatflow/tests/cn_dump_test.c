@@ -41,31 +41,34 @@ static uint32_t MapDump(uint8_t** out, const char* path) {
 
 // ---- stand-ins the game's code calls ----
 static uint16_t g_key[0x40]; static uint16_t* g_list[1];
-static int g_button, g_ok, g_conds;
+static int g_button, g_ok, g_conds; static uint32_t g_move = 2100;  // the move that plays
 static uint8_t No(void) { return 0; }
 static void Nothing(void) {}
 static void Keys(uint64_t move, uint16_t*** out, uint8_t a, uint8_t slot) { (void)move; (void)a; (void)slot; g_list[0] = g_key; out[0] = g_list; out[1] = out[2] = g_list + 1; }
 static uint32_t Target(uint64_t c, const uint16_t* k) { (void)c; return k[0]; }  // the game draws one of up to six; here there is one
 static uint8_t State(uint64_t c, uint32_t id) { (void)c; (void)id; return 0; }
-static uint8_t Button(uint64_t c, const uint16_t* k) { (void)c; CHECK(k == g_key); return (uint8_t)g_button; }
-static uint8_t Condition(uint64_t c, uint32_t id, const uint16_t* k, uint8_t n) { (void)c; (void)n; CHECK(k == g_key && (uint16_t)id == 0x123); ++g_conds; return (uint8_t)g_ok; }
+static uint8_t Button(uint64_t c, const uint16_t* k) { (void)c; const int mode = ((const uint8_t*)k)[0x16]; CHECK(k[0] == g_key[0]); return g_button == 1 || (g_button == 2 && !mode); }  // 2 = held since before
+static uint8_t Condition(uint64_t c, uint32_t id, const uint16_t* k, uint8_t n) { (void)c; (void)n; CHECK(k[0] == g_key[0] && (uint16_t)id == k[0x10]); ++g_conds; return (uint8_t)g_ok; }
 static void Lead(uint8_t* at, void* to) { const uint64_t t = (uint64_t)(uintptr_t)to; memcpy(at, "\xFF\x25\0\0\0\0", 6); memcpy(at + 6, &t, 8); }
 static uint8_t* Callee(uint8_t* call) { int32_t d; CHECK(*call == 0xE8); memcpy(&d, call + 1, 4); return call + 5 + d; }
 
 typedef struct { uint8_t raw[0x2000]; } Ctrl;
 typedef const uint16_t* (*ScanFn)(Ctrl* c, uint64_t move, float time, uint8_t slot);
-static ScanFn g_scan; static uint64_t* g_table; static uint8_t g_me[0xC000], g_foe[0xC000];
+static ScanFn g_scan; static uint64_t* g_table; static uint8_t g_me[0xC000], g_foe[0xC000], g_pc[0x3000];
 static Ctrl g_after;
-typedef struct { int act, kind, button, ok, late, enemy; } Try;
+typedef struct { int act, kind, button, ok, late, enemy, early; } Try;  // early: the condition is one of "not yet", else one of the game's rules
+static uint16_t g_in[2] = {5, 0xFFFF};
 static const uint16_t* Run(const Try* t) {  // one step of the game: the key it takes; g_after = the controller afterwards
     static uint8_t move[0x100], row[0x400]; static Ctrl c;
     memset(&c, 0, sizeof c); memset(g_key, 0, sizeof g_key);
+    *(uint32_t*)move = g_move; *(uint64_t*)(c.raw + CN_MOVE) = (uint64_t)(uintptr_t)move;
     *(uint64_t*)(move + 0x20) = (uint64_t)(uintptr_t)row;
     *(uint64_t*)c.raw = (uint64_t)(uintptr_t)g_table; *(uint64_t*)(c.raw + CN_CHR) = (uint64_t)(uintptr_t)(t->enemy ? g_foe : g_me);
     *(float*)(c.raw + 0x40) = 1.f; *(float*)(c.raw + 0x44) = 1.f;
     uint8_t* k = (uint8_t*)g_key;
     g_key[0] = (uint16_t)t->act; g_key[6] = 10; g_key[7] = 50; k[0x19] = (uint8_t)t->kind;
-    g_key[0x10] = 0x123; for (int i = 1; i < 5; ++i) g_key[0x10 + i] = 0xFFFF;
+    g_key[8] = g_in[0]; g_key[9] = g_in[1]; g_key[10] = 0xFFFF; k[0x16] = t->act != CN_ACT_HOLD; *(uint32_t*)(k + 0x3C) = 0xFFFFFFFF;
+    g_key[0x10] = t->early ? 0x47 : 0x123; for (int i = 1; i < 5; ++i) g_key[0x10 + i] = 0xFFFF;
     *(uint16_t*)(k + 0x3A) = 0xFFFF;
     g_button = t->button; g_ok = t->ok; g_conds = 0;
     // a key of kind 1 only counts in the step its time ends
@@ -73,24 +76,47 @@ static const uint16_t* Run(const Try* t) {  // one step of the game: the key it 
     g_after = c;
     return r;
 }
-static const int kActs[] = {CN_ACT_DODGE, CN_ACT_MIST, CN_ACT_BLOCK, 0x41B, 77};
-#define EACH(t) for (int n_ = 0; n_ < 5 * 4 * 16; ++n_) for (Try t = {kActs[n_ % 5], n_ / 5 % 4, n_ / 20 & 1, n_ / 40 & 1, n_ / 80 & 1, n_ / 160 & 1}, *once_ = &t; once_; once_ = 0)
-static struct { int took; Ctrl after; } g_own[5 * 4 * 16];
-static void Learn(void) { int took = 0; EACH(t) { g_own[n_].took = Run(&t) != 0; g_own[n_].after = g_after; took += g_own[n_].took; } printf("  the game alone takes the key in %d of %d cases\n", took, 5 * 4 * 16); CHECK(took >= 20); }
-static int Index(const Try* t) { int a = 0; while (kActs[a] != t->act) ++a; return a + 5 * (t->kind + 4 * (t->button + 2 * (t->ok + 2 * (t->late + 2 * t->enemy)))); }
-// the outcome of every case against the game's own: a cancel is the same as if the conditions were met; Mist starts at once
+// dodge, Mist / Ki Pulse, guard, guard held; then what must never get through: quick and strong attack, item, both weapon swaps, jump, style, draw
+static const int kActs[] = {CN_ACT_DODGE, 1071, 1698, CN_ACT_HOLD, 0x27C, 0x27F, 0xC39, 0x5CF, 0x6B0, 0x61, 0x636E, 77};
+#define ACTS 12
+#define CASES (ACTS * 4 * 3 * 16)
+static Try At(int n) { Try t = {kActs[n % ACTS]}; n /= ACTS; t.kind = n % 4; n /= 4; t.button = n % 3; n /= 3; t.ok = n & 1; t.late = n >> 1 & 1; t.enemy = n >> 2 & 1; t.early = n >> 3 & 1; return t; }
+static int Index(const Try* t) { int a = 0; while (kActs[a] != t->act) ++a; return a + ACTS * (t->kind + 4 * (t->button + 3 * (t->ok + 2 * (t->late + 2 * (t->enemy + 2 * t->early))))); }
+static struct { int took; Ctrl after; } g_own[CASES];
+static void Learn(void) { int took = 0; for (int n = 0; n < CASES; ++n) { const Try t = At(n); g_own[n].took = Run(&t) != 0; g_own[n].after = g_after; took += g_own[n].took; } printf("  the game alone takes the key in %d of %d cases\n", took, CASES); CHECK(took >= 20); }
+// the one switch a case belongs to, written down here on its own: -1 = none
+static int Switch(const Try* t, int ninja) { return t->act == CN_ACT_DODGE ? 0 : t->act == 1071 ? (ninja ? 1 : -1) : t->act == 1698 ? 2 : t->act == CN_ACT_HOLD && ninja && t->button == 1 ? 2 : -1; }
+// the outcome of every case against the game's own: a cancel is the same as if its time had come, and it starts at once
 static int Same(unsigned mask) {
+    const int ninja = *(int*)(g_pc + 0x2470) == 1;
     int changed = 0, wrong = 0;
-    EACH(t) {
-        Try e = t;
-        if (!t.enemy && CnWants((unsigned)t.act, mask)) { e.ok = 1; if (t.act == CN_ACT_MIST && t.kind == 2) e.kind = 0; }
+    for (int n = 0; n < CASES; ++n) {
+        const Try t = At(n); Try e = t;
+        const int sw = Switch(&t, ninja);
+        if (!t.enemy && !t.ok && t.early && sw >= 0 && (mask >> sw & 1)) { e.ok = 1; if (t.kind == 2) e.kind = 0; }
         const int want = Index(&e), took = Run(&t) != 0;
-        CHECK(Index(&t) == n_);
-        if (took != g_own[want].took || memcmp(&g_after, &g_own[want].after, sizeof g_after)) { ++wrong; if (wrong < 5) printf("  wrong: action %d kind %d button %d ok %d late %d enemy %d took %d\n", t.act, t.kind, t.button, t.ok, t.late, t.enemy, took); }
-        changed += took != g_own[n_].took || memcmp(&g_after, &g_own[n_].after, sizeof g_after);
+        CHECK(Index(&t) == n);
+        if (took != g_own[want].took || memcmp(&g_after, &g_own[want].after, sizeof g_after)) { ++wrong; if (wrong < 5) printf("  wrong: switches %u %s action %d kind %d button %d ok %d late %d enemy %d early %d took %d\n", mask, ninja ? "Ninja" : "Samurai", t.act, t.kind, t.button, t.ok, t.late, t.enemy, t.early, took); }
+        changed += took != g_own[n].took || memcmp(&g_after, &g_own[n].after, sizeof g_after);
     }
     CHECK(!wrong);
     return changed;
+}
+// After a Mist or guard that broke off an attack: what its branch goes on to. cancel = this mod let it through, else the game itself did.
+static int Goes(int branch, int cancel, int act, int in, int in2) {
+    const Try first = {branch, 0, 1, !cancel, 0, 0, 1}, next = {act, 0, 1, 1, 0, 0, 0};
+    g_move = 2100; CHECK(Run(&first) != 0);
+    g_move = (uint32_t)branch; g_in[0] = (uint16_t)in; g_in[1] = (uint16_t)in2;
+    const int took = Run(&next) != 0;
+    g_move = 2100; g_in[0] = 5; g_in[1] = 0xFFFF;
+    { const Try other = {77, 0, 1, 1, 0, 0, 0}; g_move = 2080; Run(&other); g_move = 2100; }  // the next move plays: it is over
+    return took;
+}
+static void Branch(int branch) {
+    static const int other[][2] = {{0x27C, 0}, {0x27F, 1}, {0xC39, 0x18}, {0x5CF, 0xD1}, {0x6B0, 0xD2}, {0x61, 0x3E}, {0x636E, 0xA8}, {1071, 0x17}, {0x41A, 2}};
+    for (int i = 0; i < 9; ++i) { CHECK(!Goes(branch, 1, other[i][0], other[i][1], 0xFFFF)); CHECK(Goes(branch, 0, other[i][0], other[i][1], 0xFFFF)); }  // its own guard keeps every way on
+    for (int in = 0x1F; in <= 0x23; ++in) CHECK(Goes(branch, 1, 0x63A4, in, 0xFFFF) && !Goes(branch, 1, 0x632F, in, 0xAF));
+    CHECK(Goes(branch, 1, 0x63A8, 0xFFFF, 0xFFFF));
 }
 
 // ---- Core ----
@@ -140,6 +166,7 @@ int main(int argc, char** argv) {
     uint8_t* const f[] = {Callee(head + 0x48), Callee(head + 0x9D), Callee(head + 0x17A), Callee(head + 0x18D), Callee(end), Callee(one + 0x2D)};
     Lead(f[0], (void*)No); Lead(f[1], (void*)No); Lead(f[2], (void*)No); Lead(f[3], (void*)Keys); Lead(f[4], (void*)Nothing); Lead(f[5], (void*)Target);
     g_table[0xC0 / 8] = (uint64_t)(uintptr_t)State; g_table[0x120 / 8] = (uint64_t)(uintptr_t)Button; g_table[0x138 / 8] = (uint64_t)(uintptr_t)Condition;
+    *(uint64_t*)(g_me + 0x3A0) = (uint64_t)(uintptr_t)g_pc;
     const uint64_t cond = g_table[CN_SLOT_COND / 8], keep = g_table[CN_SLOT_KEEP / 8];
     g_cn_scan = 0; g_cn_table = 0;
 
@@ -181,7 +208,18 @@ int main(int argc, char** argv) {
         Set(0); CHECK(Is(CNS_NONE) && !g_claims && g_table[CN_SLOT_COND / 8] == cond && Same(0) == 0);  // nothing on: nothing changed
         Set(3); CHECK(Is(CNS_NOPLAYER) && g_claims == 2 && g_table[CN_SLOT_COND / 8] != cond && Same(0) == 0);  // no player yet
         players[(TrIsDlc2() ? 0x1360 : 0xCD * 0x18) / 8] = (uint64_t)(uintptr_t)g_me; Wait(20); CHECK(Is(CNS_ON));
-        for (unsigned m = 0; m < 8; ++m) { Set(m); CHECK(Is(m ? CNS_ON : CNS_NONE)); const int n = Same(m); printf("  switches %u: %d cases differ from the game alone\n", m, n); CHECK(!m == !n); }
+        for (unsigned m = 0; m < 8; ++m) {
+            Set(m); CHECK(Is(m ? CNS_ON : CNS_NONE));
+            for (int ninja = 0; ninja < 2; ++ninja) {
+                *(int*)(g_pc + 0x2470) = ninja;
+                const int n = Same(m); printf("  switches %u, %s: %d cases differ from the game alone\n", m, ninja ? "Ninja" : "Samurai", n);
+                CHECK(!(ninja ? m : m & 5) == !n);  // Mist is a Ninja move: in Samurai its switch does nothing
+                if (m & 4) Branch(1698);
+                if (ninja && m & 4) Branch(CN_ACT_HOLD);
+                if (ninja && m & 2) Branch(1071);
+            }
+            *(int*)(g_pc + 0x2470) = 0;
+        }
         Set(3); CHECK(Same(3) > 0);
         g_press = 1; Wait(20); CHECK(Is(CNS_PAUSED) && !strcmp(g_toast, "Cancel: paused") && Same(0) == 0);
         g_press = 1; Wait(20); CHECK(Is(CNS_ON) && !strcmp(g_toast, "Cancel: on") && Same(3) > 0);

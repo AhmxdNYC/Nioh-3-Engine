@@ -25,6 +25,8 @@ build\wd_test.exe || (echo ERROR: wd_test failed & exit /b 1)
 rem the game's real action table (when the game is on this PC), Cancel's places on the game dumps
 py -I tests\gs_archive_test.py || (echo ERROR: gs_archive_test failed & exit /b 1)
 py -I tests\cn_patterns_test.py || (echo ERROR: cn_patterns_test failed & exit /b 1)
+rem where the actions Cancel lets through lead to, in the move tables of every weapon (when the game is on this PC)
+py -I tests\cn_moves_test.py || (echo ERROR: cn_moves_test failed & exit /b 1)
 py -I tests\wd_patterns_test.py || (echo ERROR: wd_patterns_test failed & exit /b 1)
 set CF=-target x86_64-windows-gnu -mcx16 -fms-extensions -Xclang -fasync-exceptions -Wall -Wno-unused-function
 rem the whole mod on the game's own key scan from the dumps: every switch, player and enemy, off, paused, the other Cancel mod

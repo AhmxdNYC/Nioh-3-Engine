@@ -31,7 +31,7 @@ def stock(name):
 
 
 def main():
-    check(set(PAT) == {"SCAN", "COND", "KEEP"}, "cn_sites.h patterns: %s" % list(PAT))
+    check(set(PAT) == {"SCAN", "COND", "KEEP", "MOVES"}, "cn_sites.h patterns: %s" % list(PAT))
     for f in ("cn_game.h", "cn_calc.h", "cn_sites.h"):
         src = re.sub(r"//[^\n]*", "", (MOD / f).read_text(encoding="utf-8"))
         big = [x for x in re.findall(r"\b0x([0-9A-Fa-f]{5,8})u?\b", src) if not x.startswith("00")]
@@ -64,6 +64,12 @@ def main():
         check(at["SCAN"] + len(PAT["SCAN"].split()) == two, "%s: the pattern does not end at the second place" % ver)
         check(img[one:one + len(stock("one"))] == stock("one") and img[two:two + len(stock("two"))] == stock("two"), "%s: the two places hold other code" % ver)
         check(two + len(stock("two")) <= one + DEF["CN_GATES"], "%s: CN_GATES is too small" % ver)
+        check(img[one - 0x17:one - 0x11] == b"\xFF\x90" + struct.pack("<I", DEF["CN_SLOT_BUTTON"]), "%s: the button is not asked before the conditions" % ver)
+        mv = at["MOVES"]
+        call = mv + len(PAT["MOVES"].split()) - 1
+        head = call + 5 + struct.unpack_from("<i", img, call + 1)[0]
+        check(0 < one - head < 0x480, "%s: the pattern of the move does not call the key scan" % ver)
+        check(struct.unpack_from("<I", img, mv + 4)[0] == DEF["CN_MOVE"], "%s: CN_MOVE" % ver)
         for ret, slot in (("CN_RET1", "CN_SLOT_COND"), ("CN_RET2", "CN_SLOT_KEEP")):
             call = one + DEF[ret] - 6
             check(img[call:call + 6] == b"\xFF\x90" + struct.pack("<I", DEF[slot]), "%s: %s is not behind the call" % (ver, ret))

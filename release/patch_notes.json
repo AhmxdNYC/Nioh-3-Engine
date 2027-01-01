@@ -1,6 +1,17 @@
 {
  "releases": [
   {
+   "tag": "v3.0.2",
+   "date": "2026-12-31",
+   "summary": "Combat Flow: cancels are off until you turn them on",
+   "bullets": [
+    "Combat Flow: Dodge Cancel and Mist Cancel are now off until you turn them on. This update turns them off once. Turn them on again in the menu (F10) under Combat Flow or in Mod Forge, then they stay on",
+    "Combat Flow, Mist Cancel: only Mist breaks off an attack now. Before, other attacks, items, jumps and weapon swaps got through too",
+    "Combat Flow, Block Cancel: it is a guard or deflect now, in both styles. Before, it started Mist or a Ki Pulse"
+   ],
+   "reports": []
+  },
+  {
    "tag": "v3.0.1",
    "date": "2026-12-31",
    "summary": "Training and DPS Meter fixes",

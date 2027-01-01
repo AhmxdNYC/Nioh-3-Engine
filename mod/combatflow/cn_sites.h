@@ -6,7 +6,7 @@
 //   +120  is the button pressed?
 //   +128  are the key's conditions met? Up to five of them; "past the point where this attack can be cancelled" is one
 //   +F0   only for a key of kind 2: keep it for later. Answers 0, and nothing starts in this step
-// This mod answers for +128 (yes) and +F0 (start now). All characters share the one table, so its answers count only for the player, only
+// This mod answers for +128 (yes, when only the time is missing) and +F0 (start now). All characters share the one table, so its answers count only for the player, only
 // when the key scan is the caller, and only for the actions that are switched on. Everything else gets the game's own answer.
 #ifndef CN_SITES_H
 #define CN_SITES_H
@@ -18,7 +18,11 @@
 #define CN_COND "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 54 41 56 41 57 48 83 EC 20 45 33 E4 48 8B EA 4C 8B F9 44 39 62 3C 7E 18 48 8B 01 41 B0 01 0F B7 52 3C FF 90 D0 00 00 00"
 // the function at +F0 (controller, key, slot): keeps the key for later
 #define CN_KEEP "41 0F B6 C0 48 89 94 C1 58 07 00 00 83 B9 ?? ?? 00 00 04 74 07 C6 81 ?? ?? 00 00 01 48 0F BA AC C1 A8 00 00 00 0F 33 C0 C3"
+// who calls the key scan: the move whose keys it reads is controller +E8 (+F0 for the second track), and its first number is the action
+#define CN_MOVES "48 8B 94 FB E8 00 00 00 44 8A CF 0F 28 D0 48 8B CB E8"
 #define CN_SLOT_KEEP 0xF0   // in the function table
 #define CN_SLOT_COND 0x128
+#define CN_SLOT_BUTTON 0x120
+#define CN_MOVE 0xE8        // controller: the move that plays
 #define CN_CHR 0xE0         // controller: its character
 #endif

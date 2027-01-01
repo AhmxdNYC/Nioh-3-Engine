@@ -7,6 +7,7 @@
 
 #define CN_SEC "Cancel"
 typedef uint8_t (*CnCondFn)(uint64_t ctrl, const uint16_t* key);
+typedef uint8_t (*CnButtonFn)(uint64_t ctrl, const uint16_t* key);
 typedef int (*CnKeepFn)(uint64_t ctrl, const uint16_t* key, uint8_t slot);
 
 static const uint8_t* g_cn_scan;
@@ -25,20 +26,53 @@ static volatile LONG g_cn_mask;
 static int g_cn_paused;
 static volatile LONG g_cn_state = CNS_WAIT;
 
-static inline int CnMine(uint64_t ctrl, const uint16_t* key, const void* from, unsigned ret) {
-    const LONG act = g_cn_act;
-    return act && from == (const void*)(g_cn_scan + ret) && CnWants(*key, (unsigned)act) &&
+// game thread only: the key let through last, and the Mist or guard let through last with the move it broke off
+static const uint16_t* g_cn_let;
+static uint32_t g_cn_branch, g_cn_from;
+
+static inline int CnMine(uint64_t ctrl, const void* from, unsigned ret) {
+    return g_cn_act && from == (const void*)(g_cn_scan + ret) &&
            g_cn_player && *(volatile uint64_t*)(ctrl + CN_CHR) == g_cn_player && MtModOn();
+}
+static __attribute__((noinline)) int CnNinja(void) {  // the style the player is in now
+    int32_t style = 0;
+    __try {
+        const uint64_t pc = *(const volatile uint64_t*)(g_cn_player + 0x3A0);
+        if (pc) style = *(const volatile int32_t*)(pc + 0x2470);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { style = 0; }
+    return style == 1;
+}
+// The game said no to this key. 1 = only because it is too early. The guard has to be pressed now: one held since before the attack is none.
+static int CnOnlyTime(uint64_t ctrl, const uint16_t* key) {
+    uint8_t k[CN_KEY_SIZE];
+    memcpy(k, key, sizeof k);
+    if (!CnLiftTime(k) || !g_cn_cond(ctrl, (const uint16_t*)k)) return 0;
+    if (*key == CN_ACT_DODGE || *key == CN_ACT_PULSE || k[0x16]) return 1;
+    k[0x16] = 1;
+    return ((CnButtonFn)(uintptr_t)g_cn_table[CN_SLOT_BUTTON / 8])(ctrl, (const uint16_t*)k) != 0;
 }
 static __attribute__((noinline)) uint8_t CnCondHook(uint64_t ctrl, const uint16_t* key) {
     const void* const from = __builtin_return_address(0);
     const uint8_t r = g_cn_cond(ctrl, key);
-    if (r || !CnMine(ctrl, key, from, CN_RET1)) return r;
-    InterlockedIncrement(&g_cn_count[CnKind(*key)]);
+    if (!CnMine(ctrl, from, CN_RET1)) return r;
+    const uint32_t* const at = *(const uint32_t* const*)(ctrl + CN_MOVE);
+    const uint32_t move = at ? *at : 0xFFFF;
+    g_cn_let = 0;
+    if (g_cn_branch) {
+        if (move == g_cn_branch) return r && CnOwnKey((const uint8_t*)key);
+        if (move != g_cn_from || (r && *key == g_cn_branch)) g_cn_branch = 0;  // it is over, or the game itself says yes by now
+    }
+    if (r) return r;
+    const int ninja = CnNinja();
+    if (!CnWants(*key, ninja, (unsigned)g_cn_act) || !CnOnlyTime(ctrl, key)) return 0;
+    g_cn_branch = *key == CN_ACT_DODGE ? 0 : *key;
+    g_cn_from = move;
+    g_cn_let = key;
+    InterlockedIncrement(&g_cn_count[CnKind(*key, ninja)]);
     return 1;
 }
 static __attribute__((noinline)) int CnKeepHook(uint64_t ctrl, const uint16_t* key, uint8_t slot) {
-    if (*key == CN_ACT_MIST && CnMine(ctrl, key, __builtin_return_address(0), CN_RET2)) return 1;
+    if (key == g_cn_let && CnMine(ctrl, __builtin_return_address(0), CN_RET2)) return 1;
     return g_cn_keep(ctrl, key, slot);
 }
 
@@ -68,7 +102,8 @@ static const uint8_t* CnOne(const char* pat) {
 }
 static int CnFind(const char** bad) {
     const uint8_t *const scan = CnOne(CN_SCAN), *const cond = CnOne(CN_COND), *const keep = CnOne(CN_KEEP);
-    if (!scan) { *bad = "key scan"; return 0; }
+    if (!scan || memcmp(scan - CN_SCAN_AT + CN_BUTTON, "\xFF\x90\x20\x01\0\0", 6)) { *bad = "key scan"; return 0; }
+    if (!CnOne(CN_MOVES)) { *bad = "move of the key scan"; return 0; }
     if (!cond) { *bad = "key conditions"; return 0; }
     if (!keep) { *bad = "key kept for later"; return 0; }
     int n;
