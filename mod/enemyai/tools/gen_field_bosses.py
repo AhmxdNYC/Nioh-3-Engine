@@ -47,6 +47,7 @@ with open(os.path.join(HERE, "..", "ai", "field_boss_gen.h"), "w", newline="\n")
     for r in new + mnew + swap + mswap:
         k = land[(r["kind"], r["no"], int(r.get("mission") or "0", 16))]; f.write("    {%d, {%s}},\n" % (len(k), ", ".join("{%s}" % a.replace(",", ", ") for a in k) or "{0, 0, 0}"))
     f.write("};\n")
+    f.write("// new_boss.h keeps the groups round every one of them empty; not round this one (user 2027-01-01: the place is the one the user chose, and nothing else was to change)\nstatic int NwLeft(const FbRow* r) { return r->mission == 0x34 && r->no == 16; }\n")
     f.write("// does this place count now? known: the number of the mission was read, mission 0 = the open field; field, missions: the two rows of the menu\n")
     f.write("static int FbHere(const FbRow* r, int map, int known, uint32_t mission, int field, int missions) { return known && r->mission == mission && (mission ? missions : field && r->map == map); }\n")
 with open(os.path.join(HERE, "..", "tests", "ai", "mission_crowd_gen.h"), "w", newline="\n") as f:
