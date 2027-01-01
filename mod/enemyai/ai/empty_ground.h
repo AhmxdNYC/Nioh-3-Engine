@@ -1,5 +1,7 @@
 // empty_ground.h - [Spawns] EmptyGround: a few small groups of regular enemies on ground of the open field where nobody stands (user 2026-12-29: "increasing more regular enemies in blank areas", "leave the current areas alone if
 // they already have enemies"). No bosses. Static: places and enemies are the same for everybody (empty_ground_gen.h, from tools/empty_ground.tsv); base game enemies only, so no DLC is needed.
+// 2027-01-01 (user: "bakumatsu empty .. same density as warring states", "a lot of bakumatsu is definitely just empty"): 25 more groups of three in Bakumatsu, humans too, where the walk map has ground (reached on foot from a shrine)
+// and nobody of the game stands within EG_BLANK2, in any Journey. These are not kept away from the places of ambushes: no ambush is chosen or begins within 35 m of a group (ambush.h AbEg). The first six keep the old distances.
 // Blank = no enemy, boss or NPC of the game within EG_BLANK of the middle, in any Journey or state of the place, none of our bosses within 60 m, and no place of an ambush (ambush.h) within EG_AMBUSH. EG_BLANK is 40 m: most enemies see
 // 15 m at the best, so a fight here wakes nobody there; 60 m until 2026-12-29 left out 94 % of the ground. tests/ai/empty_ground_test.c holds the table to it. While you play it is asked once more: does any living enemy stand within
 // EG_CLEAR of the place, whoever brought him there, nobody comes.
@@ -13,6 +15,8 @@
 #include "empty_ground_gen.h"
 #define EG_TAG "EmptyGround"
 #define EG_BLANK 4000.0f
+#define EG_BLANK2 3500.0f
+#define EG_OLD 6   // the rows of 2026-12-29
 #define EG_AMBUSH 8000.0f
 #define EG_CLEAR 3500.0f
 #define EG_IN 8000.0f

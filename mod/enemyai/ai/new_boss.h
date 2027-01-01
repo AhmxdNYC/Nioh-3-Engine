@@ -25,5 +25,5 @@ static int NwNear(int owner, float x, float z) {   // does this group stand besi
     uint64_t l[RX_LIST_GUARD]; const uint64_t me = PlayerChar(); const int n = me ? RxList(l, RX_LIST_GUARD) : 0;
     for (int i = 0; i < n; ++i) { float p[3]; if (RxRdF(l[i] + 0x110, &p[0]) && RxRdF(l[i] + 0x118, &p[2]) && (p[0] - gx) * (p[0] - gx) + (p[2] - gz) * (p[2] - gz) < NW_R * NW_R && ElNewBoss(l[i]) && !NwHers(l[i])) return 1; }
     return 0; }
-static int NwSay(int owner, float x, float z) { if (!NwNear(owner, x, z)) return 0; static int said[16], sn; for (int q = 0; q < 16; ++q) if (said[q] == owner + 1) return 1; said[sn++ & 15] = owner + 1; ElLog("group %d: a new boss stands within %.0f m -> nobody of ours comes", owner, NW_R / 100.0f); return 1; }
+static int NwSay(int owner, float x, float z) { const int hell = HlOwner(owner, x, z); if (!hell && !NwNear(owner, x, z)) return 0; static int said[16], sn; for (int q = 0; q < 16; ++q) if (said[q] == owner + 1) return 1; said[sn++ & 15] = owner + 1; if (hell) { ElLog("group %d is a lesser crucible: nobody of ours before its waves", owner); return 1; } ElLog("group %d: a new boss stands within %.0f m -> nobody of ours comes", owner, NW_R / 100.0f); return 1; }
 #endif

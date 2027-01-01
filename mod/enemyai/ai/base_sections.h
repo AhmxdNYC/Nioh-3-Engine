@@ -11,7 +11,7 @@
 #define SN_NEAR 2200.0f     // cm: as far from the first one a man of his section may stand
 #define SN_HIGH 450.0f      // another floor is another section
 #define SN_WAKE 2500.0f     // this near to you a man of the section is told about you
-#define SN_BESIDE 500.0f    // this near to you everybody hears you, called or not
+#define SN_BESIDE 1000.0f   // this near to you everybody hears you, called or not (5 m until 2027-01-01; a fight within 10 m wakes him at once: pursuit.h PqBeside)
 typedef struct { uint32_t h; float x, y, z, d; uint8_t aware, boss; } SnMan;   // one living enemy of the base; d: cm to you
 typedef struct { uint32_t m[SN_N], no[SN_N]; int n, size, formed; uint64_t t0, last, quiet, thin; } SnState;   // m: the section; no: whom the game did not take
 static int SnIn(const SnState* s, uint32_t h) { for (int i = 0; i < s->n; ++i) if (s->m[i] == h) return 1; return 0; }

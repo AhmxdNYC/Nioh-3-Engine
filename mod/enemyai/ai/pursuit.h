@@ -30,4 +30,9 @@ static int PqNear(float d, float up, float off, float speed, float stealth, floa
     if (speed < 250.0f || stealth <= 0 || d > reach * (stealth < 1 ? stealth : 1) || off > (d < 400.0f ? 85.0f : 75.0f)) return 0;
     up = fabsf(up); return up <= 600.0f && up <= (d > 150.0f ? d : 150.0f); }
 // the noise of a fight: his friend has been fighting you for a while, right beside him, and you are near. One after the other, and only while few are on you
+// So near that nobody can miss it (user 2027-01-01 19:42: "I was <5m away behind 2 ronin and fighting their teammates. They should've aggroed onto me immediately"): a fight of yours within PQ_BESIDE of him, whatever his eyes, his
+// post in a base, how well you hide, how many are fighting already
+#define PQ_BESIDE 1000.0f
+#define PQ_BESIDE_MS 250
+static int PqBeside(float toYou, float up, int fighting) { return fighting > 0 && toYou <= PQ_BESIDE && fabsf(up) <= 350.0f; }
 static int PqHears(float toFriend, float up, float toYou, int friendMs, int fighting) { return toFriend <= 800.0f && fabsf(up) <= 300.0f && toYou <= 1800.0f && friendMs >= 1200 && fighting < 4; }

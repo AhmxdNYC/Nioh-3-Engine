@@ -2,7 +2,7 @@
 // can accommodate a fight without clipping, major elevation differences etc"). ambush.h asks it before a fight starts. Developer switch ([Spawns] TestEntrance in Nioh3EnemyAI_dev.ini): a place
 // every 40 m you walk is tested and logged ("AMBUSH site"), nothing is spawned from that.
 // A place is the ground around you: 8 straight walks of 12 m, each tested metre by metre with the game's own stage line test (scatter.h: no step, no hole, nothing in the way), with room for
-// a body at 8 m and at 12 m. Enough when 2 of 8 reach 8 m, 1 reaches 12 m and the ends lie within 3 m of each other in height. (Until 2026-12-23 20:12: 7, 5 and 2.5 m. Of 72 places he walked
+// a body at 8 m and at 12 m. Enough when 1 of 8 reaches 8 m and 12 m and the ends lie within 3 m of each other in height. (Until 2026-12-23 20:12: 7, 5 and 2.5 m. Of 72 places he walked
 // over that evening 5 passed, and not one ambush came all session; then 5 and 3: 24 of the 72 did. His session of 2026-12-24 18:54: not one again, 3 of 11 tries on the way he took failed by one direction (4 and 3, 4 and 2): a road between slopes. Hence 4 and 2. Every enemy's own spot is tested again before he stands on it.)
 // Water: the game asks one function for the height of the water at a place (5EDF40; every actor carries the answer at +B314). Ground more than 40 cm under it does not count.
 // Far enough (log only) = no enemy the game places on this map within 35 m (the placement tables, whether he lives right now or not), no arena within 40 m, 50 m from where you came in (a shrine).
@@ -11,7 +11,7 @@
 #define AS_DIRS 8
 #define AS_FAR 3500.0f
 #define AS_WET 40.0f
-#define AS_NEAR 2   // 4 and 2 until 2026-12-28 (user: "Corridors need to be applicable"; a tester: "I don't see much .. in tight areas like corridors or rooftops or bridges"): now a way through, open to two sides, will do
+#define AS_NEAR 1   // 2 until 2027-01-01 (user: "100% adds across spawns, ambush rich regions even in tighter corridors"; a tester in Bakumatsu, four tries on one road in a second: "1 of 8 ways reach 8 m"): one way open where you look is enough, the first wave stands there. 4 and 2 until 2026-12-28 (user: "Corridors need to be applicable"; a tester: "I don't see much .. in tight areas like corridors or rooftops or bridges"): now a way through, open to two sides, will do
 #define AS_WIDE 1
 #define AS_OPEN 4   // so many and more = open ground, fewer = a corridor or a bridge
 typedef struct { int near_, far_, wet; float lo, hi; int open; } AsSite;   // open: bit per direction that reaches 8 m; directions that reach 8 m / 12 m, those that end in water, heights of the ends

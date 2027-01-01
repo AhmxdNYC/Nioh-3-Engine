@@ -1,11 +1,11 @@
-// boss_limit.h - [Spawns] NearBossM / NearBossMax / NearBossMorePct: near a boss of the game two added enemies at most, three at about one boss in three, and always the same ones (user 2026-12-28: "let's limit the adds to
+// boss_limit.h - [Spawns] NearBossRadiusM (NearBossM, 50, until 2027-01-01) / NearBossMax / NearBossMorePct: near a boss of the game two added enemies at most, three at about one boss in three, and always the same ones (user 2026-12-28: "let's limit the adds to
 // 2-3 at most if there's a boss nearby, sometimes 2 is fine"; "all these new boss adds should be static, unlike the randomized stuff in general in the open field").
-// Near = within NearBossM (50 m, the circle EL_FA_R counts in) of the place where he stands, on the same level. The place and not the man: he walks about, and the groups around him are decided before the game has built him.
+// Near = within NearBossRadiusM (35 m; 50 until 2027-01-01: in Bakumatsu 37 enemies of ours were held back by it, in the whole of Warring States 27, and a tester found the land round Matsuo Taisha empty) of the place where he stands, on the same level. The place and not the man: he walks about, and the groups around him are decided before the game has built him.
 // Which places: boss_places_gen.h. One counts while its placement is in the list of the map and he is not beaten; a quest boss only once he stands there. Two or three comes from the placement id.
 // Who: the groups near him answer from the master world, whatever RandomSpawns, KeepFixed and the world code say (spawn_seed_game.h SdPrime0), and share his number, the nearest group first (NbShare). Each gets a place of his
 // own beside his group (NbSpot) that does not depend on where you come from; until he can appear there unseen he waits. Everything that is rolled stays away: red graves, groups no table knows, ambushes (ambush.h AbForbid).
 // NOT for the new bosses (user 2026-12-29 16:26: "treated as regular enemies by game logic (minus adds). So no real exclusion zones"): the places of boss_swap.h while the row is on, and field_boss.h, are nothing special here.
-// The one exception: a swapped boss with company of his own (kFbWith: Nue on the bridge in Heian; user 2026-12-31: "I specifically told you only 2 adds with him"): while he is to be fought nobody else of ours comes within NearBossM of him, no ambush, no red grave.
+// The one exception: a swapped boss with company of his own (kFbWith: Nue on the bridge in Heian; user 2026-12-31: "I specifically told you only 2 adds with him"): while he is to be fought nobody else of ours comes within NearBossRadiusM of him, no ambush, no red grave.
 // The groups and ambushes round the others come as everywhere; the boss himself is no member of a group, so nobody comes because of him (elite.h ElNewBoss). Until then nobody of ours came within 50 m of them.
 // Counted together at the queue (NbGate) and when a spot is known (NbAtSpot): everybody the mod sent there until the next rest or load, the dead too. The waves of crucibles, scrolls and missions (crucible.h) are left alone,
 // and nobody who stands there is ever taken away. Part of elite.h. Pure part: tests/ai/boss_limit_test.c.
@@ -35,10 +35,10 @@ static void NbTrim(int room, int* na, int* nb) { if (*na > room) *na = room; roo
 static void NbSpot(int owner, int k, float x, float z, float* ox, float* oz) { const uint32_t h = NbMix((uint32_t)owner + 0xB055u); const float a = ((float)(h % 360u) + 137.5f * (float)k) / 57.2957795f, r = 450.0f + (float)(NbMix(h + (uint32_t)k) % 300u); *ox = x + sinf(a) * r; *oz = z + cosf(a) * r; }
 #ifndef RX_PURE_ONLY
 static int g_fb_on, g_mb_on;   // field_boss.h
-static int g_nb_max = 2, g_nb_more = 33; static float g_nb_r = 5000.0f;
+static int g_nb_max = 2, g_nb_more = 33; static float g_nb_r = 3500.0f;
 static struct { int row, allow; uint32_t chr; } g_nb[NB_ALL]; static int g_nb_n; static ULONGLONG g_nb_t;   // the bosses who count right now
 static NbOne g_nb_sent[NB_LOG]; static int g_nb_w, g_nb_last = -1, g_nb_held;
-static void NbLoadIni(const char* ini) { g_nb_r = 100.0f * (float)EcClamp((int)GetPrivateProfileIntA("Spawns", "NearBossM", 50, ini), 0, 150); g_nb_max = EcClamp((int)GetPrivateProfileIntA("Spawns", "NearBossMax", 2, ini), 0, 20); g_nb_more = EcClamp((int)GetPrivateProfileIntA("Spawns", "NearBossMorePct", 33, ini), 0, 100);
+static void NbLoadIni(const char* ini) { g_nb_r = 100.0f * (float)EcClamp((int)GetPrivateProfileIntA("Spawns", "NearBossRadiusM", 35, ini), 0, 150); g_nb_max = EcClamp((int)GetPrivateProfileIntA("Spawns", "NearBossMax", 2, ini), 0, 20); g_nb_more = EcClamp((int)GetPrivateProfileIntA("Spawns", "NearBossMorePct", 33, ini), 0, 100);
     if (g_nb_r > 0) Log("BOSS LIMIT: at most %d of ours within %.0f m of a boss, %d at %d%% of them, always the same ones", g_nb_max, g_nb_r / 100, g_nb_max + 1, g_nb_more); else Log("BOSS LIMIT off"); }
 static void NbReset(void) { memset(g_nb_sent, 0, sizeof g_nb_sent); g_nb_w = 0; g_nb_last = -1; g_nb_n = 0; g_nb_t = 0; }   // a rest or a load
 static __attribute__((noinline)) int NbThere(uint64_t w, int row, uint32_t* chr) {   // is this boss still to be fought?

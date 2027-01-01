@@ -73,7 +73,7 @@ static void AiStart(void) {
     g_fb_on = GetPrivateProfileIntA("Spawns", "NewFieldBosses", 1, ini) != 0; g_fb_co = GetPrivateProfileIntA("Spawns", "NewBossCompany", 1, ini) != 0; g_mb_on = GetPrivateProfileIntA("Spawns", "NewMissionBosses", 1, ini) != 0; g_fm_on = GetPrivateProfileIntA("Spawns", "BossMarkers", 0, ini) != 0; FmInstall(); Log("FIELD BOSS: %d new ones %s, MISSION BOSS: %d new ones %s, BOSS MARKERS %s", FB_N, g_fb_on ? "on" : "off", MB_N, g_mb_on ? "on" : "off", g_fm_on ? "on" : "off");
     g_bc_on = GetPrivateProfileIntA("Spawns", "BossCurse", 1, ini) != 0; BcInstall(); Log("BOSS CURSE %s%s", g_bc_on ? "on" : "off", g_bc_fn ? "" : ", not on this game version");
     g_ar_pct = ArClamp((int)GetPrivateProfileIntA("Spawns", "ArcherRate", 150, ini)); ArInstall(); Log("ARCHERS: human archers shoot at %d %% of the game's rate", g_ar_pct);
-    g_eg_on = GetPrivateProfileIntA("Spawns", "EmptyGround", 1, ini) != 0; g_ab_ignore = EgHidden; Log("EMPTY GROUND: %d groups %s", EG_N, g_eg_on ? "on" : "off");
+    g_eg_on = GetPrivateProfileIntA("Spawns", "EmptyGround", 1, ini) != 0; g_ab_ignore = EgHidden; g_ab_eg = g_eg_on; Log("EMPTY GROUND: %d groups %s", EG_N, g_eg_on ? "on" : "off");
     g_mt_on = GetPrivateProfileIntA("Spawns", "BossTravel", 0, ini) != 0; g_mt_key = GetPrivateProfileIntA("Spawns", "BossTravelKey", 45, ini); if (g_mt_key < 0 || g_mt_key > 254) g_mt_key = 45; MtInstall();
     AiChoose(AiChoiceRead(ini), 1); AiOwners(); g_am_want = AiMasterRead(ini); g_am_ready = 1; OnInstall(); AiMasterApply(AiMayRun(AiWanted(), lg_on(), AiKnowsBosses(), 0, g_ai_tier));
     Log("AI overhaul ready: %s (%s)", g_am_state ? "on" : "off", ini);

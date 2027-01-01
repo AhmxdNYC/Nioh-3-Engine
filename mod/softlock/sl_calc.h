@@ -170,9 +170,24 @@ static inline int SlKind(unsigned act) { return !SlStays(act) ? 2 : act >= 0x420
 static inline int SlCast(uint64_t flags, unsigned act) { return (flags & SL_NOTURN_BIT) != 0 && SlStays(act) && !(act >= 0x4200 && act < 0x4500); }
 // Martial arts with the same mark (a dash with a cut, a leap: 6334, 6309, 6216, 6254 of his weapon) go off the way he looks, so not one of them went to its target: of 36 begun more than 20 degrees beside him none ended within 15, 31 % hit
 // against 71 % of the rest (session of 2026-12-29). He turns in their first frames (SlFrames), then the game's own holds the direction. Not the ones that are a step, a change of stance or of style: they have other marks as well, or the motion of a step.
-static inline int SlAimed(uint64_t flags, unsigned act, unsigned motion) {
+// 2027-01-01 (user: "Heaven Flash and some other moves don't track with the soft lock on as well as hard lock"): all 7 of his Heaven Flashes of that day ended 58 to 176 degrees beside the enemy, because its first part has the motion of a step
+// (1080). Whatever belongs to a skill (the row names it, +DC; FFFF = none) is a martial art whatever its motion and other marks: Heaven Flash, Flying Monkey, Leaping Strike, and those out of the air (Falcon Kick, Plummet, Soaring Fowl ..).
+#define SL_NOSKILL 0xFFFFu
+static inline int SlAimed(uint64_t flags, unsigned act, unsigned motion, unsigned skill) {
+    if (skill != SL_NOSKILL && (flags & SL_NOTURN_BIT) && (flags & SL_ATTACK_BITS) && act >= 0x6000 && act < 0x6D00) return 1;
     return (flags & SL_NOTURN_BIT) != 0 && (flags & SL_ATTACK_BITS) != 0 && act >= 0x6000 && act < 0x6D00 && !(flags & 0x1000000000ull) && !((uint32_t)flags & ~(1u << 18 | 1u << 9)) && !(motion >= 1000 && motion < 1200);
 }
 
+// What has a way of its own is never carried on top of it: a dash, a leap, and above all a spin on the spot (user 2027-01-01, 19:40: "severing spin is a move in place, it should not be pushed towards enemy by softlock").
+static inline int SlOwnWay(uint64_t flags) { return (flags & SL_NOTURN_BIT) != 0; }
+// Haze II and Haze Strike: the blow that answers a parry. He cannot be hit in it and the parry has thrown the enemy off, or he has rolled away by then (user 2027-01-01, 14:36: "follow up animation played but the enemy was nowhere near").
+// The game turns him by nothing at all in it, so he stays on the enemy until just before the blow, and is brought to him from up to SL_ANSWER_PULL + reach: the animation ends where the enemy is.
+static inline int SlAnswer(unsigned skill) { return skill == 0x0CE7 || skill == 0x6CE4 || skill == 0x7F51; }
+#define SL_ANSWER_FRAMES 16   // 1/60 s: the blow comes at the 19th
+#define SL_ANSWER_PULL 420.f
+#define SL_ANSWER_SPEED 45.f  // cm per 1/60 s
+static inline float SlAnswerWay(float dist, float high, float off, float pulled, float t, float dt) {
+    const float gap = dist - SL_REACH + 25.f, left = SL_ANSWER_PULL - pulled; if (t >= (float)SL_ANSWER_FRAMES || !(dt > .01f) || off > SL_PULL_OFF || fabsf(high) > SL_HIGH || !(gap > 4.f) || !(left > .5f) || gap > left + 60.f) return 0.f;
+    float s = gap * .4f * dt; if (s > SL_ANSWER_SPEED * dt) s = SL_ANSWER_SPEED * dt; if (s > left) s = left; return s > gap ? gap : s; }
 static inline int SlClamp(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 #endif

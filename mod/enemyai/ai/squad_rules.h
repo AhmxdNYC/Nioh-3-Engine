@@ -108,6 +108,7 @@ static uint32_t SqChoose(const RxLearnTab* t, int b, int f, int d, int reach, in
     const int shared = (SqFlags(f) & SQF_SHARED) != 0;
     uint32_t cand[32]; int nc = 0;
     for (int i = 0; i < n && nc < 32; ++i) {
+        if (b != SQ_B_GRAB && HmHalf(f, m[i].id)) continue;
         if (shared && (!seen || !(SqSeenHas(seen, m[i].id) || (b == SQ_B_GRAB && GiInitOf(f, m[i].id) && SqSeenHas(seen, GiInitOf(f, m[i].id)))))) continue;
         if (b == SQ_B_GRAB && !GiInitOf(f, m[i].id) && !(m[i].first == 0 && m[i].last == 0)) continue;   // a bare throw is a partial animation: only mapped throws or catch-like entries
         const RxLearn* e = RxLearnFind((RxLearnTab*)t, f, m[i].id);
@@ -122,7 +123,7 @@ static uint32_t SqChoose(const RxLearnTab* t, int b, int f, int d, int reach, in
 // Any learned attack of file f whose start distance is within tol of d (chase / anti-kite / protect: "its move for this range").
 static uint32_t SqChooseLearned(const RxLearnTab* t, int f, int d, int tol, uint32_t* rng) {
     uint32_t cand[32]; int nc = 0;
-    for (int i = 0; i < t->n && nc < 32; ++i) { const RxLearn* e = &t->e[i]; if (e->file == f && e->n && abs(RxMedian(e) - d) <= tol) cand[nc++] = e->id; }
+    for (int i = 0; i < t->n && nc < 32; ++i) { const RxLearn* e = &t->e[i]; if (e->file == f && e->n && abs(RxMedian(e) - d) <= tol && !HmHalf(f, e->id)) cand[nc++] = e->id; }
     return nc ? cand[RxRand(rng) % (uint32_t)nc] : 0;
 }
 // Three dodges in the same direction within windowMs. Returns 1 when the third arrives.

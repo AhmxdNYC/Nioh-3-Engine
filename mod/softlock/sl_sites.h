@@ -14,7 +14,7 @@
 #ifndef SL_SITES_H
 #define SL_SITES_H
 typedef struct { const char* name; const char* pat; } SlSite;
-enum { SLS_TURN, SLS_YAW, SLS_ATTACK, SLS_STICK, SLS_START, SLS_KEY, SLS_FACE, SLS_QUIET, SLS_PRESS, SLS_FRONT, SLS_IDS, SLS_STICKAT, SLS_STATE, SLS_MUST, SLS_ONCE = SLS_MUST, SLS_RAY, SLS_FWD, SLS_FWD1, SLS_FWD2, SLS_NOLOCK, SLS_HITLOCK, SLS_SHOT, SLS_SHOTLOCK, SLS_N };
+enum { SLS_TURN, SLS_YAW, SLS_ATTACK, SLS_STICK, SLS_START, SLS_KEY, SLS_FACE, SLS_QUIET, SLS_PRESS, SLS_FRONT, SLS_IDS, SLS_STICKAT, SLS_STATE, SLS_MUST, SLS_ONCE = SLS_MUST, SLS_RAY, SLS_FWD, SLS_FWD1, SLS_FWD2, SLS_NOLOCK, SLS_HITLOCK, SLS_SHOT, SLS_SHOTLOCK, SLS_EVENTS, SLS_AIM, SLS_N };
 static const SlSite kSlSites[SLS_N] = {
     // the turn step, from its 8th byte on, so a hook of another mod on its head does not hide it
     {"turn", "55 56 57 41 54 41 55 41 56 41 57 48 8D A8 B8 FE FF FF 48 81 EC 10 02 00 00 0F 29 70 B8 0F 29 78 A8 44 0F 29 40 98 44 0F 29 48 88 44 0F 29 90 78 FF FF FF 44 0F 29 98 68 FF FF FF 44 0F 29 A0 58 FF FF FF 44 0F 29 A8 48 FF FF FF 44 0F 29 B0 38 FF FF FF 44 0F 29 B8 28 FF FF FF 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 60 48 8B 81 E8 00 00 00 33 DB 48 8B F2 48 8B F9 48 85 C0 0F 84 ?? ?? ?? ??"},
@@ -60,7 +60,12 @@ static const SlSite kSlSites[SLS_N] = {
     {"shot", "8B D6 48 8B CF E8 ?? ?? ?? ?? 48 8B D8 48 85 C0 74 ?? 48 8B D0 48 8B CF E8 ?? ?? ?? ?? F6 03 0F"},
     // in the called function, the part of kind 1: only if the shot asks for it (shot+1C9), and only if somebody is locked on
     {"shotlock", "80 BB ?? ?? 00 00 00 0F 84 ?? ?? ?? ?? 48 8B 59 40 48 85 DB 0F 84 ?? ?? ?? ?? 48 8B CB E8 ?? ?? ?? ?? 84 C0 0F 84 ?? ?? ?? ?? 48 8D 4B 38 E8"},
+    // what a move does at its frames (controller, event): among much else it makes the things he throws and casts, and sends him on a leap or a dash to the enemy he is locked on to
+    {"events", "48 89 5C 24 18 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 ?? ?? FF FF B8 ?? ?? 00 00 E8 ?? ?? ?? ?? 48 2B E0 0F 29 B4 24 ?? ?? 00 00 0F 29 BC 24 ?? ?? 00 00 44 0F 29 84 24 ?? ?? 00 00 44 0F 29 8C 24 ?? ?? 00 00 44 0F 29 94 24 ?? ?? 00 00 44 0F 29 9C 24 ?? ?? 00 00 44 0F 29 A4 24 ?? ?? 00 00 44 0F 29 AC 24 ?? ?? 00 00 44 0F 29 B4 24 ?? ?? 00 00 44 0F 29 BC 24 ?? ?? 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 85 ?? ?? 00 00 48 8B 42 08 4C 8B F1"},
+    // where a thrown or cast thing flies (controller, shot), behind its first test "is there one": at the enemy he is locked on to, up or down, else level
+    {"aim", "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 55 41 56 41 57 48 8B EC 48 83 EC 40 48 8B DA C7 82 90 03 00 00 01 00 00 00"},
 };
+#define SL_HEAD5 5            // bytes of events and aim that are replaced: their first instruction
 #define SL_AT_SHOT 5          // in its pattern: the call
 #define SL_AT_SHOTFLAG 2      // in its pattern: where the offset stands
 #define SL_AT_SHOTLOCK 0x3AF  // from the start of the called function

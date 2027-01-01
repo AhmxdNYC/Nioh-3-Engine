@@ -36,25 +36,25 @@ static int Live(void) { int n = 0; for (int i = 0; i < nS; ++i) n += S[i].live &
 static void Go(int ms) { for (int k = 0; k < ms; k += 300) { T += 300; EgTick(); } } static void At(int i, float m) { P[0] = kEg[i].mid[0] + m * 100; P[1] = kEg[i].mid[1]; P[2] = kEg[i].mid[2]; }
 static float D(const EgRow* r, float x, float z) { const float a[3] = {x, 0, z}; return EgD(r->mid, a); }
 static void Table(void) {
-    CK(EG_N == 6);
-    for (int i = 0; i < EG_N; ++i) { const EgRow* r = &kEg[i]; CK(r->no == i + 1 && r->n >= 1 && r->n <= EG_MAX && r->m >= 40 && r->shrine[0] && r->where[0]);
+    CK(EG_N == 31);
+    for (int i = 0; i < EG_N; ++i) { const EgRow* r = &kEg[i]; const int old = i < EG_OLD; const float blank = old ? EG_BLANK : EG_BLANK2; CK(r->no == i + 1 && r->n >= 1 && r->n <= EG_MAX && r->m >= 40 && r->shrine[0] && r->where[0]);
         // the rule: nobody of the game within 40 m of the middle and 36 m of each of ours, in any Journey: 1, 2, 3, 4 and 5 are asked one by one, then the rows of no Journey (quests, special states)
-        for (int j = 0; j <= 5; ++j) for (int k = 0; k < EG_NNEAR; ++k) { if (kEgNear[k].no != r->no || (j < 5 && !(kEgNear[k].journeys >> j & 1))) continue; const float x = (float)kEgNear[k].x, z = (float)kEgNear[k].z; const float a[3] = {x, 0, z}; if (D(r, x, z) < EG_BLANK) printf("place %d: %s\n", r->no, kEgNear[k].what); CK(D(r, x, z) >= EG_BLANK); for (int q = 0; q < r->n; ++q) CK(EgD(r->at[q], a) >= 3600); }
+        for (int j = 0; j <= 5; ++j) for (int k = 0; k < EG_NNEAR; ++k) { if (kEgNear[k].no != r->no || (j < 5 && !(kEgNear[k].journeys >> j & 1))) continue; const float x = (float)kEgNear[k].x, z = (float)kEgNear[k].z; const float a[3] = {x, 0, z}; if (D(r, x, z) < blank) printf("place %d: %s\n", r->no, kEgNear[k].what); CK(D(r, x, z) >= blank); for (int q = 0; q < r->n; ++q) CK(EgD(r->at[q], a) >= (old ? 3600 : 3100)); }
         // the bosses: of the game, swapped, ours with their company, and the arenas
-        for (int k = 0; k < FB_N; ++k) if (kFb[k].map == r->map) for (int q = 0; q < 4; ++q) CK(EgD(r->mid, kFb[k].at[q]) >= 6000);
-        for (int k = 0; k < FB_NSWAP; ++k) if (kFbSwap[k].map == r->map) CK(EgD(r->mid, kFbSwap[k].at) >= 6000);
-        for (int k = 0; k < AZ_N; ++k) if (!kArenaZone[k].world || kArenaZone[k].world == r->map) CK(D(r, kArenaZone[k].x, kArenaZone[k].z) >= 4000 + fmaxf(kArenaZone[k].hx, kArenaZone[k].hz));
+        for (int k = 0; k < FB_N; ++k) if (kFb[k].map == r->map) for (int q = 0; q < 4; ++q) CK(EgD(r->mid, kFb[k].at[q]) >= (old ? 6000 : 4500));
+        for (int k = 0; k < FB_NSWAP; ++k) if (kFbSwap[k].map == r->map) CK(EgD(r->mid, kFbSwap[k].at) >= (old ? 6000 : 4500));
+        for (int k = 0; k < AZ_N; ++k) if (!kArenaZone[k].world || kArenaZone[k].world == r->map) CK(D(r, kArenaZone[k].x, kArenaZone[k].z) >= (old ? 4000 : 2000) + fmaxf(kArenaZone[k].hx, kArenaZone[k].hz));
         // shrines, NPCs, bosses and crucibles as the ambushes know them
-        for (int k = 0; k < AB_NKEEP; ++k) if (kAbKeep[k].map == r->map) CK(D(r, kAbKeep[k].x * 10.0f, kAbKeep[k].z * 10.0f) >= (kAbKeep[k].r == 35 ? 4000 : kAbKeep[k].r * 100.0f));
+        for (int k = 0; k < AB_NKEEP; ++k) if (kAbKeep[k].map == r->map) CK(D(r, kAbKeep[k].x * 10.0f, kAbKeep[k].z * 10.0f) >= (kAbKeep[k].r == 35 ? 4000 : !old && kAbKeep[k].r == 60 ? 4500 : !old && kAbKeep[k].r >= 40 && kAbKeep[k].r != 45 ? 3500 : kAbKeep[k].r * 100.0f));
         // the groups the overhaul adds to: whom the game places there, out of its own table for this map
-        for (int k = 0; k < SD_NPID; ++k) if (kSdTabMap[kSdPid[k].tab] == r->map) { if (D(r, (float)kSdPid[k].x, (float)kSdPid[k].z) < EG_BLANK) printf("place %d: placement %u, %.0f m\n", r->no, kSdPid[k].pid, D(r, (float)kSdPid[k].x, (float)kSdPid[k].z) / 100); CK(D(r, (float)kSdPid[k].x, (float)kSdPid[k].z) >= EG_BLANK); }
+        for (int k = 0; k < SD_NPID; ++k) if (kSdTabMap[kSdPid[k].tab] == r->map) { if (D(r, (float)kSdPid[k].x, (float)kSdPid[k].z) < blank) printf("place %d: placement %u, %.0f m\n", r->no, kSdPid[k].pid, D(r, (float)kSdPid[k].x, (float)kSdPid[k].z) / 100); CK(D(r, (float)kSdPid[k].x, (float)kSdPid[k].z) >= blank); }
         // no place of an ambush within 80 m, no lone enemy who may be the bait of one within 60 m
-        int amb = 0; for (int m = 0; m < AB_NMAP; ++m) if (kAbMap[m].map == r->map) for (int k = kAbMap[m].first; k < kAbMap[m].first + kAbMap[m].n; ++k) amb |= D(r, kAbZone[k][0] * 10.0f, kAbZone[k][1] * 10.0f) < EG_AMBUSH; CK(!amb);
-        for (int k = 0; k < SO_NS; ++k) if (kSoSpot[k].map == r->map) CK(D(r, (float)kSoSpot[k].x, (float)kSoSpot[k].z) >= 6000);
+        int amb = 0; for (int m = 0; m < AB_NMAP; ++m) if (kAbMap[m].map == r->map) for (int k = kAbMap[m].first; k < kAbMap[m].first + kAbMap[m].n; ++k) amb |= D(r, kAbZone[k][0] * 10.0f, kAbZone[k][1] * 10.0f) < EG_AMBUSH; CK(!amb || !old);
+        for (int k = 0; k < SO_NS; ++k) if (kSoSpot[k].map == r->map) CK(D(r, (float)kSoSpot[k].x, (float)kSoSpot[k].z) >= (old ? 6000 : 3000));
         // regular enemies the overhaul adds anywhere, of the base game: no boss, no NPC, nobody of the shipped blacklist; not all of them heavy
-        for (int q = 0; q < r->n; ++q) { int f = 0; CK(!DenyKey(r->chr[q])); for (int k = 0; k < PL_NTYPE; ++k) if (kPlType[k].key == r->chr[q]) { f = 1; CK((kPlType[k].fl & 3) == 3 && !(kPlType[k].fl & 16) && kPlType[k].hp <= 4000 && !kPlType[k].human); } CK(f); CK(strcmp(r->name[q], "Jailer Oni") && strcmp(r->name[q], "Grudge Spirit") && strcmp(r->name[q], "Ichimokuren")); CK(EgD(r->at[q], r->mid) <= 500); }
+        for (int q = 0; q < r->n; ++q) { int f = 0; CK(!DenyKey(r->chr[q])); for (int k = 0; k < PL_NTYPE; ++k) if (kPlType[k].key == r->chr[q]) { f = 1; CK((kPlType[k].fl & 3) == 3 && !(kPlType[k].fl & 16) && kPlType[k].hp <= 4000 && (!kPlType[k].human || !old)); } CK(f); CK(strcmp(r->name[q], "Jailer Oni") && strcmp(r->name[q], "Grudge Spirit") && strcmp(r->name[q], "Ichimokuren")); CK(EgD(r->at[q], r->mid) <= 500); }
         for (int q = 0; q < r->n; ++q) for (int k = 0; k < q; ++k) CK(EgD(r->at[q], r->at[k]) > 350 && fabsf(r->at[q][1] - r->at[k][1]) < 100);
-        for (int k = 0; k < i; ++k) CK(r->map != kEg[k].map || EgD(r->mid, kEg[k].mid) > 9000); }
+        for (int k = 0; k < i; ++k) CK(r->map != kEg[k].map || EgD(r->mid, kEg[k].mid) > (old && k < EG_OLD ? 9000 : 4500)); }
 }
 int main(void) {
     g_api.enemy_queue = Queue; g_api.enemy_info = Info; g_api.enemy_group_remove = Out; g_api.last_why = Why; Table();

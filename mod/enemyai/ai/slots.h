@@ -7,7 +7,12 @@
 #pragma once
 // Bow (motions 20xxx), musket (21xxx), hand cannon and the like (22xxx, 23xxx): the soldiers of one file share all of it, whatever they carry. A shot belongs only to somebody whose hands hold the
 // thing already (2026-12-26 22:07: "a bandit did a musket fire animation but no musket in his hand": act 4F0A, a grab catch with motion 21021, played by a swordsman)
-static int SlNoGun(int motionNow, int motionNew) { return motionNew >= 20000 && motionNew < 24000 && motionNow / 1000 != motionNew / 1000; }
+static int SlGun(int motion) { return motion >= 20000 && motion < 24000; }
+// And the other way round (user 2027-01-01, 15:18: a skeleton "not putting away the cannon and swinging it around like a weapon", 14:16 and 15:14: "fell over as if stunned .. when switching weapons"): whoever holds a bow or a gun,
+// or is drawing or stowing one (motion 14, a step of its own), starts nothing else than a move with that same thing. The game puts it away itself, with its animation, and only then his sword is in his hands
+#define SL_STOW 14
+static int SlHands(int motionNow) { return SlGun(motionNow) || motionNow == SL_STOW; }   // his hands are full
+static int SlNoGun(int motionNow, int motionNew) { return motionNow == SL_STOW || ((SlGun(motionNew) || SlGun(motionNow)) && motionNow / 1000 != motionNew / 1000); }
 #include <math.h>
 #include <stdint.h>
 #include <string.h>

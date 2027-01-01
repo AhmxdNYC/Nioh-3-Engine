@@ -31,6 +31,8 @@ static int PpPlan(const float o[3], const float* pl, int tries, float p[3]) {
 // one who has his own place (persist.h) cannot be moved out of your sight, so more is allowed where you do not see it happen. fresh: a load has just ended, the game's own enemies appear in this moment too. waited: ms since he
 // was due. hidden and off are asked for that place
 static int PpMayHome(float d, float off, int hidden, int fresh, uint64_t waited) { if (PpMay(d, off, hidden)) return 1; d /= g_pp_k; if (fresh && d >= PP_SHRINE) return 1; return waited >= 2000 && ((d >= 2000.0f && fabsf(off) >= 70.0f) || (d >= 1500.0f && hidden)); }
+// a load has just ended: also for somebody who has been waiting for his turn since then (the queue builds one after the other), but then only where the game puts its own, 35 m and more
+static int PpFresh(uint64_t now, uint64_t since, uint64_t until, float d) { return now < until || (since && since < until && now < until + 6000 && d >= 3500.0f); }
 #define PP_VIEW 6500.0f   // nearer than that to the group while its places are looked for the first time: out of your sight and away from you, as ever, or nobody would come in this visit
 // further off, where you come from is not asked when a group gets its places: they are looked for as if you came from its shrine, else from a side of its own. Returns a point 60 m from the group
 static void PpView(int map, int owner, float x, float z, float o[2]) { float s[2], a, b, l; if (!PpShrine(map, x, z, 40000.0f, s)) { const float w = (float)((uint32_t)(owner + 1) * 2654435761u >> 20) / 651.9f; s[0] = x + sinf(w) * 100.0f; s[1] = z + cosf(w) * 100.0f; }
@@ -52,7 +54,7 @@ static int PpOk(const float* p, uint64_t me, float* dist, const char** how) {   
     const float yaw = ElCamYaw(me), off = remainderf(atan2f(p[0] - pl[0], p[2] - pl[2]) * 57.2957795f - yaw, 360.0f); if (PpMay(d, off, 0)) { *how = "outside of the picture"; return 1; } *how = "hidden"; return PpHidden(p, pl, yaw); }
 static int PpOkHome(const float* p, uint64_t me, ULONGLONG since, float* dist, const char** how) {   // the same for a place that is his own
     float pl[3]; for (int k = 0; k < 3; ++k) if (!RxRdF(me + 0x110 + 4 * k, &pl[k])) return 0; const float d = sqrtf((p[0] - pl[0]) * (p[0] - pl[0]) + (p[2] - pl[2]) * (p[2] - pl[2])); *dist = d / 100.0f; *how = "far, his own place"; const ULONGLONG now = GetTickCount64();
-    if (now - g_pp_homet < 15000 && PpHome(p[0], p[2], PP_SHRINE * g_pp_k)) return 0; if (d >= PP_FAR * g_pp_k) return 1; const int fresh = now < g_pp_fresh; const uint64_t w = since ? now - since : 0; if (d < 1500.0f * g_pp_k) return 0;
+    if (now - g_pp_homet < 15000 && PpHome(p[0], p[2], PP_SHRINE * g_pp_k)) return 0; if (d >= PP_FAR * g_pp_k) return 1; const int fresh = PpFresh(now, since, g_pp_fresh, d / g_pp_k); const uint64_t w = since ? now - since : 0; if (d < 1500.0f * g_pp_k) return 0;
     const float yaw = ElCamYaw(me), off = remainderf(atan2f(p[0] - pl[0], p[2] - pl[2]) * 57.2957795f - yaw, 360.0f); *how = fresh ? "his own place, a load has just ended" : "his own place, outside of the picture"; if (PpMayHome(d, off, 0, fresh, w)) return 1;
     *how = "his own place, hidden"; return PpMayHome(d, off, 1, fresh, w) && PpHidden(p, pl, yaw); }
 #endif

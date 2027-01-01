@@ -6,7 +6,7 @@ typedef struct { uint8_t no, map; float at[4][3], yaw; const char *where, *shrin
 typedef struct { uint32_t pid; uint8_t map; float at[3]; const char *where, *shrine, *dir; int m; } FbSwap;
 #define FB_N 25
 static const FbRow kFb[FB_N] = {
-    {1, 0x96, {{222000, 11310, 212100}, {222274, 11313, 211682}, {222153, 11300, 212680}, {221410, 11317, 211993}}, 79.7f, "Sengoku", "Hachiman Shrine Walk", "west", 30,
+    {1, 0x96, {{218700, 11759, 229000}, {218250, 11769, 228480}, {219130, 11758, 228450}, {218650, 11758, 229680}}, -120.6f, "Sengoku", "Unnamed Shrine", "south-east", 74,
         {{83953, 0, 1, 0, "Hino-enma", ""}, {829576, 0, 0, 0, "Kasha", ""}, {0, 0, 0, 0, "", ""}}, 0, 6000.0f, 0, {{0, 0, 0}}},
     {2, 0x96, {{188100, 10109, 216300}, {187622, 10108, 215938}, {188653, 10105, 216067}, {188078, 10123, 216900}}, 177.9f, "Sengoku", "Saigagake - Bridge", "south", 65,
         {{264763, 999088, 0, 2, "Onryoki", "Yoki"}, {0, 0, 0, 0, "", ""}, {0, 0, 0, 0, "", ""}}, 0, 6000.0f, 0, {{0, 0, 0}}},
@@ -37,7 +37,7 @@ static const FbRow kFb[FB_N] = {
     {15, 0x35, {{212800, 10444, 179400}, {212558, 10421, 178851}, {213396, 10424, 179465}, {212489, 10405, 179913}}, 148.7f, "Edo", "Unnamed Shrine", "south-west", 37,
         {{451004, 0, 0, 0, "Ryomen Sukuna", ""}, {0, 0, 0, 0, "", ""}, {0, 0, 0, 0, "", ""}}, 0, 6000.0f, 0, {{0, 0, 0}}},
     {16, 0xE0, {{172000, 21137, 245900}, {171682, 21130, 245277}, {172560, 21102, 246115}, {171615, 21134, 246360}}, 134.0f, "Bakumatsu", "Karasuma Shichijo", "south-west", 37,
-        {{632120, 0, 2, 0, "Yoshioka Seijuro", ""}, {947280, 0, 0, 0, "Jakotsu-baba", ""}, {0, 0, 0, 0, "", ""}}, 0, 6000.0f, 0, {{0, 0, 0}}},
+        {{14625, 0, 0, 0, "Bloodedge Demon", ""}, {0, 0, 0, 0, "", ""}, {0, 0, 0, 0, "", ""}}, 0, 6000.0f, 0, {{0, 0, 0}}},
     {17, 0xE0, {{180000, 23707, 183000}, {179680, 23706, 182493}, {180600, 23716, 182976}, {179807, 23725, 183461}}, 157.3f, "Bakumatsu", "Imperial Palace", "south-west", 35,
         {{428785, 0, 1, 0, "Yui Shosetsu", ""}, {269750, 0, 2, 0, "Great Tengu", ""}, {264763, 999088, 0, 2, "Onryoki", "Yoki"}}, 0, 6000.0f, 0, {{0, 0, 0}}},
     {18, 0xE0, {{205500, 22184, 240300}, {205966, 22199, 240678}, {204601, 22200, 240252}, {205693, 22208, 239627}}, -16.0f, "Bakumatsu", "Otowa Stairs", "north", 115,
@@ -45,7 +45,7 @@ static const FbRow kFb[FB_N] = {
     {19, 0xE0, {{153800, 23506, 177000}, {153790, 23484, 177600}, {153285, 23504, 176691}, {154147, 23496, 176640}}, -56.0f, "Bakumatsu", "Maruta Riverbed", "north-east", 67,
         {{371449, 0, 0, 0, "Otoroshi", ""}, {0, 0, 0, 0, "", ""}, {0, 0, 0, 0, "", ""}}, 0, 6000.0f, 0, {{0, 0, 0}}},
     {20, 0xE0, {{229100, 26222, 238000}, {229559, 26213, 238528}, {228613, 26217, 237887}, {229599, 26264, 237965}}, -26.0f, "Bakumatsu", "Shrine Walk Greatwood", "north-east", 25,
-        {{200413, 97634, 3, 2, "Fabricated Warrior", "Shinsengumi Member"}, {14625, 0, 0, 0, "Bloodedge Demon", ""}, {0, 0, 0, 0, "", ""}}, 0, 6000.0f, 0, {{0, 0, 0}}},
+        {{200413, 97634, 3, 2, "Fabricated Warrior", "Shinsengumi Member"}, {947280, 0, 0, 0, "Jakotsu-baba", ""}, {0, 0, 0, 0, "", ""}}, 0, 6000.0f, 0, {{0, 0, 0}}},
     {21, 0xEA, {{17100, 11832, 19500}, {17612, 11831, 19187}, {17061, 11917, 19998}, {16417, 11839, 19651}}, 60.5f, "Shimabara", "Tokugawa Camp - Cliffside Path", "north-west", 31,
         {{816820, 410613, 0, 2, "Kamaitachi", "Yamainu"}, {0, 0, 0, 0, "", ""}, {0, 0, 0, 0, "", ""}}, 0, 6000.0f, 0, {{0, 0, 0}}},
     {22, 0xEA, {{43200, 13368, 135300}, {42606, 13369, 135382}, {43783, 13376, 135157}, {43103, 13294, 135791}}, 168.8f, "Shimabara", "Unzen Byway", "south", 85,
@@ -136,7 +136,7 @@ static const MbSwap kMbSwap[MB_NSWAP] = {   // sorted by placement
 static const FbRow* FbR(int i) { return i < FB_N ? &kFb[i] : &kMb[i - FB_N]; }   // the open field first, then the missions
 // where the testing teleport puts you, by the game's walk map: ground that leads to him on foot, best first; n 0 = the walk map has nothing there. Order: field, missions, swapped in the field, swapped in missions
 static const struct { uint8_t n; float at[3][3]; } kFbLand[FB_ALL + FB_NSWAP + MB_NSWAP] = {
-    {3, {{223149, 11285, 213064}, {221740, 11292, 213577}, {221036, 11304, 213249}}},
+    {3, {{218700, 11765, 227500}, {217500, 11769, 228900}, {219050, 11773, 226950}}},
     {3, {{186690, 10124, 215787}, {187350, 10155, 215001}, {188100, 10106, 215000}}},
     {3, {{238301, 11347, 243350}, {238451, 11405, 245064}, {240113, 11237, 242690}}},
     {3, {{282277, 10696, 240040}, {281949, 10703, 241264}, {281060, 10520, 238823}}},

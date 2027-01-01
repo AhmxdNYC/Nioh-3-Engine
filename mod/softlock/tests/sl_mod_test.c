@@ -6,13 +6,14 @@ static int bad;
 #define F(p, o) (*(float*)((uint8_t*)(p) + (o)))
 #define Q(p, o) (*(uint64_t*)((uint8_t*)(p) + (o)))
 #define D(p, o) (*(uint32_t*)((uint8_t*)(p) + (o)))
-typedef struct { uint8_t chr[0xC000], ai[0x40], ctrl[0x1100], body[0x200], in[0x40], lock[0x60], st[0x80], act[0x40], row[0x40], team[0x20]; } Man;
+typedef struct { uint8_t chr[0xC000], ai[0x40], ctrl[0x1100], body[0x200], in[0x40], lock[0x60], st[0x80], act[0x40], row[0x150], team[0x20]; } Man;
 static Man g_me, g_f[4];
 static void Make(Man* m, uint32_t id, int side, float deg, float cm) {
     memset(m, 0, sizeof *m);
     D(m->chr, 4) = id; F(m->chr, 0x110) = sinf(deg / SL_DEG) * cm; F(m->chr, 0x118) = cosf(deg / SL_DEG) * cm;
     Q(m->chr, 0x3B0) = (uint64_t)m->ai; Q(m->chr, 0x3A0) = (uint64_t)m->st; Q(m->chr, 0xB0) = (uint64_t)m->team; D(m->team, 0x10) = (uint32_t)side; Q(m->st, 0x58) = Q(m->st, 0x50) = 100;
     Q(m->ai, 8) = (uint64_t)m->ctrl; Q(m->ctrl, 8) = (uint64_t)m->lock; Q(m->lock, 0x38) = 0xF; Q(m->ctrl, 0x10) = (uint64_t)m->in; Q(m->ctrl, 0x20) = (uint64_t)m->body;
+    *(uint16_t*)(m->row + 0xDC) = 0xFFFF; D(m->chr, 0x18) = id * 7;
     Q(m->ctrl, 0xE0) = (uint64_t)m->chr; Q(m->ctrl, 0xE8) = (uint64_t)m->act; Q(m->act, 0x20) = (uint64_t)m->row; F(m->ctrl, 0x40) = 1.f; F(m->in, 0x18) = 6.2831853f;
 }
 static int g_air, g_locked, g_hole, g_rays, g_moreAsked, g_looks; static float g_sawStick; static uint64_t g_sawQuiet;
@@ -31,7 +32,8 @@ static uint8_t Press(uint64_t c, uint64_t k) {  // "the stick is in the quarter 
     return F(in, 0x18) <= 6.2f && SlOff(F(b, 0xA4) + F(c, 0x310), F(in, 0x18)) < SL_PI / 4.f;
 }
 static uint8_t State(uint64_t c, uint32_t n) { (void)c; return n == 2 && g_air; }
-static uint8_t IsLocked(uint64_t o) { (void)o; return (uint8_t)g_locked; }
+static uint8_t IsLocked(uint64_t o) { if (g_locked) return 1; for (int i = 0; i < 4; ++i) if (Q(o, 0x38) == Q(g_f[i].chr, 0) && D(o, 0x40) == D(g_f[i].chr, 0x18)) return 1; return 0; }   // as read: his first 8 bytes and his number
+static uint64_t g_sawLock; static uint32_t g_sawNo; static uint64_t Event(uint64_t c, uint64_t e, uint64_t a, uint64_t b) { (void)a; (void)b; g_sawLock = Q(Q(c, 8), 0x38); g_sawNo = D(Q(c, 8), 0x40); if (e == 7) ((SlStepFn)(uintptr_t)g_sl_table[SL_SLOT_START / 8])(c, Q(c, 0x20)); return e; }
 static uint64_t Ray(uint64_t w, const float* a, const float* b, float* h, float* n, uint64_t m, uint8_t o, uint64_t z) {
     (void)w; (void)o; (void)z;
     if (m == 0x4313) {  // chest to chest: a wall along x = -g_wallAt
@@ -46,7 +48,7 @@ static uint64_t Ray(uint64_t w, const float* a, const float* b, float* h, float*
     h[0] = a[0]; h[1] = 0; h[2] = a[2]; n[0] = n[2] = 0; n[1] = 1; return 1;
 }
 static uint64_t g_shotBy, g_shotTo; static uint64_t ShotBy(uint64_t s) { (void)s; return g_shotBy; } static uint64_t ShotWho(uint64_t s, uint32_t k) { (void)s; (void)k; return g_shotTo; }
-static int g_claimOk = 1; static int Claim(uintptr_t a, uint32_t n, const char* who) { CHECK(n == 8 && a && !strcmp(who, SL_MOD)); return g_claimOk; }
+static int g_claimOk = 1; static int Claim(uintptr_t a, uint32_t n, const char* who) { CHECK((n == 8 || n == SL_HEAD5) && a && !strcmp(who, SL_MOD)); return g_claimOk; }
 static volatile long g_flag = 1; static volatile long* Flag(const char* n) { CHECK(!strcmp(n, SL_MOD)); return &g_flag; }
 static int Add(int o, void (*fn)(void*), void* c, volatile long* gate, const char* who) { (void)o; (void)c; (void)who; CHECK(fn == SlTick && gate == &g_flag); return 1; }
 static uint64_t g_tab[0x40]; static uint8_t g_key[0x40];
@@ -119,6 +121,18 @@ int main(void) {
     // in the air, 3.6 m up: a swing and a kunai go to him; on a ledge that high only the kunai (user 2026-12-30)
     F(g_f[1].chr, 0x114) = 360; Wait(60); CHECK(g_sl_list[g_sl_now].f[SlHas(g_sl_list[g_sl_now].f, 4, (uint64_t)g_f[1].chr, 3)].air == 1); F(g_me.body, 0xA4) = 0; Stick(-70); Swing(QUICK); Steps(6); CHECK(g_sl.cid == 3 && Near(Yaw(), -90) && g_sl_say.bits & 16 && g_sl_say.up == 360);
     g_ledge = 360; Wait(60); Sleep(90); Stick(-70); Swing(QUICK); CHECK(g_sl.cid != 3); *(uint16_t*)(g_me.row + 0xC) = 0x853C; ((SlStepFn)(uintptr_t)g_tab[SL_SLOT_START / 8])((uint64_t)g_me.ctrl, (uint64_t)g_me.body); CHECK(g_sl.cid == 3); g_ledge = 0; F(g_f[1].chr, 0x114) = 0; Wait(60); Swing(QUICK); CHECK(g_sl.cid == 3 && !(g_sl_say.bits & 16));
+    // the lock is lent: to the steps of a move and to the flight of what he throws, only then, only to his target, never while he is really locked on, never to somebody else's
+    g_sl_eventOrig = Event; g_sl_aimOrig = Event; Stick(-70); Swing(QUICK); CHECK(g_sl.cid == 3); D(g_me.lock, 0x40) = 5;
+    CHECK(SlEventHook((uint64_t)g_me.ctrl, 9, 0, 0) == 9 && g_sawLock == Q(g_f[1].chr, 0) && g_sawNo == 21 && Q(g_me.lock, 0x38) == 0xF && D(g_me.lock, 0x40) == 5 && !g_sl_lentTo); CHECK(SlAimHook((uint64_t)g_me.ctrl, 9, 0, 0) == 9 && g_sawLock == Q(g_f[1].chr, 0));
+    SlEventHook((uint64_t)g_f[0].ctrl, 9, 0, 0); CHECK(g_sawLock == 0xF); { const LONG n = g_sl_locked; SlEventHook((uint64_t)g_me.ctrl, 7, 0, 0); CHECK(g_sl_locked == n && g_sl.cid == 3 && Q(g_me.lock, 0x38) == 0xF); }   // a move that begins in there is not one begun locked on
+    g_locked = 1; Q(g_me.lock, 0x38) = 0x123; SlEventHook((uint64_t)g_me.ctrl, 9, 0, 0); CHECK(g_sawLock == 0x123); g_locked = 0; Q(g_me.lock, 0x38) = 0xF; Sleep(1600); SlEventHook((uint64_t)g_me.ctrl, 9, 0, 0); CHECK(g_sawLock == 0xF);
+    // Severing Spin: on the spot; Heaven Flash: both parts on him, the second although it follows; Haze II: on him although the game does not turn him, and brought to him
+    { const int pull = (int)g_sl_pull; Set("Reach", 140); uint16_t* const skill = (uint16_t*)(g_me.row + 0xDC); float* const way = (float*)(g_me.body + 0x170); const uint64_t nt = QUICK | 1ull << 53;
+      #define ART(act, sk, fl) do { Swing(fl); *(uint16_t*)(g_me.row + 0xC) = act; *skill = sk; ((SlStepFn)(uintptr_t)g_tab[SL_SLOT_START / 8])((uint64_t)g_me.ctrl, (uint64_t)g_me.body); } while (0)
+      Make(&g_f[1], 3, 1, -90, 300); Q(g_f[1].chr, 0xE0) = (uint64_t)g_f[2].chr + 0xE0; Wait(60); Sleep(90); F(g_me.body, 0xA4) = 0; way[0] = way[2] = 0; Stick(-80); ART(0x6334, 0xAC06, nt); *(uint16_t*)(g_me.row + 0x20) = 5513; Steps(8); CHECK(g_sl.cid == 3 && Near(Yaw(), -90) && !g_sl.pulled && !way[0] && !way[2]);
+      Sleep(90); F(g_me.body, 0xA4) = 0; *(uint16_t*)(g_me.row + 0x20) = 1080; ART(0x62A7, 0xAC88, nt); Steps(6); CHECK(Near(Yaw(), -90)); F(g_me.body, 0xA4) = 1.5f; Key(0xFFFF, 0xFFFF, 0xFFFF); ART(0x62A8, 0xAC88, nt); CHECK(!g_sl.own && g_sl.turns); Steps(6); CHECK(Near(Yaw(), -90) && !g_sl.pulled); Key(0, 0xFFFF, 0xFFFF);
+      Sleep(90); F(g_me.body, 0xA4) = 0; const float own = F(g_me.body, 0x138); F(g_me.body, 0x138) = 0; way[0] = way[2] = 0; ART(0x6251, 0x6CE4, QUICK); Steps(6); CHECK(Near(Yaw(), -90)); F(g_f[1].chr, 0x110) = sinf(-60 / SL_DEG) * 400; F(g_f[1].chr, 0x118) = cosf(-60 / SL_DEG) * 400; Steps(5); CHECK(Near(Yaw(), -60) && g_sl.pulled > 100.f); F(g_me.body, 0x138) = own;
+      *skill = 0xFFFF; *(uint16_t*)(g_me.row + 0x20) = 0; Set("Reach", pull); Make(&g_f[1], 3, 1, -90, 160); Q(g_f[1].chr, 0xE0) = (uint64_t)g_f[2].chr + 0xE0; Wait(60); way[0] = way[2] = 0; F(g_me.body, 0xA4) = 0; Stick(-70); Swing(QUICK); CHECK(g_sl.cid == 3); }
     // somebody else's step
     F(g_f[0].in, 0x18) = 1.f; Q(g_f[0].row, 0) = QUICK; F(g_f[0].body, 0x138) = 8.f / SL_DEG; StepOf(&g_f[0]); CHECK(g_sawStick == 1.f && Near(F(g_f[0].body, 0xA4) * SL_DEG, 8));
 

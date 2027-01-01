@@ -141,13 +141,17 @@ static int RxMedian(const RxLearn* e) {  // lower median, like the Lua (c[floor(
     for (int i = 1; i < n; ++i) { uint16_t v = c[i]; int j = i - 1; while (j >= 0 && c[j] > v) { c[j + 1] = c[j]; --j; } c[j + 1] = v; }
     return c[(n + 1) / 2 - 1];
 }
+// Never a start (half_moves_gen.h): the landing of a leap, a link, the second half of something. The list of learned distances holds them too, they are attacks he was seen in
+#include "half_moves_gen.h"
+static int HmHalf(int f, uint32_t id) { if (f < 0 || id > 0xFFFF) return 0; const uint32_t k = (uint32_t)f << 16 | id; int a = 0, b = HM_N - 1; while (a <= b) { const int m = (a + b) / 2; if (kHm[m] == k) return 1; if (kHm[m] < k) a = m + 1; else b = m - 1; } return 0; }
+static int HmGun(int f) { return f >= 0 && f < RX_NFILES && (kHmGun[f / 32] >> f % 32 & 1); }   // somebody of this file carries a bow or a gun
 // Punish move for an enemy of file f at distance d (cm). Returns the action id (0 = none) and *why (RX_MV_*).
 static uint32_t RxChooseMove(const RxLearnTab* t, int f, int d, int reach, int tol, uint32_t* rng, int* why) {
     if (f < 0) { *why = RX_MV_NOFILE; return 0; }
     uint32_t cand[64]; int nc = 0;
     for (int i = 0; i < t->n && nc < 64; ++i) {
         const RxLearn* e = &t->e[i];
-        if (e->file != f || !e->n || !RxIsPoke(f, e->id)) continue;
+        if (e->file != f || !e->n || !RxIsPoke(f, e->id) || HmHalf(f, e->id)) continue;
         if (abs(RxMedian(e) - d) <= tol) cand[nc++] = e->id;
     }
     if (nc) { *why = RX_MV_LEARNED; return cand[RxRand(rng) % (uint32_t)nc]; }

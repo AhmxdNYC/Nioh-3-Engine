@@ -104,20 +104,20 @@ static int WsMost(const WsShow* s) { int m = WsCount(s, 0), left = m; for (int w
 static int WsDue(int trig, int val, int all, int dead, int hp, int last, int sec, uint64_t since) { if (sec && all > 0 && since >= (uint64_t)sec * 1000u) return 1; return trig == WS_HALF ? dead > 0 && (all - dead) * 2 <= last : trig == WS_ALL ? all > 0 && dead >= all : trig == WS_HURT ? hp <= val : trig == WS_TIME ? all > 0 && dead >= all && !since : 0; }   // WS_TIME without a clock: nobody of the last wave ever stood
 // the first wave: the k-th of n stands so many degrees off the middle of the picture, and that far away
 static void WsFront(int k, int n, int human, float dist, float* ang, float* d) {
-    const float step = n > 4 ? 72.0f / (float)(n - 1) : 20.0f; *ang = step * ((float)k - (float)(n - 1) * 0.5f); *d = human ? (dist > 1300.0f && dist < 1500.0f ? 1450.0f : 1200.0f) : dist < 700.0f ? 700.0f : dist > 1400.0f ? 1400.0f : dist; }
+    const float step = n > 4 ? 72.0f / (float)(n - 1) : 20.0f; *ang = step * ((float)k - (float)(n - 1) * 0.5f); *d = human ? (dist > 1300.0f && dist < 1500.0f ? 1700.0f : 1500.0f)   /* a man simply stands there: 12 and 14.5 m until 2027-01-01 ("ninjas just appeared 3m in front of me": he ran at 9.8 m/s) */ : dist < 700.0f ? 700.0f : dist > 1400.0f ? 1400.0f : dist; }
 // 1..WS_N = that show, 0 = stop, -1 = not for us
 static int WsWhich(const char* s) { while (*s == ' ') ++s; if (_strnicmp(s, "TEST", 4)) return -1; s += 4; while (*s == ' ') ++s; if (*s < '0' || *s > '9') return -1; int v = 0; while (*s >= '0' && *s <= '9' && v < 100) v = v * 10 + (*s++ - '0'); while (*s == ' ') ++s; return *s || v > WS_N ? -1 : v; }
 static int WsBlocked(const WsShow* s) { for (int i = 0; i < WS_P; ++i) if (s->p[i].n && (AddBlocked(s->p[i].chr) || DlcShut(s->p[i].chr))) return 1; return 0; }   // somebody of the blacklist is in it: the fight is left out
 #ifndef RX_PURE_ONLY
 static struct { int on, wave, nm, amb, no; ULONGLONG t, left, stood, look, held; int due, warned, cue; uint32_t boss; struct { uint32_t h, chr; uint64_t c; uint8_t st, wave, seen, fell, knows; float p[3]; ULONGLONG t, miss, came, woke; } m[WS_MEN]; } g_ws;   // on = show + 1; amb = a real ambush, no test; stood = since when the last wave stands; st 0 ordered, 1 alive, 2 dead or never came
-static int AbForbid(uint64_t me, const float* pp); static const char* AbWhy(int f);   // ambush.h: may one be here?
+static void AbEnded(void); static int AbStillHere(const float* pp); static int AbForbid(uint64_t me, const float* pp); static const char* AbWhy(int f);   // ambush.h: may one be here?
 static int g_ws_rest, g_ws_want = -1;   // g_ws_want: the fight of the armed zone ahead (ambush.h), -1 = none
 static int g_ws_rage; static uint64_t g_ws_rc[8]; static int g_am_state;   // ai_master.h
 static int WsRage(uint64_t chr) { if (g_ws_rage) for (int i = 0; i < 8; ++i) if (g_ws_rc[i] == chr) return g_ws_rage; return 100; }
 static int AiRagePct(uint64_t chr) { return SwRagePct(chr) * WsRage(chr) / 100; }
 static const char* WsTag(void) { return g_ws.amb ? "AMBUSH fight" : "WAVES test"; }
 static void WsStop(const char* why) { if (g_ws.on) for (int q = g_elq_n - 1; q >= 0; --q) if (g_elqa[q].camp == GV_CAMP + 1) { memmove(&g_elqa[q], &g_elqa[q + 1], sizeof g_elqa[0] * (size_t)(g_elq_n - 1 - q)); --g_elq_n; }   // who has not appeared yet stays away
-    if (g_ws.on) Log("%s %d (%s) over: %s", WsTag(), g_ws.on, kWs[g_ws.on - 1].name, why); memset(&g_ws, 0, sizeof g_ws); g_ws_rage = 0; memset(g_ws_rc, 0, sizeof g_ws_rc); }
+    if (g_ws.on && g_ws.amb) AbEnded(); if (g_ws.on) Log("%s %d (%s) over: %s", WsTag(), g_ws.on, kWs[g_ws.on - 1].name, why); memset(&g_ws, 0, sizeof g_ws); g_ws_rage = 0; memset(g_ws_rc, 0, sizeof g_ws_rc); }
 static int g_ws_ready; static uint64_t g_ws_seed;   // g_ws_seed: the ambush comes from a code: the same boss for everybody (ambush.h); 0 = random
 static uint32_t WsChr(const WsPart* p) { return p->chr == WS_BOSS ? g_ws.on ? g_ws.boss : 0 : p->chr; }
 static void WsPreload(int v) {   // everybody of this fight is loaded from now on (summon_abi.h enemy_preload); -1 = nobody. Asked every frame: g_ws_ready = all of them are there
@@ -145,7 +145,7 @@ static int WsOrder(const float* pp, uint64_t me, ULONGLONG now) {   // the next 
     for (int i = 0; i < WS_P; ++i) { const WsPart* p = &s->p[i]; if (!p->n || p->wave != g_ws.wave) continue;
         for (int k = 0; k < p->n; ++k) { __typeof__(g_elqa[0])* e = &g_elqa[g_elq_n]; memset(e, 0, sizeof *e); const float a = (base + p->ang + p->step * ((float)k - (float)(p->n - 1) * 0.5f)) / 57.2957795f; float ox = pp[0] + sinf(a) * p->dist, oz = pp[2] + cosf(a) * p->dist, y = pp[1];
             if (p->dist <= 0) for (int q = 0, d = 0; q < g_ws.nm; ++q) if (g_ws.m[q].st == 2 && g_ws.m[q].seen && d++ == k) { ox = g_ws.m[q].p[0]; y = g_ws.m[q].p[1]; oz = g_ws.m[q].p[2]; break; }
-            e->chr = p->chr; e->p[1] = ElSnap(&ox, &oz, y); e->p[0] = ox; e->p[2] = oz; e->yaw = atan2f(pp[0] - ox, pp[2] - oz) * 57.2957795f; e->camp = GV_CAMP + 1; e->add = 1; e->hp = LW_HP;
+            e->chr = p->chr; e->p[1] = ElSnapNear(&ox, &oz, y, 1)   /* the plan itself, not the nearest known ground: that can lie right in front of you */; e->p[0] = ox; e->p[2] = oz; e->yaw = atan2f(pp[0] - ox, pp[2] - oz) * 57.2957795f; e->camp = GV_CAMP + 1; e->add = 1; e->hp = LW_HP;
             if (p->chr == WS_BOSS) { if (ElBossRoom(pp[0], pp[2]) > 0) { e->chr = g_ws.boss; e->add = 0; e->hp = g_el_hp; ElBossAdd(ox, oz, now); } else { e->chr = 322604; Log("WAVES 3 bosses of ours are within 100 m already: a strong warrior comes instead"); } }
             if (first) { const int ty = PlFind(p->chr); e->front = 1; WsFront(nth++, all, ty >= 0 && kPlType[ty].human, p->dist, &e->ang, &e->dist); } ++g_elq_n;
             __typeof__(g_ws.m[0])* m = &g_ws.m[g_ws.nm++]; memset(m, 0, sizeof *m); m->chr = e->chr; m->wave = (uint8_t)g_ws.wave; m->t = now; } }
@@ -161,7 +161,9 @@ static void WsWake(int i, uint64_t c, const float* pp, ULONGLONG now) {
 static void WsTick(void) {
     const int rest = RestNew(&g_ws_rest); { float q[4]; if (PlayerChar() && PlayerPos(q)) WsSpeed(q, GetTickCount64()); }
     { static int have = -1; const int w = g_ws.on ? g_ws.on - 1 : g_ws_want; if (w != have || w >= 0) { have = w; WsPreload(w); } }
-    if (!g_ws.on) return; const ULONGLONG now = GetTickCount64(); const uint64_t me = PlayerChar(); float pp[4]; if (rest || AiLoading()) { if (g_ws.nm || g_ws.amb) WsStop(rest ? "you rested" : "a load"); else g_ws.t = now + 4000; return; } if (!me || !PlayerPos(pp)) return;
+    if (!g_ws.on) return; const ULONGLONG now = GetTickCount64(); const uint64_t me = PlayerChar(); float pp[4];
+    { static ULONGLONG lt; const ULONGLONG dt = lt && now - lt < 60000 ? now - lt : 0; lt = now; if (AiStop() > 0 && dt) { if (g_ws.stood) g_ws.stood += dt; if (g_ws.left) g_ws.left += dt; if (g_ws.held) g_ws.held += dt; g_ws.t += dt; for (int i = 0; i < g_ws.nm; ++i) if (!g_ws.m[i].st) g_ws.m[i].t += dt; } }   // the menu is open: the clock of the next wave stands still too (21:54: it ran out in there, and 2 ninjas stood beside him when he came back)
+    if (rest || AiLoading()) { if (g_ws.nm || g_ws.amb) WsStop(rest ? "you rested" : "a load"); else g_ws.t = now + 4000; return; } if (!me || !PlayerPos(pp)) return;
     const WsShow* s = &kWs[g_ws.on - 1];
     if (!g_el_camps || !g_am_state) { WsStop("the AI overhaul or its spawns are off"); return; }
     int gone = 0, live = 0;   // taken away while they lived / still here
@@ -173,7 +175,7 @@ static void WsTick(void) {
     if (gone && !live) { WsStop("the game took everybody away"); return; }   // nobody died: no next wave (a rest we did not see, a place that was unloaded)
     int all = g_ws.nm, dead = 0, hp = 100; for (int i = 0; i < g_ws.nm; ++i) dead += g_ws.m[i].st == 2; if (g_ws.nm) hp = g_ws.m[0].st == 2 ? 0 : g_ws.m[0].st == 1 ? SqHpPct(g_ws.m[0].c) : 100;
     if (g_ws.amb && g_ws.nm && dead < all) { float b = 1e30f; for (int i = 0; i < g_ws.nm; ++i) if (g_ws.m[i].st != 2) { const float d = g_ws.m[i].seen ? ScD2(g_ws.m[i].p, pp) : 0; if (d < b) b = d; } if (b < 6000.0f * 6000.0f) g_ws.left = 0; else if (!g_ws.left) g_ws.left = now; else if (now - g_ws.left > 8000) { WsStop("you left"); return; } }
-    int no = 0; if (g_ws.amb && now - g_ws.look >= 250) { g_ws.look = now; g_ws.no = AbForbid(me, pp); } if (g_ws.amb) no = g_ws.no; if (no && no < 10) { WsStop(AbWhy(no)); return; }
+    int no = 0; if (g_ws.amb && now - g_ws.look >= 250) { g_ws.look = now; g_ws.no = AbForbid(me, pp); } if (g_ws.amb) no = g_ws.no; if ((no == 11 || no == 13 || no == 15) && AbStillHere(pp)) no = 0;   /* where it began it may be fought to its end */ if (no && no < 10) { WsStop(AbWhy(no)); return; }
     if (g_ws.due) { if (now < g_ws.t || AiStop() != 0) return;
         if (no && g_ws.wave) { if (!g_ws.held) { g_ws.held = now; Log("%s %d: wave %d waits, too near to %s", WsTag(), g_ws.on, g_ws.wave + 1, AbWhy(no)); } if (now - g_ws.held > 30000) WsStop("you stayed where none may come"); return; } g_ws.held = 0; if (!g_ws.wave && !g_ws_ready && now < g_ws.t + 4000) return; if (WsOrder(pp, me, now)) { g_ws.due = 0; ++g_ws.wave; g_ws.stood = 0; } return; }
     if (g_ws.wave >= WsWaves(s)) { if (dead >= all) WsStop("all dead"); return; }

@@ -19,9 +19,9 @@ int main(void) {
     CK(AbWho(7, m, st, mx - ux * 100, mz - uz * 100, r) == a && AbWho(7, m, st, mx + ux * 100, mz + uz * 100, r) == b);
     ApPut(7, m, a, mx - ux * 100, mz - uz * 100); for (int k = -20; k <= 20; ++k) CK(AbWho(7, m, st, mx + ux * 100 * k, mz + uz * 100 * k, r) == a);   // he has met a here: a, 20 m to either side
     CK(AbWho(8, m, st, mx + ux * 100, mz + uz * 100, r) == b && AbWho(0, m, st, mx + ux * 100, mz + uz * 100, r) == b);   // another world, random spawns: as before
-    st[a] = AB_SPENT; CK(AbWho(7, m, st, mx, mz, r) == b); st[a] = AB_ARMED;   // it is over: the next one
-    // a belongs to that place: 60 m on b comes although a is nearer; with b gone, a after all
-    { const float x = ax - ux * 6000, z = az - uz * 6000; CK(hypotf(x - mx, z - mz) > AP_SAME); if (hypotf(x - bx, z - bz) < 20000) CK(AbWho(7, m, st, x, z, 20000) == b); st[b] = AB_OFF; CK(AbWho(7, m, st, x, z, 20000) == a); st[b] = AB_ARMED; }
+    st[a] = AB_SPENT; CK(AbWho(7, m, st, mx, mz, r) < 0); st[a] = AB_ROOM; CK(AbWho(7, m, st, mx, mz, r) == b); st[a] = AB_ARMED;   // it is over: nobody else within AmbushApartM of its place; it makes room for a lone enemy: as if it were not there
+    // a belongs to that place: 60 m on b comes although a is nearer (with 40 m between two; with 70 nobody does); with b gone, nobody: a comes at its own place
+    { const float x = ax - ux * 6000, z = az - uz * 6000; CK(hypotf(x - mx, z - mz) > AP_SAME); const float w0 = g_ap_apart; g_ap_apart = 4000; if (hypotf(x - bx, z - bz) < 20000) CK(AbWho(7, m, st, x, z, 20000) == b); st[b] = AB_OFF; CK(AbWho(7, m, st, x, z, 20000) < 0); st[b] = AB_ARMED; g_ap_apart = w0; const float d = hypotf(x - mx + ux * 100, z - mz + uz * 100); CK((AbWho(7, m, st, x, z, 20000) < 0) == (d < w0)); CK(ApNear(7, m, mx, mz, 7000, st) == 0 && ApNear(7, m, mx + 7200, mz, 7000, st) < 0 && ApNear(8, m, mx, mz, 7000, st) < 0); }
     CK(AbWho(7, -1, st, mx, mz, r) < 0); memset(st, 0, sizeof st); CK(AbWho(7, m, st, mx, mz, r) < 0);
     CK(ApHas(7, m, a) == 0 && ApHas(7, m, b) < 0 && ApHas(8, m, a) < 0); for (int i = 0; i < AP_N + 5; ++i) ApPut(9, 1, i, 0, 0); CK(g_ap_n == AP_N && ApHas(7, m, a) < 0 && ApHas(9, 1, AP_N + 4) >= 0);   // full: the oldest goes
     printf("%d checks, %d failed\n", checks, fails); return fails != 0;
