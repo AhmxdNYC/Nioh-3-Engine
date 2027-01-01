@@ -89,6 +89,17 @@ class Hotkeys(unittest.TestCase):
         bad = [(a, b) for i, a in enumerate(s) for b in s[i + 1:] if a[:2] != b[:2] and clash(a[2], b[2])]
         self.assertEqual(bad, [])
 
+    def test_the_heading(self):
+        """The Hotkeys page puts a mod's shortcuts under its Tab; without one the player would read the internal name ("CamKi")"""
+        bad = []
+        for m in sorted([*MOD.glob("*/manifest.ini"), *MOD.glob("tools/*/manifest.ini")]):
+            text = m.read_text(encoding="utf-8-sig")
+            head = dict(x.split("=", 1) for x in text.split("[Mod]", 1)[1].split("\n[", 1)[0].splitlines() if "=" in x and x[0] not in ";#")
+            if "[Hotkey]" in text and head.get("DisplayName", head["Name"]) != head["Name"] and not head.get("Tab", "").strip():
+                bad.append(head["Name"])
+            self.assertLessEqual(len(head.get("Tab", "")), 24, m)  # n3manifest.h cuts it there
+        self.assertEqual(bad, [])
+
     def test_the_switches(self):
         """Shift+Y and Shift+L: always with Shift, and no key of the game or of a common program"""
         taken = {code(k)[1] for k in [*GAME, *OTHERS]}
