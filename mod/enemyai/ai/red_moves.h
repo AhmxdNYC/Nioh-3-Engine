@@ -10,6 +10,8 @@
 //   countered  transitions "in the red state" (3D7) + "hit by a burst counter" (407 / 408) lead to his stagger. Many files have them on every attack, others on the red ones only: those attacks get them here (5D278 reads the list).
 //              A few humans (Masakage, human Takeda) send every hit through one shared act that holds them: nothing to add there. Some files (Kunimatsu, a Skeleton Warrior, a Bakegani)
 //              have no such stagger at all, on no attack: there only the red state and the glow move (nrx 0), and what a burst counter does is what it did before
+//   second swing only (red 2, user 2027-01-01 about Yoritomo's two dashes: "The second swing of that can be red instead"): no bit 0x2000, but event 10545 (type F1, red on) and 10249 (type F2, red off) with the
+//              glow beside them, after the first hit window ends and after the second one ends. The stagger asks for the red state, so the first swing cannot be countered. The game does the same itself (4E44 of 28900D68, 4E30 of 30B3D498).
 // So nothing is hooked: these few values change in memory, all of one file at once, and go back when the row is off, in co-op, or when the mod is off. No file, no save, no HP, Ki or damage.
 // A file is only touched if every one of its attacks here looks exactly as the game ships it (hash). Its transition lists may hold more than the game's own: another mod's additions stay where they are. Whoever reads the row (Style Meter, move lists) sees the new state. Test: tests/ai/red_moves_test.c.
 #pragma once
@@ -21,11 +23,13 @@ static uint32_t RmHash(const uint8_t* b, int n) { uint32_t h = 2166136261u; whil
 static uint16_t RmU16(const uint8_t* p) { return (uint16_t)(p[0] | p[1] << 8); }
 static void RmPut(uint8_t* p, uint16_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
 // One attack: v = its flags (row +4) and its 16 slots (row +40), 98 bytes. RM_GAME, RM_OURS, RM_MIXED (some of it), RM_NOT = something else stands there
+static uint16_t RmFlags(const RmRow* r) { return (uint16_t)(r->red == 1 ? r->flags | RM_BIT : r->flags & ~RM_BIT); }   // his flags with the change on
 static int RmForm(const RmRow* r, const uint8_t* v) {
-    uint8_t t[98]; memcpy(t, v, sizeof t); int ours = 0, all = 0; const uint16_t fl = RmU16(t), want = r->red ? r->flags | RM_BIT : r->flags & ~RM_BIT;
+    uint8_t t[98]; memcpy(t, v, sizeof t); int ours = 0, all = 0; const uint16_t fl = RmU16(t), want = RmFlags(r);
     if (want != r->flags) { ++all; if (fl == want) ++ours; else if (fl != r->flags) return RM_NOT; RmPut(t, r->flags); } else if (fl != r->flags) return RM_NOT;
-    for (int s = 0, k = 0; s < 16; ++s) if (r->mask >> s & 1) { uint8_t* e = t + 2 + 6 * s; const uint16_t ev = kRmEv[r->ev + k++], id = RmU16(e); ++all;
-        if (r->red) { if (id == ev) ++ours; else if (id != 0xFFFF) return RM_NOT; RmPut(e, 0xFFFF); RmPut(e + 2, 0); RmPut(e + 4, 0xFFFF); }
+    for (int s = 0, k = 0; s < 16; ++s) if (r->mask >> s & 1) { uint8_t* e = t + 2 + 6 * s; const uint16_t ev = r->red == 2 ? 0 : kRmEv[r->ev + k], id = RmU16(e); ++k; ++all;
+        if (r->red == 2) { const RmPart* q = &kRmPart[r->ev + k - 1]; if (!memcmp(e, q->now, 6)) ++ours; else if (memcmp(e, q->was, 6)) return RM_NOT; memcpy(e, q->was, 6); }   // id, frame and length all have to be known
+        else if (r->red) { if (id == ev) ++ours; else if (id != 0xFFFF) return RM_NOT; RmPut(e, 0xFFFF); RmPut(e + 2, 0); RmPut(e + 4, 0xFFFF); }
         else { if (id == 0xFFFF) ++ours; else if (id != ev) return RM_NOT; RmPut(e, ev); } }
     return RmHash(t, 98) != r->hash ? RM_NOT : !ours ? RM_GAME : ours == all ? RM_OURS : RM_MIXED;
 }
@@ -89,10 +93,10 @@ static int RmApply(uint64_t set, const RmFile* f, int on) {   // the file was ch
     int ok = 1;
     for (int i = 0; i < f->n; ++i) { const RmRow* r = &kRmRow[f->first + i]; const uint64_t o = RmObj(set, r), w = *(uint64_t*)(o + 0x20);
         if (r->ins != 0xFFFF) ok &= RmListSet(set, f, r, o, on);
-        for (int s = 0, k = 0; s < 16; ++s) if (r->mask >> s & 1) { volatile uint16_t* e = (volatile uint16_t*)(w + 0x40 + 6 * s); const uint16_t ev = kRmEv[r->ev + k];
-            if (r->red && on) { e[1] = k ? r->off : r->on; e[2] = 0xFFFF; MemoryBarrier(); e[0] = ev; } else if (r->red) { e[0] = 0xFFFF; MemoryBarrier(); e[1] = 0; e[2] = 0xFFFF; } else e[0] = on ? 0xFFFF : ev; ++k; }
+        for (int s = 0, k = 0; s < 16; ++s) if (r->mask >> s & 1) { volatile uint16_t* e = (volatile uint16_t*)(w + 0x40 + 6 * s); if (r->red == 2) { const RmPart* q = &kRmPart[r->ev + k++]; const uint16_t* z = on ? q->now : q->was; e[0] = 0xFFFF; MemoryBarrier(); e[1] = z[1]; e[2] = z[2]; MemoryBarrier(); e[0] = z[0]; continue; }
+            const uint16_t ev = kRmEv[r->ev + k]; if (r->red && on) { e[1] = k ? r->off : r->on; e[2] = 0xFFFF; MemoryBarrier(); e[0] = ev; } else if (r->red) { e[0] = 0xFFFF; MemoryBarrier(); e[1] = 0; e[2] = 0xFFFF; } else e[0] = on ? 0xFFFF : ev; ++k; }
         if (r->fx != RM_NOFX) *(volatile uint32_t*)(w + 0x34) = on ? RM_NOFX : r->fx;
-        *(volatile uint16_t*)(w + 4) = !on ? r->flags : r->red ? r->flags | RM_BIT : r->flags & ~RM_BIT; }
+        *(volatile uint16_t*)(w + 4) = on ? RmFlags(r) : r->flags; }
     return ok;
 }
 // Is this act of his a burst attack now, whether he is in it or not? Out of the row itself, so it is right with the row on and off. 1 / 0, -1 = not known. For everything that asks "is it a red one"
@@ -102,7 +106,7 @@ static __attribute__((noinline, unused)) int RmRedAct(uint64_t ctrl, uint32_t ac
     __except (EXCEPTION_EXECUTE_HANDLER) { } return -1; }
 static const RmRow* RmRowOf(const RmFile* f, uint32_t act) { for (int i = 0; i < f->n; ++i) if (kRmRow[f->first + i].act == act) return &kRmRow[f->first + i]; return 0; }
 static uint64_t RmSetOf(uint64_t ctrl) { uint64_t o = 0, s = 0; return ctrl && Rd64(ctrl + 0xE8, &o) && o && Rd64(o + 0x30, &s) ? s : 0; }
-static int g_rm_said[RM_NFILE]; static struct { uint64_t c; const RmFile* f; uint32_t act, last; int ours; } g_rm_e[48];   // last: the last attack he was in
+static int g_rm_said[RM_NFILE]; static struct { uint64_t c; const RmFile* f; uint32_t act, last; int ours, lit; } g_rm_e[48];   // last: the last attack he was in
 static int RmEnt(uint64_t c) { for (int i = 0; i < 48; ++i) if (g_rm_e[i].c == c) return i; return -1; }
 static int RmWant(void) { return g_rm_on && g_am_want && lg_on() && !g_on.on; }   // also in Boss Match and a Boss Rush: it is no part of the overhaul's numbers
 static __attribute__((noinline)) void RmLook(const uint64_t* l, int n, int want, uint64_t mine) {   // every 200 ms: the files of the enemies around, all of a file at once
@@ -116,18 +120,22 @@ static __attribute__((noinline)) void RmLook(const uint64_t* l, int n, int want,
                 int busy = 0; if (!g_on.on) for (int j = 0; j < n && !busy; ++j) { const uint64_t ct = RxCtrl(l[j]); busy = RmSetOf(ct) == set && RmRowOf(f, ActIdOf(ct)); }   // somebody is in one of these attacks: when it is over
                 if (!busy) { const int ok = RmApply(set, f, want); int now = RM_NOT; const RmFile* g = RmFind(set, &now); dform[k] = now; InterlockedIncrement(&g_rm_nset); const int fi = (int)(f - kRmFile);
                     if (!ok || g != f || now != (want ? RM_OURS : RM_GAME)) { if (want) RmApply(set, f, 0); g_rm_bad = 9; Log("RED ATTACKS: %s (file %08X) did not take the change (%d, form %d): put back, off for this session", f->who, f->key, ok, now); return; }
-                    if (g_rm_said[fi] != want + 1) { g_rm_said[fi] = want + 1; int a = 0; for (int q = 0; q < f->n; ++q) a += kRmRow[f->first + q].red; Log("RED ATTACKS %s: %s (file %08X): %d attacks are red now, %d red ones normal", want ? "changed" : "as in the game again", f->who, f->key, want ? a : f->n - a, want ? f->n - a : a); } } } }
+                    if (g_rm_said[fi] != want + 1) { g_rm_said[fi] = want + 1; int a = 0; for (int q = 0; q < f->n; ++q) a += kRmRow[f->first + q].red != 0; Log("RED ATTACKS %s: %s (file %08X): %d attacks are red now, %d red ones normal", want ? "changed" : "as in the game again", f->who, f->key, want ? a : f->n - a, want ? f->n - a : a); } } } }
         g_rm_e[e].f = df[k]; g_rm_e[e].ours = dform[k] == RM_OURS; }
 }
 static __attribute__((noinline)) void RmTick(void) {
     static ULONGLONG last; static int had; if (g_rm_bad) return; const int want = RmWant(); if (!want && !had) return;   // never switched on: nothing is read at all
     const uint64_t me = PlayerChar(); if (!me) return; uint64_t l[48]; const int n = RxNear(l, 48, me, RX_NEARMAX); const ULONGLONG now = GetTickCount64();
     if (now - last >= (g_on.on ? 50u : 200u)) { last = now; had = 1; RmLook(l, n, want, RmSetOf(RxCtrl(me))); if (g_rm_bad) return; }
-    for (int i = 0; i < n; ++i) { const int e = RmEnt(l[i]); if (e < 0 || !g_rm_e[e].f || !g_rm_e[e].ours) continue; const uint64_t ct = RxCtrl(l[i]); const uint32_t act = ActIdOf(ct); if (act == g_rm_e[e].act || act >= 0xFFFFu) continue;
+    for (int i = 0; i < n; ++i) { const int e = RmEnt(l[i]); if (e < 0 || !g_rm_e[e].f || !g_rm_e[e].ours) continue; const uint64_t ct = RxCtrl(l[i]); const uint32_t act = ActIdOf(ct);
+        { const RmRow* p = act < 0xFFFFu ? RmRowOf(g_rm_e[e].f, act) : 0; if ((p && p->red == 2) || g_rm_e[e].lit) {   // red for the second swing only: say when it goes on and off, and at which frame of the attack (controller +40, what the events are timed by: 3DC156)
+            uint64_t b = 0; float fr = 0; Rd64(ct + 0x1060, &b); RxRdF(ct + 0x40, &fr); const int lit = p && p->red == 2 && (b >> 0xB & 1); static int nt;
+            if (lit != g_rm_e[e].lit) { g_rm_e[e].lit = lit; if (nt++ < 1000) Log("RED ATTACKS %s %p: red %s in 0x%X at frame %.0f%s", g_rm_e[e].f->who, (void*)l[i], lit ? "ON" : "OFF", act, fr, p && p->red == 2 ? lit ? " (wanted 110: after the first dash)" : " (wanted 160: after the second dash)" : " of the next act"); } } }
+        if (act == g_rm_e[e].act || act >= 0xFFFFu) continue;
         const RmFile* f = g_rm_e[e].f; const RmRow* r = RmRowOf(f, act); const uint32_t was = g_rm_e[e].act, from = g_rm_e[e].last; g_rm_e[e].act = act; const char* boss = RxHasBossBar(l[i]) ? " BOSS" : ""; static int nl;
         int hit = 0, again = 0; for (int q = 0; q < f->nrx; ++q) { hit |= f->to[q] == act; again |= f->to[q] == was; }
         if (hit && !again && was) { const RmRow* w = RmRowOf(f, from); InterlockedIncrement(&g_rm_nctr);   // out of the attack itself or through the shared "hit" act
             if (nl++ < 4000) Log("RED ATTACKS%s %s %p: stagger 0x%X out of 0x%X, his last changed attack was 0x%X (%s); %ld so far", boss, f->who, (void*)l[i], act, was, from, !w ? "none yet" : w->red ? "a new red one" : "red in the game, normal now", g_rm_nctr); }
-        else if (r) { g_rm_e[e].last = act; uint64_t bits = 0; Rd64(ct + 0x1060, &bits); if (nl++ < 4000) Log("RED ATTACKS%s %s %p: begins 0x%X, %s, red state %d", boss, f->who, (void*)l[i], act, r->red ? "red now (normal in the game)" : "normal now (red in the game)", (int)(bits >> 0xB & 1)); } }
+        else if (r) { g_rm_e[e].last = act; uint64_t bits = 0; Rd64(ct + 0x1060, &bits); if (nl++ < 4000) Log("RED ATTACKS%s %s %p: begins 0x%X, %s, red state %d", boss, f->who, (void*)l[i], act, r->red == 2 ? "red for its second swing only" : r->red ? "red now (normal in the game)" : "normal now (red in the game)", (int)(bits >> 0xB & 1)); } }
 }
 #endif

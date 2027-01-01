@@ -26,7 +26,7 @@ static void Load(F* f, const uint8_t** at) {   // set, attacks, rows, one array 
     memcpy(f->objs0, f->objs, 0xF0u * (size_t)f->n); p += 0x80u * (size_t)f->nt; *at = p; f->set[0xB0 / 8] = (uint64_t)f->lists; f->set[0x110 / 8] = (uint64_t)f->tp; f->set[0x1E8 / 8] = (uint64_t)f->ptr; f->set[0x1F0 / 8] = f->n; }
 static int Same(const F* f) { return !memcmp(f->rows, f->orig, 0x150u * (size_t)f->n) && !memcmp(f->objs, f->objs0, 0xF0u * (size_t)f->n); }
 static uint64_t* List(const uint8_t* o, int* n) { *n = *(uint16_t*)(o + 0x5A); return (uint64_t*)*(uint64_t*)(o + 0x50) + *(uint16_t*)(o + 0x58); }
-static int g_wide, g_fx, g_cut;
+static int g_wide, g_fx, g_cut, g_second;
 // two files may be the same in all we look at (two Jailer Oni): then it does not matter which one is found
 static int Twin(const RmFile* a, const RmFile* b) { if (a->n != b->n || a->nrx != b->nrx || memcmp(a->rx, b->rx, sizeof a->rx) || memcmp(a->to, b->to, sizeof a->to)) return 0;
     for (int i = 0; i < a->n; ++i) { RmRow x = kRmRow[a->first + i], y = kRmRow[b->first + i]; for (int k = 0; k < x.nev; ++k) if (kRmEv[x.ev + k] != kRmEv[y.ev + k]) return 0; x.ev = y.ev = 0; if (memcmp(&x, &y, sizeof x)) return 0; } return 1; }
@@ -34,9 +34,11 @@ static void Changed(F* f, const RmFile* m) {   // everything that differs from t
     for (uint32_t i = 0; i < f->n; ++i) { const RmRow* r = 0; for (int k = 0; k < m->n; ++k) if (kRmRow[m->first + k].idx == i) r = &kRmRow[m->first + k];
         const uint8_t *a = f->rows + 0x150u * i, *b = f->orig + 0x150u * i, *o = f->objs + 0xF0u * i; if (!r) { CK(!memcmp(a, b, 0x150) && !memcmp(o, f->objs0 + 0xF0u * i, 0xF0)); continue; }
         const uint32_t fa = *(const uint32_t*)(a + 0x34), fb = *(const uint32_t*)(b + 0x34); CK(r->fx == RM_NOFX ? fa == fb : fa == RM_NOFX && fb == r->fx && !r->red); g_fx += r->fx != RM_NOFX;
-        CK(!memcmp(a, b, 4) && !memcmp(a + 6, b + 6, 0x2E) && !memcmp(a + 0x38, b + 0x38, 8) && !memcmp(a + 0xA0, b + 0xA0, 0xB0)); CK((RmU16(a + 4) & RM_BIT) == (r->red ? RM_BIT : 0)); int on = 0, off = 0, ended = 0, nn, on0; uint64_t *l = List(o, &nn), *l0 = List(f->objs0 + 0xF0u * i, &on0);
+        CK(!memcmp(a, b, 4) && !memcmp(a + 6, b + 6, 0x2E) && !memcmp(a + 0x38, b + 0x38, 8) && !memcmp(a + 0xA0, b + 0xA0, 0xB0)); CK((RmU16(a + 4) & RM_BIT) == (r->red == 1 ? RM_BIT : 0)); int on = 0, off = 0, ended = 0, nn, on0; uint64_t *l = List(o, &nn), *l0 = List(f->objs0 + 0xF0u * i, &on0);
         for (int s = 0; s < 16; ++s) { const uint16_t id = RmU16(a + 0x40 + 6 * s), fr = RmU16(a + 0x42 + 6 * s); on += id == 10254 || id == 10544; off += id == 10255 || id == 10546; if (id == 10255 || id == 10546) ended = fr; }
-        if (r->red) { CK(on == 1 && off == 1 && ended > r->on && ended == r->off); } else CK(!on && !off);
+        if (r->red == 2) { int f1 = 0, f2 = 0, lit = 0; for (int s = 0; s < 16; ++s) { const uint16_t id = RmU16(a + 0x40 + 6 * s), fr = RmU16(a + 0x42 + 6 * s); CK(id != 10250 && id != 10251); if (id == 10545) f1 += fr == r->on; if (id == 10249) f2 += fr == r->off; if (id == 10254) lit += fr == r->on; }
+            CK(on == 1 && off == 1 && ended == r->off && f1 == 1 && f2 == 1 && lit == 1); ++g_second; }
+        else if (r->red) { CK(on == 1 && off == 1 && ended > r->on && ended == r->off); } else CK(!on && !off);
         int w = 0; for (int k = 0; k < on0; ++k) { if (nn != on0 && k == r->ins) for (int j = 0; j < m->nrx; ++j) CK(l[w++] == f->tp[m->rx[j]]); CK(l[w++] == l0[k]); } CK(w == nn); CK((nn != on0) == (r->ins != 0xFFFF)); g_wide += nn != on0; } }
 // Another mod (the Skill Mod does this when an enemy loads, seen in the running game 2026-12-28): every list with a hit reaction moves to a place of its own, one more transition in front of the first hit
 static uint8_t g_alien[0x80];
@@ -52,8 +54,11 @@ int main(void) {
     InitializeCriticalSection(&g_logcs);
     // the table
     int red = 0, was = 0, most = 0, none = 0; for (int i = 0; i < RM_NFILE; ++i) { const RmFile* f = &kRmFile[i]; int a = 0; CK(f->nrx <= 8 && f->n >= 1 && f->first + f->n <= RM_NROW && f->rows <= 4096); for (int j = 0; j < i; ++j) CK(kRmFile[j].key != f->key);
-        for (int k = 0; k < f->n; ++k) { const RmRow* r = &kRmRow[f->first + k]; CK(r->idx < f->rows && r->act >= 0x4E20 && r->act < 0x8000); for (int q = 0; q < k; ++q) CK(kRmRow[f->first + q].idx != r->idx); a += r->red; int bits = 0; for (int s = 0; s < 16; ++s) bits += r->mask >> s & 1; CK(bits == r->nev);
-            if (r->red) { ++red; CK(!(r->flags & RM_BIT) && r->nev == 2 && r->off >= r->on + 40); CK((kRmEv[r->ev] == 10254 && kRmEv[r->ev + 1] == 10255) || (kRmEv[r->ev] == 10544 && kRmEv[r->ev + 1] == 10546)); CK(r->ins == 0xFFFF || (f->nrx && r->ins < r->ntr)); CK(r->fx == RM_NOFX); } else { ++was; CK(r->ins == 0xFFFF); } }
+        for (int k = 0; k < f->n; ++k) { const RmRow* r = &kRmRow[f->first + k]; CK(r->idx < f->rows && r->act >= 0x4E20 && r->act < 0x8000); for (int q = 0; q < k; ++q) CK(kRmRow[f->first + q].idx != r->idx); a += r->red != 0; int bits = 0; for (int s = 0; s < 16; ++s) bits += r->mask >> s & 1; CK(bits == r->nev);
+            if (r->red == 2) {   // Yoritomo's two dashes: hits at frame 96 to 107 and 143 to 158 (second_swing.py checks that against the move file). Red after the first, before the second, off after it; the stagger was there
+                CK(kRmFile[i].key == 0xFA5FBD42u && r->on > 107 && r->on < 143 && r->off >= 158 && r->off < 180 && r->nev == 4 && r->ev + 4 <= RM_NPART && r->ins == 0xFFFF && r->fx == RM_NOFX); int have = 0;
+                for (int s = 0; s < 4; ++s) { const RmPart* q = &kRmPart[r->ev + s]; const int z = q->now[0] == 10545 ? 1 : q->now[0] == 10249 ? 2 : q->now[0] == 10254 ? 4 : q->now[0] == 10255 ? 8 : 0; CK(z && q->now[1] == (z == 1 || z == 4 ? r->on : r->off) && q->now[2] == 0xFFFF); have |= z; } CK(have == 15); }
+            else if (r->red) { ++red; CK(!(r->flags & RM_BIT) && r->nev == 2 && r->off >= r->on + 40); CK((kRmEv[r->ev] == 10254 && kRmEv[r->ev + 1] == 10255) || (kRmEv[r->ev] == 10544 && kRmEv[r->ev + 1] == 10546)); CK(r->ins == 0xFFFF || (f->nrx && r->ins < r->ntr)); CK(r->fx == RM_NOFX); } else { ++was; CK(r->ins == 0xFFFF); } }
         most = a > most ? a : most; none += !a; }   // a file without a new red one keeps a single one of the game's own (checked against the move files by the generator's verify.py)
     CK(red >= 100 && was >= 200 && red < was && most <= 8 && none < 20);   // fewer red ones than in the game
     // each file carries the name of who really uses it (character table), and a boss is measured as a boss: until 2026-12-29 the DLC bosses had no name and counted as ordinary enemies, so two had one single red attack too few
@@ -62,8 +67,14 @@ int main(void) {
         while (*p) { char w[64]; int n = 0; w[n++] = '|'; while (*p && *p != ',' && n < 62) w[n++] = *p++; w[n++] = '|'; w[n] = 0; if (*p == ',') p += 2; const int ok = strstr(names, w) != 0; if (!ok) printf("%08X is called %s, but used by %s\n", kRmFile[i].key, w, names); CK(ok); } }
     { int oni = 0, tsu = 0, gone = 0; for (int i = 0; i < RM_NFILE; ++i) for (int k = 0; k < kRmFile[i].n; ++k) { const RmRow* r = &kRmRow[kRmFile[i].first + k]; if (kRmFile[i].key == 0x7ED542B0u) oni += r->red; if (kRmFile[i].key == 0x4CDEB8A0u) { tsu += r->red; gone |= r->act == 0x4E62; } }
       CK(oni == 2 && tsu == 1 && !gone); }   // Onryoki of DLC 2: two new ones; Tsuchigumo: a new one, and his own single 4E62 stays red
+    { int dash = 0, realm = 0; for (int i = 0; i < RM_NFILE; ++i) for (int k = 0; kRmFile[i].key == 0xFA5FBD42u && k < kRmFile[i].n; ++k) { const RmRow* y = &kRmRow[kRmFile[i].first + k]; const uint32_t a = y->act; realm |= a == 0x4E42 || y->red == 1; if (y->red == 2) dash += a == 0x4E6C || a == 0x4E6D || a == 0x4E6E || a == 0x4EAC || a == 0x4EAD || a == 0x4EAE; }
+      CK(dash == 6 && !realm); }   // the way into the Dark Realm is not red any more, both forms of the dashes are
+    // one attack with a red second swing: known as the game's, as ours, half done, foreign in the id, the frame or the length
+    for (int i = 0; i < RM_NROW; ++i) if (kRmRow[i].red == 2) { RmRow q = kRmRow[i]; uint8_t w[98], g[98]; memset(w, 0xFF, sizeof w); RmPut(w, q.flags); int at[4], n = 0; for (int s = 0; s < 16; ++s) { RmPut(w + 4 + 6 * s, 0); if (q.mask >> s & 1) { at[n] = 2 + 6 * s; memcpy(w + at[n], kRmPart[q.ev + n].was, 6); ++n; } }
+        CK(n == 4); q.hash = RmHash(w, 98); memcpy(g, w, 98); CK(RmForm(&q, w) == RM_GAME); for (int s = 0; s < 4; ++s) { memcpy(w + at[s], kRmPart[q.ev + s].now, 6); if (s < 3) CK(RmForm(&q, w) == RM_MIXED); } RmPut(w, RmFlags(&q)); CK(RmForm(&q, w) == RM_OURS && !(RmU16(w) & RM_BIT));
+        for (int z = 0; z < 6; z += 2) { w[at[1] + z] ^= 1; CK(RmForm(&q, w) == RM_NOT); w[at[1] + z] ^= 1; } g[at[2] + 2] ^= 1; CK(RmForm(&q, g) == RM_NOT); }
     // one attack
-    uint8_t v[98]; memset(v, 0xFF, sizeof v); RmPut(v, 0x41); for (int s = 0; s < 16; ++s) RmPut(v + 4 + 6 * s, 0); const RmRow* r = 0; for (int i = 0; i < RM_NROW && !r; ++i) if (kRmRow[i].red) r = &kRmRow[i]; RmRow t = *r; t.flags = 0x41; t.mask = 3; t.hash = RmHash(v, 98);
+    uint8_t v[98]; memset(v, 0xFF, sizeof v); RmPut(v, 0x41); for (int s = 0; s < 16; ++s) RmPut(v + 4 + 6 * s, 0); const RmRow* r = 0; for (int i = 0; i < RM_NROW && !r; ++i) if (kRmRow[i].red == 1) r = &kRmRow[i]; RmRow t = *r; t.flags = 0x41; t.mask = 3; t.hash = RmHash(v, 98);
     CK(RmForm(&t, v) == RM_GAME); RmPut(v, 0x2041); CK(RmForm(&t, v) == RM_MIXED); RmPut(v + 2, kRmEv[t.ev]); RmPut(v + 8, kRmEv[t.ev + 1]); CK(RmForm(&t, v) == RM_OURS); v[50] ^= 1; CK(RmForm(&t, v) == RM_NOT); v[50] ^= 1; RmPut(v + 2, 7); CK(RmForm(&t, v) == RM_NOT); RmPut(v + 2, kRmEv[t.ev]); RmPut(v, 0x43); CK(RmForm(&t, v) == RM_NOT);
     // one burst attack at a time (burst.h) asks the attack itself: what is red NOW counts, not what the game ships. 4E43 of the gaki is normal in the game, 4E3F red (burst_acts_gen.h)
     { static uint8_t row[3][0x150], ob[3][0x60]; static uint64_t set[64], ptr[3], ct[0x240]; static const uint16_t id[3] = {0x4E3F, 0x4E43, 0x4E50}; int gf = -1; for (int i = 0; i < RX_NFILES; ++i) if (kRxFileKey[i] == 0x4F99765Fu) gf = i;
@@ -91,8 +102,8 @@ int main(void) {
             // the look at the enemies: two of this file. One in a changed attack: it waits; then all at once. The player's own file: never. Co-op: back at once, attack or not
             const uint32_t idle = 0, atk = (uint32_t)bi; uint64_t l[2] = {Man(0, f, idle), Man(1, f, atk)};
             RmLook(l, 2, 1, 0); CK(Same(f)); Man(1, f, idle); RmLook(l, 2, 1, (uint64_t)f->set); CK(Same(f)); RmLook(l, 2, 1, 0); CK(!Same(f) && g_rm_e[RmEnt(l[0])].ours); Changed(f, m);
-            CK(RmRedAct((uint64_t)g_ctl[0], kRmRow[m->first].act) == kRmRow[m->first].red);
+            CK(RmRedAct((uint64_t)g_ctl[0], kRmRow[m->first].act) == (kRmRow[m->first].red != 0));
             Man(1, f, atk); RmLook(l, 2, 0, 0); CK(!Same(f)); g_on.on = 1; RmLook(l, 2, 0, 0); CK(Same(f)); g_on.on = 0; CK(!g_rm_bad); }
-        CK(seen == RM_NFILE); printf("red_moves_test: %d real files changed and put back, %d others left alone, %d lists made longer, %d lists kept, %d effects of an animation taken off, %d with lists of another mod\n", seen, other, g_wide / 5, g_rm_nblk, g_fx / 5, g_cut); }
+        CK(seen == RM_NFILE && g_second >= 6); printf("red_moves_test: %d real files changed and put back, %d others left alone, %d lists made longer, %d lists kept, %d effects of an animation taken off, %d with lists of another mod\n", seen, other, g_wide / 5, g_rm_nblk, g_fx / 5, g_cut); }
     if (!fails) puts("red_moves_test: ok"); return fails != 0;
 }
