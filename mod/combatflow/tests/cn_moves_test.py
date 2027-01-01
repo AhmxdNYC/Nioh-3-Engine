@@ -3,6 +3,8 @@ r"""cn_moves_test.py - Cancel against the game's own move tables, all weapons of
 What a switch lets through is an action without a move of its own; its keys pick the move. Read here for every weapon table:
   Dodge (1050): dodges only.   Mist (1071, Ninja): the plain Mist only.   Block (1698; Ninja 1012): guard and deflect only.
 The keys are judged by cn_calc.h itself (CnKind, CnOwnKey, CnLiftTime), the moves by their motion numbers, written down here on their own.
+Mist early: in which moves its Ki window is given up (attacks on the ground, no walking, dodge, guard or Mist), and that its action always
+goes on to a plain Mist at once, whatever is pressed: it cannot hang between the two.
 Also: no key of these actions says "or" to, or turns round, a condition CnLiftTime takes out. Skipped when the game is not on this PC.
 
     py -I mod/combatflow/tests/cn_moves_test.py
@@ -56,8 +58,8 @@ def read(f, off, size, packed, flag, want):
     return bytes(out[:min(size, want)])
 
 
-def table(b):
-    """{action: (motion, [keys])} of a move table, or None"""
+def table(b, rows=None):
+    """{action: (motion, [keys])} of a move table, or None. rows: gets {action: row}"""
     sec = [struct.unpack_from("<2I", b, 4 + 8 * k) for k in range(16)]
     if any(o + z > len(b) for o, z in sec) or sec[1][1] % ROW or sec[3][1] % KEY:
         return None
@@ -69,6 +71,8 @@ def table(b):
         row = sec[1][0] + ROW * k
         q = p + 2 + 2 * u16(b, p)
         keys = struct.unpack_from("<%dH" % u16(b, q), b, q + 2)
+        if rows is not None:
+            rows.setdefault(u16(b, row + 0xC), b[row:row + ROW])
         out.setdefault(u16(b, row + 0xC), (u16(b, row + 0x20), [b[sec[3][0] + KEY * t:][:KEY] for t in keys]))
         p += sizes[k]
     return out
@@ -77,10 +81,10 @@ def table(b):
 HARNESS = r"""
 #include <stdio.h>
 #include "../cn_calc.h"
-int main(int argc, char** argv) {  // a file of keys -> one line each: the switch in Samurai, in Ninja, CnOwnKey, conditions taken out
+int main(int argc, char** argv) {  // a file of keys -> one line each: the switch in Samurai, in Ninja, CnOwnKey, conditions taken out, Ki windows given up
     FILE* f = argc > 1 ? fopen(argv[1], "rb") : 0; uint8_t k[CN_KEY_SIZE];
     if (!f) return 2;
-    while (fread(k, sizeof k, 1, f) == 1) { const unsigned a = k[0] | k[1] << 8; const int own = CnOwnKey(k); printf("%d %d %d %d\n", CnKind(a, 0), CnKind(a, 1), own, CnLiftTime(k)); }
+    while (fread(k, sizeof k, 1, f) == 1) { const unsigned a = k[0] | k[1] << 8; const int own = CnOwnKey(k), time = CnLiftTime(k); printf("%d %d %d %d %d\n", CnKind(a, 0), CnKind(a, 1), own, time, CnLiftWindow(k)); }
     return 0;
 }
 """
@@ -119,13 +123,14 @@ with open(ARCHIVE, "rb") as f:
     for i, e in enumerate([struct.unpack("<4q", f.read(32)) for _ in range(n)]):
         if e[1] < 0x90 or u32(read(f, *e, 0x90).ljust(4, b"\0"), 0) != 16:
             continue
-        t = table(read(f, *e, e[1]))
+        rows = {}
+        t = table(read(f, *e, e[1]), rows)
         if t and all(a in t for a in (DODGE, PULSE, HOLD)):
-            tables.append((i, t))
+            tables.append((i, t, rows))
 
 samurai = ninja = 0
-skipped = opened = 0
-for i, t in tables:
+skipped = opened = early = 0
+for i, t, rows in tables:
     sam = GUARD in t and len(t[GUARD][1]) > 1  # the guard action is there but empty or never used in two tables that are no weapon
     nin = not sam and any(is_mist(t[u16(k, 0)][0]) for k in t[PULSE][1] if u16(k, 0) in t)
     if not sam and not nin:  # a table of the game's own characters, no weapon of the player
@@ -138,7 +143,7 @@ for i, t in tables:
             continue
         keys = t[branch][1]
         plain = 0
-        for k, (_, _, own, _) in zip(keys, judge(keys)):
+        for k, (_, _, own, _, _) in zip(keys, judge(keys)):
             a = u16(k, 0)
             if k[0x19] == 0xFF or (branch != DODGE and not own):
                 skipped += 1
@@ -150,17 +155,36 @@ for i, t in tables:
     # the keys in the moves themselves
     seen = {DODGE: 0, PULSE: 0, GUARD: 0, HOLD: 0}
     keys = [k for a in t for k in t[a][1] if k[0x19] != 0xFF and u16(k, 0) in seen]
-    for k, (s, j, _, lifted) in zip(keys, judge(keys)):
+    for k, (s, j, _, lifted, _) in zip(keys, judge(keys)):
         a = u16(k, 0)
         check((s, j) == {DODGE: (0, 0), PULSE: (-1, 1), GUARD: (2, 2), HOLD: (-1, 2)}[a], "table %d: action %d belongs to switches %d, %d" % (i, a, s, j))
         check(all(u16(k, 2 * n) == NONE for n in range(1, 6)), "table %d: a key of action %d can start another one" % (i, a))
         check(not k[0x38] & 0x1F, "table %d: a key of action %d has an 'or'" % (i, a))
         check(not any(k[0x2A] >> n & 1 and u16(k, 0x20 + 2 * n) in (0x43, 0x47, 0x48, 0x7D) for n in range(5)), "table %d: a 'not yet' turned round" % i)
         seen[a] += lifted > 0
+    if nin:
+        # Mist early. Row byte +124: how much of the move's Ki can be won back; row bit 400: a move in the air
+        n = 0
+        for a in t:
+            keys = [k for k in t[a][1] if u16(k, 0) == PULSE and k[0x19] != 0xFF]
+            w = [k for k, r in zip(keys, judge(keys)) if r[4]] if keys and rows[a][0x124] else []
+            n += len(w)
+            check(not w or not u32(rows[a], 0) & 0x400, "table %d: early Mist in the air, action %d" % (i, a))
+            check(len(w) < 2 and all(u16(k, 0x10) == 0x17 and u32(k, 0x3C) == 0xFFFFFFFF for k in w), "table %d: early Mist by another key, action %d" % (i, a))
+            check(not rows[a][0x124] or not (is_mist(t[a][0]) or is_dodge(t[a][0]) or t[a][0] // 10 in (200, 202, 203, 206)), "table %d: early Mist in motion %d" % (i, t[a][0]))
+        check(n > 60 and all(rows[a][0x124] for a in t if t[a][0] in (2100, 2110, 2120)), "table %d: early Mist in %d attacks only" % (i, n))
+        early += n
+        # where it goes on to: for any buttons one key must fit. One that asks for nothing at all, or one each for the stick's four ways and its middle
+        keys = [k for k in t[PULSE][1] if k[0x19] != 0xFF]
+        own = [k for k, r in zip(keys, judge(keys)) if r[2]]
+        always = [k for k in own if all(u16(k, o) == NONE for o in (0x12, 0x14, 0x20, 0x22, 0x24, 0x26, 0x28, 0x3A))]
+        ways = {u16(k, 0x10) for k in always}
+        check((NONE in ways or ways >= set(range(0x1F, 0x24))) and all(is_mist(t[u16(k, 0)][0]) for k in always), "table %d: Mist can be let through and go nowhere" % i)
+        check(all(u32(k, 0x4C) & 1 for k in own), "table %d: a Mist that does not count as the Ki Pulse" % i)
     for a in (DODGE, GUARD) if sam else (DODGE, PULSE, HOLD):
         check(seen[a] > 20, "table %d: action %d can be let through in %d places only" % (i, a, seen[a]))
     opened += sum(seen.values())
 check(samurai == 9 and ninja == 8, "%d Samurai and %d Ninja tables found" % (samurai, ninja))
-print("cn_moves_test: %s (%d Samurai and %d Ninja tables, %d keys a switch can open, %d ways on to something else kept shut)"
-      % ("FAILED" if bad else "PASS", samurai, ninja, opened, skipped))
+print("cn_moves_test: %s (%d Samurai and %d Ninja tables, %d keys a switch can open, %d ways on to something else kept shut, Mist early in %d attacks)"
+      % ("FAILED" if bad else "PASS", samurai, ninja, opened, skipped, early))
 sys.exit(1 if bad else 0)

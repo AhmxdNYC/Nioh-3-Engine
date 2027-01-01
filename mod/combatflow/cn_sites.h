@@ -20,6 +20,23 @@
 #define CN_KEEP "41 0F B6 C0 48 89 94 C1 58 07 00 00 83 B9 ?? ?? 00 00 04 74 07 C6 81 ?? ?? 00 00 01 48 0F BA AC C1 A8 00 00 00 0F 33 C0 C3"
 // who calls the key scan: the move whose keys it reads is controller +E8 (+F0 for the second track), and its first number is the action
 #define CN_MOVES "48 8B 94 FB E8 00 00 00 44 8A CF 0F 28 D0 48 8B CB E8"
+// Only for Mist. An action without a move of its own (Mist's is one) is followed at once: its keys are asked for button and conditions, not
+// for their time, and the first that fits gives the move. This is where, up to right behind the call of +128:
+#define CN_NEXT "41 80 7E 19 FF 0F 84 ?? ?? ?? ?? 48 8B 07 49 8B D6 48 8B CF FF 90 20 01 00 00 84 C0 0F 84 ?? ?? ?? ?? 48 8B 07 49 8B D6 48 8B CF FF 90 28 01 00 00 84 C0"
+#define CN_NEXT_RET 0x31    // from its start to where the call of +128 returns to
+// the same function's start: controller +260 is the key that is started, kept in +290 while it follows
+#define CN_FIRST "4A 8B 84 E7 90 02 00 00 4A 8B 8C E7 60 02 00 00 48 89 45 ?? 4A 89 8C E7 90 02 00 00"
+// opens the Ki window: the move's row is move +20, its byte +124 how much of the Ki it costs can be won back; the Ki is character +3A0, +98
+#define CN_OPENS "48 89 5C 24 08 57 48 83 EC 40 48 8B 81 E8 00 00 00 48 8B D9 0F 29 74 24 30 0F 29 7C 24 20 48 8B 50 20 48 85 D2 0F 84 ?? ?? ?? ?? 48 8B 81 E0 00 00 00 48 8B B8 A0 03 00 00 48 85 FF 0F 84 ?? ?? ?? ?? 80 BA 24 01 00 00 00 76 ?? 48 8D 8F 98 00 00 00 E8"
+// "is there Ki to win back": +5C how much (from the moment an attack is paid until it is won back or lost), +74 and +7C the window's time
+#define CN_POOL "F3 0F 10 41 5C 0F 57 C9 0F 2F C1 77 20 F3 0F 10 41 74 0F 2F C1 77 16 F3 0F 10 41 7C 0F 2F C1 77 0C 80 B9 83 00 00 00 00 75 03 32 C0 C3 B0 01 C3"
+// wins it back: +14 is the Ki
+#define CN_WIN "40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? F3 0F 58 43 14 48 8B CB 0F 28 C8 E8 ?? ?? ?? ?? 48 8B CB 48 83 C4 20 5B E9"
+#define CN_STARTED 0x290    // controller: the key that is being started
+#define CN_ROW 0x20         // move: its row
+#define CN_ROW_BACK 0x124   // row: byte, how much of its Ki can be won back; 0 for everything that is no attack
+#define CN_STATUS 0x3A0     // character: its status
+#define CN_KI 0xAC          // status: +98 +14
 #define CN_SLOT_KEEP 0xF0   // in the function table
 #define CN_SLOT_COND 0x128
 #define CN_SLOT_BUTTON 0x120

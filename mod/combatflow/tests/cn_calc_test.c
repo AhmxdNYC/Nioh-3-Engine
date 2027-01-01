@@ -18,6 +18,15 @@ static void Keys(void) {
     Key(k, 5, 0xFFFF, 0x2EF, 0x43, ~0u); CHECK(CnLiftTime(k) == 1 && *(uint16_t*)(k + 0x20) == 0x2EF);  // the Ki to win back stays asked
     Key(k, 5, 0xFFFF, 0x48, 0x4CF, ~0u); k[0x2A] = 1; CHECK(!CnLiftTime(k) && *(uint16_t*)(k + 0x20) == 0x48);  // turned round: not a "not yet"
 }
+// Mist's Ki window: only in an attack, with Ki left; "on the ground" is asked instead
+static void Window(void) {
+    uint8_t k[CN_KEY_SIZE], was[CN_KEY_SIZE];
+    Key(k, 0x17, 0xFFFF, 0x43, 0x2EF, ~0u); CHECK(CnLiftTime(k) == 1 && CnLiftWindow(k) == 1 && *(uint32_t*)(k + 0x20) == 0x0000FFFF && !CnLiftWindow(k));
+    Key(k, 0x17, 0xFFFF, 0x4CF, 0x4CE, ~0u); memcpy(was, k, sizeof k); CHECK(!CnLiftWindow(k) && !memcmp(k, was, sizeof k));  // the effect that gives Mist at any time stays asked
+    Key(k, 0x17, 0xFFFF, 0x2EF, 0x43, ~0u); k[0x2A] = 1; CHECK(!CnLiftWindow(k));  // turned round
+    CHECK(CnAttack(65, 900.f) && CnAttack(1, .1f) && !CnAttack(0, 900.f) && !CnAttack(65, 0.f) && !CnAttack(65, -5.f));
+    union { uint32_t u; float f; } nan = {0x7FC00000}; CHECK(!CnAttack(65, nan.f));
+}
 // an ini from 3.0.1 goes off once; whoever turns one on afterwards keeps it; other values, and a new install, stay
 static void Defaults(void) {
     char p[MAX_PATH], d[MAX_PATH];
@@ -34,6 +43,7 @@ static void Defaults(void) {
 }
 int main(void) {
     Keys();
+    Window();
     Defaults();
     int n = 0;
     for (unsigned a = 0; a < 65536; ++a) n += (CnKind(a, 0) >= 0) + 100 * (CnKind(a, 1) >= 0);

@@ -98,6 +98,7 @@ static DWORD WINAPI CfWorker(LPVOID p) {
     if (cnOk) Log("CANCEL: found key scan +%llX, controller table +%llX",
                   (unsigned long long)((uintptr_t)g_cn_scan - B), (unsigned long long)((uintptr_t)g_cn_table - B));
     else { Log("CANCEL: not found on this game version: %s", bad); PSkip_Off(CF_MOD, bad, "Cancel"); }
+    if (cnOk && !CnFindMist(&bad)) { Log("CANCEL: Mist Cancel not possible on this game version: %s", bad); PSkip_Off(CF_MOD, bad, "Mist Cancel"); }
     InterlockedExchange(&g_cn_places, cnOk ? 1 : -1);
 
     const char* wdBad = "";

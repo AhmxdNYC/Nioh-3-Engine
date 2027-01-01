@@ -19,7 +19,7 @@ static inline int CnWants(unsigned action, int ninja, unsigned mask) { const int
 
 // A key, by byte: 10, 12, 14 its up to three inputs, 16 how the first is pressed (0 held, 1 pressed), 20 five conditions, 2A which of them
 // are turned round. Conditions that only say "not yet": the Ki Pulse's time, dodge's, attack's and guard's, and "the next move is already
-// chosen". Everything else a key asks for (Ki to win back, a skill, not in the air) is the game's rule and stays.
+// chosen". Everything else a key asks for (a skill, an effect, not in the air) is the game's rule and stays.
 #define CN_KEY_SIZE 0x80
 static inline int CnNotYet(unsigned cond) { return cond == 0x43 || cond == 0x47 || cond == 0x48 || cond == 0x7D; }
 static inline int CnLiftTime(uint8_t* key) {  // on a copy. How many were taken out
@@ -29,6 +29,26 @@ static inline int CnLiftTime(uint8_t* key) {  // on a copy. How many were taken 
         memcpy(&c, key + 0x20 + 2 * i, 2);
         if (!CnNotYet(c) || (key[0x2A] >> i & 1)) continue;
         memset(key + 0x20 + 2 * i, 0xFF, 2);
+        ++n;
+    }
+    return n;
+}
+// Mist's keys ask for one more, the Ki window (2EF): Ki to win back, and its time of half a second runs. The game opens it at a set point near
+// the attack's end, so it is a "not yet" as well, but the only thing that keeps Mist out of walking, guarding and of a Mist before. So it is
+// given up only in a move that gives Ki back (its row says so: attacks do), with Ki left; and the game's own "on the ground" (0), which its
+// jump asks for, is asked instead. How much there is to win back says nothing: the game opens the window with 0 as well (by a flag), and a
+// refill takes it away.
+#define CN_COND_WINDOW 0x2EF
+#define CN_COND_GROUND 0
+static inline int CnAttack(unsigned back, float ki) { return back > 0 && ki > 0.f; }
+static inline int CnLiftWindow(uint8_t* key) {  // on a copy. How many were swapped
+    int n = 0;
+    for (int i = 0; i < 5; ++i) {
+        uint16_t c;
+        memcpy(&c, key + 0x20 + 2 * i, 2);
+        if (c != CN_COND_WINDOW || (key[0x2A] >> i & 1)) continue;
+        c = CN_COND_GROUND;
+        memcpy(key + 0x20 + 2 * i, &c, 2);
         ++n;
     }
     return n;
