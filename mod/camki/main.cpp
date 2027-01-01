@@ -13,6 +13,9 @@
 #include "../n3engine/src/core_api.h"
 #include "../shared/start_line.h"
 #include "../shared/livegate.h"  // [Mods] CamKi, live
+#include "../common/engine_paths.h"
+#include "../common/input_link.h"
+#include "../common/switch_note.h"
 #include "cam_pages.h"
 #include "cam_post.h"
 #include "camera.h"
@@ -33,7 +36,24 @@ static int g_unknownBuild;  // #77: pattern lookups run on this worker; keep it 
 
 int CamKiOn(void) { return lg_on(); }
 
+// LiveToggle=1: we are loaded while the mod is off. A game that started that way gets our hooks only when the mod is turned on, so another
+// camera mod keeps the game's code as it is.
+static volatile LONG g_hooksMay = 1, g_bound;  // g_bound: the live flag is known
+static bool OffAtStart(void) {
+    wchar_t p[MAX_PATH];
+    const DWORD n = N3P_EngineExeW(p, MAX_PATH);
+    wchar_t* s = n && n < MAX_PATH ? wcsrchr(p, L'\\') : nullptr;
+    if (!s || (size_t)(s - p) + 18 >= MAX_PATH) return false;
+    wcscpy_s(s + 1, MAX_PATH - (size_t)(s + 1 - p), L"Nioh3Engine.ini");
+    return GetPrivateProfileIntW(L"Mods", L"CamKi", 1, p) == 0;
+}
+
 static void InstallHooks(uint64_t base) {
+    if (!g_hooksMay) {
+        if (!g_bound || !CamKiOn()) return;
+        g_hooksMay = 1;
+        Log("camera customization turned on: installing the camera hooks");
+    }
     InstallDiagHooks(base);
     InstallCameraHooks(base);
 }
@@ -86,6 +106,28 @@ static void WatchPlayer(uint64_t base) {
     }
 }
 
+// [CamKiProbe] CamZoomKey (Shift+Y): the saved distance off / on, at once. The message says what the camera does afterwards.
+// While the mod is off the mod menu sees the key, turns the mod on and hands the press on (WhenOff=act): that press means on.
+static void ZoomKey(uint64_t base) {
+    static N3Key key;
+    static int was = -1;
+    static ULONGLONG onUntil;  // a press before this means on
+    const bool pressed = (N3KeyPressed(&key, "CamKi", CAMKI_INI_SECTION, CAMKI_KEY_ZOOM_KEY) & 1u) != 0;
+    const int on = CamKiOn();  // after the key: a press that was handed on comes after the switch
+    const ULONGLONG now = GetTickCount64();
+    if (on && was == 0) onUntil = now + 3000;
+    was = on;
+    if (!pressed || !on || N3SwitchBusy()) return;
+    if (base) InstallHooks(base);  // turned on since the top of this loop: in place before the message asks
+    const bool woke = now < onUntil;
+    if (woke && onUntil - now > 300) onUntil = now + 300;  // the same press counted twice; the player's next one switches as always
+    const bool saved = CamZoomToggle(woke);
+    LoadCamIni();
+    const int zoom = CamDistOn();
+    const int shown = N3SwitchNote("Camera Zoom Out", zoom, saved ? "" : "The settings file could not be written.");
+    Log("CAM shortcut: zoom out %s%s%s", zoom ? "on" : "off", saved ? "" : ", NOT saved", shown ? "" : ", no message: the mod menu is off");
+}
+
 static DWORD WINAPI Worker(LPVOID) {
     uint32_t beat = 0, iniBeat = 0;
     int wasOn = 1;
@@ -114,6 +156,7 @@ static DWORD WINAPI Worker(LPVOID) {
         }
         if (base) WatchPlayer(base);
         if (on) DiagKeys(base);
+        ZoomKey(base);
         CamRecSample(base);  // #123844: one record a second (no player = a "no player" record)
         if (GetTickCount() - beat > 10000) {
             beat = GetTickCount();
@@ -140,6 +183,7 @@ extern "C" __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
     N3Abort_Install(api, "CamKi", Log);
     const Nioh3CoreApi* core = (const Nioh3CoreApi*)api;
     lg_bind(core, "CamKi");
+    g_bound = 1;
     CamPostSetCore(core);
     const int page = CamPagesPublish(core, Nioh3CamKiProbeActive);
     Log("Nioh3Mod_Init: Core v%u, page.CamKi %s", core ? core->version : 0u, page ? "published" : "not published (no Core v4)");
@@ -185,6 +229,7 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID) {
             Log("Linux/Proton: camera hooks wait for a player (patching now crashes the pad list at +430a3e)");
             base = 0;
         }
+        g_hooksMay = !OffAtStart();
         if (base) InstallHooks(base);
         CreateThread(0, 0, Worker, 0, 0, 0);
     } else if (reason == DLL_PROCESS_DETACH) {

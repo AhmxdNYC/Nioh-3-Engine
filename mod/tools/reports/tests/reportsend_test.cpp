@@ -222,7 +222,35 @@ int wmain(int argc, wchar_t** argv) {
             AiPick old = AiLinesOf(g, false, sendMs, 438200);  // v1.9.9: dated from the menu open -> nothing
             CHECK(old.lines.empty() && old.after == 400);
         }
+        // a report that is too long loses AI lines first, oldest first, and nothing else
+        {
+            const std::string cut = DropAiLines(r, 1000);
+            CHECK(cut.size() <= r.size() - 1000 && cut.size() > r.size() - 1200);
+            CHECK(cut.find("older ones left out, the report was too long") != std::string::npos && cut.find("AILOG chg fight 0\r\n") == std::string::npos);
+            CHECK(cut.find("AILOG beat fight 148\r\n\r\n-- mod settings (") != std::string::npos && cut.find("A=1") != std::string::npos && cut.compare(0, 30, r, 0, 30) == 0);
+            const std::string none = DropAiLines(r, 10 * 1024 * 1024);
+            CHECK(none.find("AILOG beat fight") == std::string::npos && none.find("\r\n-- mod settings (") != std::string::npos && none.find("A=1") != std::string::npos);
+            CHECK(DropAiLines(r, 0) == r && DropAiLines(snap, 500) == snap);
+            std::vector<std::string> ev{"{}"};
+            int drop = 0;
+            const std::string sent = BuildCapped(Job{"x", "test"}, r + std::string(kSnapshotCap - r.size() + 2000, 'y') + "END", ev, "", 0, "", drop);
+            CHECK(!sent.empty() && sent.size() <= kBodyCap && sent.find("yEND") != std::string::npos && sent.find("cut to fit") == std::string::npos && !drop);
+        }
         printf("AI decision lines checks passed (GH #228)\n");
+        // the 200 event lines: every mod gets its part, the ones with the most give way
+        {
+            std::vector<std::vector<std::string>> mods;
+            for (int n : {6, 6, 6, 6, 6, 25, 30, 30, 40, 45, 70}) {
+                auto& m = mods.emplace_back();
+                for (int i = 0; i < n; ++i) m.push_back(std::to_string(mods.size()) + "/" + std::to_string(n - 1 - i));
+            }
+            const auto got = ShareLines(mods, kMaxEvents);
+            CHECK(got.size() <= kMaxEvents && got.size() > kMaxEvents - mods.size());
+            for (size_t m = 1; m <= mods.size(); ++m) CHECK(std::find(got.begin(), got.end(), std::to_string(m) + "/0") != got.end());  // its newest line
+            CHECK(std::count_if(got.begin(), got.end(), [](const std::string& s) { return s.rfind("11/", 0) == 0; }) == 29);
+            CHECK(ShareLines({{"a", "b"}, {"c"}}, 200) == (std::vector<std::string>{"a", "b", "c"}) && ShareLines({}, 200).empty());
+            printf("event line shares passed\n");
+        }
     }
     printf("unit checks passed (shared ini install id verified)\n");
 
@@ -529,9 +557,9 @@ int wmain(int argc, wchar_t** argv) {
         }
         wcscpy_s(g_sideRoot, dir);
         std::vector<std::string> all = CollectEvents();
-        // 5x6 side + 30 Training + 36 BossRush + 40 CamKiProbe (#123844 camera lines) + 70 EngineFix = 206 -> the cap drops the first 6 (StyleMeter)
+        // 5x6 side + 30 Training + 36 BossRush + 40 CamKiProbe (#123844 camera lines) + 70 EngineFix = 206 -> EngineFix, which asks for the most, gives 6
         CHECK(all.size() == 200);
-        CHECK(all.size() == 200 && all.front().find("\"mod\":\"Weather\"") != std::string::npos && all.front().find("SIDE Weather line 14") != std::string::npos);
+        CHECK(all.size() == 200 && all.front().find("\"mod\":\"StyleMeter\"") != std::string::npos && all.front().find("SIDE StyleMeter line 14") != std::string::npos);
         int efN = 0, sideN = 0, decoyN = 0, oldestN = 0;
         for (const std::string& e : all) {
             efN += e.find("\"mod\":\"EngineFix\"") != std::string::npos;
@@ -539,17 +567,17 @@ int wmain(int argc, wchar_t** argv) {
             decoyN += e.find("SIDE decoy") != std::string::npos;
             oldestN += e.find("DpsMeter") != std::string::npos;
         }
-        CHECK(efN == 70 && sideN == 24 && decoyN == 0 && oldestN == 0);
+        CHECK(efN == 64 && sideN == 30 && decoyN == 0 && oldestN == 0);
         CHECK(all.size() == 200 && all.back().find("\"mod\":\"EngineFix\"") != std::string::npos && all.back().find("FIGHT line 499") != std::string::npos);
         if (all.size() == 200) {  // the side block comes first, newest log first, each log's last 6 lines in order
-            const char* order[] = {"Weather", "Jumpscare", "Combat", "Streaming"};
-            for (int k = 0; k < 4; ++k)
+            const char* order[] = {"StyleMeter", "Weather", "Jumpscare", "Combat", "Streaming"};
+            for (int k = 0; k < 5; ++k)
                 for (int i = 0; i < 6; ++i) {
                     const std::string& e = all[k * 6 + i];
                     CHECK(e.find(std::string("\"mod\":\"") + order[k] + "\"") != std::string::npos &&
                           e.find(std::string("SIDE ") + order[k] + " line " + std::to_string(14 + i)) != std::string::npos);
                 }
-            CHECK(all[200 - 70 - 1].find("\"mod\":\"CamKiProbe\"") != std::string::npos);
+            CHECK(all[200 - 64 - 1].find("\"mod\":\"CamKiProbe\"") != std::string::npos);
         }
         g_sideRoot[0] = 0;
         for (HMODULE h : loadedDlls) FreeLibrary(h);

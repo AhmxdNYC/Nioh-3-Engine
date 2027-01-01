@@ -3,13 +3,15 @@
 //
 // The way of one prop (3.00.01 to 3.01.01), as its object (state +10Dh) and its request (object +20h) show it:
 //   start   request +8 is not -1 yet: in the loader's first list (+1D8h / +1E8h), at most 10 started at a time; a start takes no file
-//   line    started, +0Ch still 0: in the SECOND list (+1F8h, new ones +208h), until one of the places there (+230h) is free: 10 as well
+//   line    started, +0Ch still 0: in the SECOND list (+1F8h, new ones +208h), until one of the places there (+230h) is free: 10 as well,
+//           or what propplaces.h says
 //   files   +0Ch = 28h: has a place; the model's files and all it needs are opened, read and unpacked. An open over the cap of 64 files
 //           is refused and tried again at the next round
 //   finer   +0Ch = 29h: the same for its streamed copy
 //   detail  +0Ch = 2Ah: the same for the first detail level's geometry
 //   stage   +0Ch = -1, or state 4: loaded; the object update has to see it and the stage has to take it over (state 5 = there)
 // A prop is "late" when it was missing for over a second while the view was within 100 m of it and no loading screen was up.
+// A wall in between, or standing behind the camera, makes no difference: the game asks for those as well, and so they count here too.
 // Cost: Ask() on the game's threads is a few stores into a slot; everything else is a look every 50 ms from our own thread.
 #pragma once
 #include <atomic>
@@ -28,7 +30,7 @@ inline const char* Name(int s) {
 constexpr float kSight = 10000.0f;      // 100 m, game units are cm
 constexpr uint32_t kLateMs = 1000;      // missing in sight for longer = late
 constexpr uint32_t kGiveUpMs = 120000;  // not followed for longer
-constexpr int kSlots = 4096, kPlaces = 10, kMaxPlaces = 64;
+constexpr int kSlots = 4096, kMaxPlaces = 64;
 
 // object
 constexpr uintptr_t kObjRequest = 0x20, kObjId = 0xD4, kObjState = 0x10D;
@@ -72,6 +74,13 @@ struct Window {  // what the lines are made of
     uint32_t fullMs = 0, filesFullMs = 0, bothMs = 0, peakLine = 0, peakPlaces = 0;
     uint64_t placeMs[kSteps] = {}, otherMs = 0, pagesMs = 0;  // while every place is taken: taken by props at which step, by other things
 
+    struct Other {  // what else is in the places: its kind (the class table in the game), places x ms, the longest stay, where it was then
+        uint64_t kind = 0, ms = 0, stages = 0;
+        uint32_t longestMs = 0;
+    };
+    static constexpr int kOthers = 16;
+    Other others[kOthers];
+
     bool Late() const { return late || missing; }
 };
 
@@ -81,6 +90,7 @@ struct Seen {  // what the caller knows at this look
     bool loading = false;     // a loading screen is up
     bool filesFull = false;   // the open file limit is reached
     uint32_t pagesToRead = 0;
+    int places = 10;          // how many there are now (propplaces::Now)
 };
 
 class Tracker {
@@ -199,6 +209,29 @@ private:
         AddLate(t);
     }
     template <class Rd>
+    void Others(uint64_t at, int n, uint32_t dt, Rd&& rd) {
+        Stay now[kMaxPlaces];
+        for (int i = 0; i < n; ++i) {
+            uint64_t kind = 0, stages = 0;
+            Stay& s = now[i];
+            if (!rd((uintptr_t)at + (uintptr_t)i * 16, s.request) || !s.request || !rd((uintptr_t)s.request, kind) || !kind_ || kind == kind_ ||
+                !rd((uintptr_t)s.request + 8, stages))
+                continue;
+            s.ms = dt;
+            for (int k = 0; k < stays_; ++k)
+                if (stay_[k].request == s.request) s.ms += stay_[k].ms;
+            for (Window::Other& o : w_.others) {
+                if (o.kind && o.kind != kind) continue;
+                o.kind = kind;
+                o.ms += dt;
+                if (s.ms > o.longestMs) o.longestMs = s.ms, o.stages = stages;
+                break;
+            }
+        }
+        for (int i = 0; i < n; ++i) stay_[i] = now[i];
+        stays_ = n;
+    }
+    template <class Rd>
     void Places(const Seen& g, uint32_t dt, Rd&& rd) {
         uint64_t v[2] = {}, line = 0, fresh = 0;
         if (!g.loader || !rd(g.loader + kLdPlaces, v[0]) || !rd(g.loader + kLdPlaces + 8, v[1]) || !rd(g.loader + kLdLine, line) ||
@@ -208,7 +241,8 @@ private:
         if (n > (uint64_t)kMaxPlaces) return;
         if (line + fresh > w_.peakLine) w_.peakLine = (uint32_t)(line + fresh);
         if (n > w_.peakPlaces) w_.peakPlaces = (uint32_t)n;
-        if (n < (uint64_t)kPlaces) return;
+        Others(v[0], (int)n, dt, rd);
+        if (n < (uint64_t)g.places) return;
         w_.fullMs += dt;
         if (g.filesFull) w_.bothMs += dt;
         w_.pagesMs += (uint64_t)g.pagesToRead * dt;
@@ -223,6 +257,12 @@ private:
 
     Slot slot_[kSlots];
     Trace trace_[kSlots];
+    struct Stay {
+        uint64_t request = 0;
+        uint32_t ms = 0;
+    };
+    Stay stay_[kMaxPlaces];
+    int stays_ = 0;
     Window w_;
     uint64_t kind_ = 0;
 };
@@ -247,6 +287,22 @@ inline void PlacesLine(char* out, size_t cap, const Window& w) {
              "done %.1f other %.1f, %.0f pages to read",
              S(w.fullMs), S(w.ms), w.peakPlaces, w.peakLine, S(w.filesFullMs), S(w.bothMs), avg(w.placeMs[kLine]), avg(w.placeMs[kFiles]),
              avg(w.placeMs[kFiner]), avg(w.placeMs[kDetail]), avg(w.placeMs[kStage]), avg(w.otherMs), avg(w.pagesMs));
+}
+// The three other kinds that took the most places; false = none
+inline bool OthersLine(char* out, size_t cap, const Window& w, uint64_t base) {
+    int n = snprintf(out, cap, "PropOthers: places, longest stay, steps:");
+    bool used[Window::kOthers] = {}, any = false;
+    for (int k = 0; k < 3; ++k) {
+        int best = -1;
+        for (int i = 0; i < Window::kOthers; ++i)
+            if (w.others[i].ms && !used[i] && (best < 0 || w.others[i].ms > w.others[best].ms)) best = i;
+        if (best < 0 || n < 0 || (size_t)n >= cap) break;
+        const Window::Other& o = w.others[best];
+        used[best] = any = true;
+        n += snprintf(out + n, cap - n, "%s %llX %.1f %.1f s %d/%d", k ? "," : "", (unsigned long long)(o.kind - base), w.ms ? (double)o.ms / w.ms : 0.0,
+                      S(o.longestMs), (int)(int32_t)(uint32_t)o.stages, (int)(int32_t)(uint32_t)(o.stages >> 32));
+    }
+    return any;
 }
 inline void LoadingLine(char* out, size_t cap, const Window& w) {
     char steps[128];

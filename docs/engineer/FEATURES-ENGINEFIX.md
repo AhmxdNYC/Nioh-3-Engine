@@ -407,6 +407,7 @@ Despite its name this is mainly a **camera add-on**; the original probe features
   is something else: how far the look-at point follows in moves with a partner (`2AC086`, only while camera+4D0 is set).
 - **Proton.** `[CamKiProbe] OnProton = 0` installs the hooks only after a player exists (patching at boot crashes the pad list on a
   handheld); `1` installs at startup; `2` never.
+- **Shortcut.** `CamZoomKey` with `CamZoomKeyShift` (Shift+Y) switches between the saved `CamDist` and the game's own distance (`CamZoomOff = 1`) and says "Camera Zoom Out: on / off"; without a `CamDist` it starts with 885. While the mod is off the press turns it on and always ends zoomed out. A game started with the mod off gets the camera hooks only when it is turned on.
 - **Diagnostics.** Two keys, off by default (`[CamKiProbe] DiagShotKey`, `DiagKiKey`; only while the game is in front, read by the Input tool). The first takes three snapshots (stick left / right / still) and diffs them to find camera-related memory; the second dumps the
   Ki-pulse ring after about ten R1 pulses. Read-only. Log: `Nioh3CamKiProbe.log`.
   Shared vertical-camera math: `mod/shared/soul_camera_vertical.h`.

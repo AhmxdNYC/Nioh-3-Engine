@@ -49,6 +49,13 @@ inline float Step(float value, int dir, float step, float lo, float hi) {
     return std::clamp(value + (dir < 0 ? -step : step), lo, hi);
 }
 
+// The shortcut (CamZoomKey): the saved distance off / on; nothing saved = a first wide one. off = CamZoomOff. woke: the same press turned the
+// mod on, so it means on, whatever was saved
+inline void Zoom(Set& s, bool& off, bool woke = false) {
+    if (s.dist < camki_ini::kDistMin) { s.dist = camki_ini::kZoomFirst; off = false; }
+    else off = !woke && !off;
+}
+
 // Shown value of the four position rows: offsets as they are, distance / lens relative to the calibrated reference.
 inline float Value(const Set& s, int row) {
     if (row == kRight) return s.right;

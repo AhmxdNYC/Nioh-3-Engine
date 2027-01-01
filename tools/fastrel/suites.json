@@ -564,6 +564,20 @@
    "est": 2
   },
   {
+   "id": "release:test_hotkeys",
+   "protects": "No two shortcuts we ship have the same key from the start.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "release/tests/test_hotkeys.py"
+   ],
+   "watch": [
+    "mod/",
+    "release/tests/test_hotkeys.py"
+   ],
+   "est": 2
+  },
+  {
    "id": "settings:test_live_rows",
    "protects": "Every setting is read by the mod whose ini it is in, and a change made while playing reaches it.",
    "cmd": [
@@ -1208,6 +1222,21 @@
     "{py}",
     "-I",
     "mod/tools/menu/tests/run_hotkeys_cases_test.py"
+   ],
+   "watch": [
+    "mod/shared/n3manifest.h"
+   ],
+   "module": "tools/menu",
+   "est": 20
+  },
+  {
+   "id": "Menu:run_modkeys_test",
+   "menu": true,
+   "protects": "A key switches its mod on or off once, like the Mods page, and never two mods with one press.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/tools/menu/tests/run_modkeys_test.py"
    ],
    "watch": [
     "mod/shared/n3manifest.h"

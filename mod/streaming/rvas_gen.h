@@ -29,6 +29,7 @@ constexpr Def kDefs[] = {
     {0x1FEC03, kCode, "48 8B 91 38 02 00 00 48 8B F1 48 8B 4D 00", 0, 0x0, 0, 0, 0, ""},  // proporder.cpp, propsteps_sites.h
     {0x1FEE45, kCode, "4C 8B A1 00 02 00 00 33 D2 4C 8B F1 4D 85 E4 75 ?? 48 39 91 10 02 00 00", 0, 0x0, 0, 0, 0, ""},  // proporder.cpp, propsteps_sites.h
     {0x1FEE68, kCode, "FF 15 ?? ?? ?? ?? E9 ?? ?? ?? ?? 41 BD 01 00 00 00 44 88 A9", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
+    {0x1FEE98, kCode, "48 8B 81 38 02 00 00 4D 1B FF 48 2B 81 30 02 00 00", 17, 0x0, 0, 0, 0, ""},  // propplaces.cpp
     {0x1FF18C, kCode, "FF 15 ?? ?? ?? ?? 41 80 BE 4C 02 00", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
     {0x1FF371, kCode, "FF 15 ?? ?? ?? ?? E9 ?? ?? ?? ?? 4C 89 A4 24 30 11 00 00 41", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
     {0x1FF503, kCode, "49 83 FF 20 7F 14 4C 8B C3 48 8D 4D F0 48 8B D7 E8", 0, 0x0, 0, 0, 0, ""},  // proporder.cpp
@@ -107,7 +108,7 @@ constexpr Def kDefs[] = {
     {0x408FB78, kGlobal, "48 8D 05 ?? ?? ?? ?? 48 C7 47 20 00 00 00 00 48 8D 4F 60 48 89 07 BA 02 01 00 00 E8 ?? ?? ?? ?? 48 8B 4E 08 48 8B 7C 24 30 48 8D 04 29 48 3B 46 10 76 04 33 D2 EB 0A 48 8B 16 48 03 D1 48 89 46 08 48 8B 8B C8 00 00 00 48 8D 82 8F", 0, 0x1347628, 3, 7, 0, ""},  // loadmem.cpp
     {0x45B9E40, kGlobal, "48 8B 05 ?? ?? ?? ?? 8B DA 8B F1 49 8B F8 48 8B 0D ?? ?? ?? ?? 48 8B 10 48 8B 09 8B 52 64 E8 ?? ?? ?? ?? 45 33 F6 48 85 C0 74 0D F7 40 40 00 10 00 00 0F 85 ?? ?? ?? ?? 44 8A 47 4A", 0, 0x8FD27, 3, 7, 0, ""},  // loadstats.cpp
     {0x45B9E58, kGlobal, "4C 8B 3D ?? ?? ?? ?? 48 8B F9 0F 29", 0, 0x43D09, 3, 7, 0, ""},  // loadstats.cpp
-    {0x45BA21C, kGlobal, "89 05 ?? ?? ?? ?? 83 63 08 00 48 8B 4C 24 30 48", 0, 0x223C48A, 2, 6, 0, ""},  // loadphases.cpp
+    {0x45BA21C, kGlobal, "89 05 ?? ?? ?? ?? 83 63 08 00 48 8B 4C 24 30 48", 0, 0x223C48A, 2, 6, 0, ""},  // loadphases.cpp, proporder.cpp, propsteps_sites.h
     {0x45BA588, kGlobal, "48 8B 0D ?? ?? ?? ?? 45 8B C5 48 8B D3 E8 ?? ??", 0, 0x30415, 3, 7, 0, ""},  // pageload.cpp
     {0x45BA780, kGlobal, "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 54 41 56 41 57 48 83 EC 40 48 8B 05 ?? ?? ?? ?? 48 8B D9 44 8A F2 4C 8B B8 08 01 00 00", 29, 0x491B4C, 3, 7, 0, ""},  // openfiles.cpp
     {0x45C84A4, kGlobal, "0F 10 15 ?? ?? ?? ?? 0F 2F 15 ?? ?? ?? ?? 77 0B E8 ?? ?? ??", 0, 0x3B356F, 3, 7, 0, ""},  // loadstats.cpp
@@ -116,7 +117,7 @@ constexpr Def kDefs[] = {
     {0x45CE800, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 10 F3 0F 10 88 AC 1F 00 00", 0, 0x476B7, 3, 7, 0, ""},  // loadstats.cpp
     {0x47098A0, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 0C 8B 00 83 E8 02 83 F8 02", 0, 0x27EA74, 3, 7, 0, ""},  // loadstats.cpp
     {0x4709B50, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 04 8B 40 30 C3 C3 CC CC CC", 0, 0x85800, 3, 7, 0, ""},  // loadend.cpp, loadphases.cpp
-    {0x4757470, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 0C 8B 00 83 E8 05 83 F8 01", 0, 0x27EA4C, 3, 7, 0, ""},  // loadphases.cpp, loadstats.cpp
+    {0x4757470, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 0C 8B 00 83 E8 05 83 F8 01", 0, 0x27EA4C, 3, 7, 0, ""},  // loadphases.cpp, loadstats.cpp, proporder.cpp, propsteps_sites.h
     {0x4759910, kGlobal, "48 8B 15 ?? ?? ?? ?? 33 C0 48 85 D2 74 06 8B 82 E0 06 00 00", 0, 0x451A8, 3, 7, 0, ""},  // bootio.cpp, loadend.cpp, loadphases.cpp, loadstats.cpp, loadwin.h, openfiles.cpp, pageload
     {0x4B50348, kGlobal, "48 8B 0D ?? ?? ?? ?? C1 EB 04 48 85 C9 74 09 48 8B 89 A0 96 3F 00 EB 03 49 8B CE 48 8B 01 4C 8D", 0, 0x4F9E9, 3, 7, 0, ""},  // loadmem.cpp
     {0x4B723B4, kGlobal, "48 8D 05 ?? ?? ?? ?? 48 83 C4 28 C3 48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 41 8A F0 8A DA", 0, 0x56AB4C, 3, 7, 228, ""},  // bootio.cpp
@@ -244,12 +245,19 @@ constexpr Use kUses[] = {
     {"proporder.cpp", 0x1FEC03},
     {"proporder.cpp", 0x1FEE45},
     {"proporder.cpp", 0x1FF503},
+    {"proporder.cpp", 0x45BA21C},
+    {"proporder.cpp", 0x4757470},
     {"proporder.cpp", 0x4759910},
+    {"propplaces.cpp", 0x1FEE98},
+    {"propplaces.cpp", 0x4759910},
     {"propsteps_sites.h", 0x49B3E},
     {"propsteps_sites.h", 0x49B88},
     {"propsteps_sites.h", 0x49D05},
     {"propsteps_sites.h", 0x1FEC03},
     {"propsteps_sites.h", 0x1FEE45},
+    {"propsteps_sites.h", 0x45BA21C},
+    {"propsteps_sites.h", 0x4757470},
+    {"propsteps_sites.h", 0x4759910},
     {"read_sites.h", 0x311D17},
     {"read_sites.h", 0x312DD2},
     {"read_sites.h", 0x31305A},

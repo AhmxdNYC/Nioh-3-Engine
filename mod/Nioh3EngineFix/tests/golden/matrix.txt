@@ -336,7 +336,6 @@ log - [info][core] C419: MeshletUpdateEntryFlags 419A8 -> one CAS per changed en
 
 ## Patches.CBF = 0
 log - [info][fps] CBU: CBF staging ring installed (switch ON, DIRECT prologue); rings are made at the first table call after the game queue is known
-log - [warn][core] PRESENT: CbvMirror / SceneBufMirror / CBF / TileBatch are off for this session - the Present tool is missing
 
 ## Patches.CBN = 0
 log - [info][fps] CBU: table wrapper at 118E19: CBN ON, CBT ON, stats off (every 10 s), record 0 calls after 60 s
@@ -1097,6 +1096,9 @@ log - [info][stream] TSQ: applied (2 site(s), <n> attempt(s))
 log - [info][stream] TSQ: ON (RequestLoadJob 1343CDD & TrySyncJob 1343D1E no-progress Sleep(1) + wake skip; LW=ON)
 log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
+
+## Patches.TileGroup = 0
+log - [info][fps] TS: TileStats 0, TileBatch 3 - queue hooks go in with the overlay's
 
 ## Patches.UQ = 0
 write:+470450  gone

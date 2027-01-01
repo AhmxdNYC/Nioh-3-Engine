@@ -1,6 +1,22 @@
 {
  "releases": [
   {
+   "tag": "v3.0.4",
+   "date": "2027-01-01",
+   "summary": "On/off keys for mods, and switches against late houses",
+   "bullets": [
+    "Houses and props that appear late: three new switches to try, all off (Mod Forge, 'Late houses'). They may help on some PCs; please tell us. The log now also shows how long the graphics driver takes for texture updates",
+    "'Late houses: near ones first' was 'Prioritize nearby props when loading'. It pushed houses and props further back the longer you played. Fixed",
+    "On/off key for your mods: every mod that can be switched while the game runs can have its own key. Set it in Mod Forge under Hotkeys; they are all empty at first",
+    "Shortcuts switch their mod on: press a mod's own shortcut while the mod is off, and it turns on",
+    "Style Meter: Shift + L turns it on and off. By Zack7214",
+    "Camera Customization can be switched during the game now. Shift + Y zooms out and back (by 300 if you set no distance) and turns it on if it was off. By Zack7214",
+    "Reports: every mod gets its share of the log lines. If a report is too long, the enemies' decision lines are shortened first, no longer your settings",
+    "Report box: with 'Share data' off it no longer says that a copy is kept. It keeps none"
+   ],
+   "reports": []
+  },
+  {
    "tag": "v3.0.3",
    "date": "2027-01-01",
    "summary": "Save library in Mod Forge, faster shrine travel, small fixes",

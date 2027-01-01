@@ -31,8 +31,9 @@ if NEWEST.exists():
 RVAS = json.loads((ST / "rvas.json").read_text(encoding="utf-8"))["rvas"]
 SITES = json.loads((ST / "sites.json").read_text(encoding="utf-8"))
 ENGINE = json.loads((ST.parent / "Nioh3EngineFix" / "patches.json").read_text(encoding="utf-8"))
-# EngineFix groups that may write at or beside a call LoadStats counts: the loader managers' Sleep, a PSO create call
-SHARED = {"LW", "SPR"}
+# EngineFix groups that may write at or beside a call LoadStats counts: the loader managers' Sleep, a PSO create call.
+# LC writes the same number as Streaming's PropPlaces, which then leaves it alone (propplaces.cpp, InCode)
+SHARED = {"LW", "SPR", "LC"}
 bad = 0
 
 
@@ -186,6 +187,26 @@ def main():
     print("  %d hook sites checked, shared with EngineFix: %s" % (len(SITES["sites"]), {g: hit[g] for g in sorted(hit)} or "none"))
 
 
+
+def late_switches():
+    """PageMaps reads the count of mapping calls at +488h: every place that hands a call to the list of batches (+478h, +468h taken) counts it
+    there, on every version. PropPlaces and NearFirst are off as shipped, and off, PropPlaces leaves before it changes anything."""
+    for name, path in DUMPS.items():
+        if not path.exists():
+            continue
+        b = Img(path).b
+        at = [m.start() for m in re.finditer(re.escape(bytes.fromhex("48FF8388040000")), b)]
+        check(at and all(bytes.fromhex("48FF8368040000") in b[x - 0x30:x] and bytes.fromhex("488B8378040000") in b[x - 0x30:x] for x in at),
+              "%s: +488h is not the count of mapping calls" % name)
+    ini = (ST / "Nioh3Streaming.ini").read_text(encoding="utf-8")
+    for key in ("PropPlaces", "NearFirst"):
+        check(re.search(r"(?m)^%s = 0\s*$" % key, ini), key + " is not off as shipped")
+    start = (ST / "propplaces.cpp").read_text(encoding="utf-8").split("void Start(", 1)[1]
+    off = start.index("    if (!g_want) return;")
+    check(all(start.index(w) > off for w in ("AllocNear", "FrozenWriteBytes", "CreateThread", "VirtualProtect")), "PropPlaces = 0 installs something")
+
+
 main()
+late_switches()
 print("test_st_sites: %s" % ("ALL OK" if not bad else "%d FAILURE(S)" % bad))
 sys.exit(1 if bad else 0)

@@ -412,10 +412,11 @@ std::vector<patchnotes::Line> PatchLines() {
 bool LiveModRow(int i) { return modtabs::LiveToggle(i); }
 bool ModLoaded(int i) { return modtabs::FactsOf(i).loaded; }
 bool LiveNotLoaded(int i) { return LiveModRow(i) && !ModLoaded(i); }  // should be here, waiting for its switch, and is not
-void ModsRowToggle(int i, int dir) {
+modtabs::Toggled ModsRowToggle(int i, int dir) {
     const modtabs::Toggled t = modtabs::ToggleOn(i, dir);
     CoreModsChanged();
     modtabs::ToggleNote(i, t);
+    return t;
 }
 // Mod i of the Mods page: its switch. A card (n3manifest.h Card=) comes at its first mod as one switch for all, then theirs while it is on.
 bool IsCardRow(int id) { return id >= kModsCardFirst && id < kModsCardFirst + kModsOnMax; }

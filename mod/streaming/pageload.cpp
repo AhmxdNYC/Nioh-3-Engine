@@ -87,6 +87,7 @@ bool ReadPool(Pool& p) {
     if (!Rd(a + kRing + 8, p.ring.cap) || !Rd(a + kQueue + 8, queued) || !Rd(a + kMap + 0x468, p.batches) || !Rd(a + kMap + 0x470, p.batchCap) ||
         !Rd(a + kMap + 0x478, list) || !list || !Rd(a + kReads + 0x30, p.reads) || !Rd(a + kUpload + 0x20, p.copies))
         return false;
+    if (!Rd(a + kMap + 0x488, p.calls)) p.calls = 0;
     p.queued = queued > 0xFFFFFFFF ? 0xFFFFFFFF : (uint32_t)queued;
     return Sane(p);
 }
@@ -114,13 +115,19 @@ DWORD WINAPI Sampler(void*) {
         w.Sample(p, dt);
         g_toRead = Between(p.ring.c[2], p.ring.c[3]);
         if (w.ms < kLineMs) continue;
-        if (w.Late() || (latelog::Full() && w.done))
-            g_log("Pages: %.0f/s (%.0f MB/s), each on its way for %.1f s, at most %u waiting; on average %.0f queued, %.0f without memory, %.0f being "
+        if (w.Late() || (latelog::Full() && w.done)) {
+            g_log("Pages: %.0f/s (%.0f MB/s), each on its way for %.1f s, at most %u waiting; on average %.0f queued, %.0f not mapped yet, %.0f being "
                   "mapped, %.0f to read, %.0f read or ready to copy, %.0f being copied; mapping full %.1f, copies full %.1f of %.0f s (%llu batches, "
                   "%u copies)",
                   w.PerSecond(), w.PerSecond() / 16.0, w.Seconds(), w.peak, w.Queued(), w.Average(kNoMemory), w.Average(kMappingOnGpu),
                   w.Average(kReading), w.Average(kReadOrCopy), w.Average(kCopyOnGpu), w.mapFullMs / 1000.0, w.copyFullMs / 1000.0, w.ms / 1000.0,
                   (unsigned long long)p.batchCap, p.copies);
+            if (w.HasCalls())
+                g_log("PageMaps: %llu pieces got their place in %llu calls (%.1f each); pieces waited for that %.1f of %.0f s, so at most %.2f ms per call, "
+                      "and %.1f s more because all batches were taken",
+                      (unsigned long long)w.mapped, (unsigned long long)w.calls, w.PagesPerCall(), w.mapWorkMs / 1000.0, w.ms / 1000.0, w.MsPerCall(),
+                      w.mapFullMs / 1000.0);
+        }
         w.Next();
     }
 }

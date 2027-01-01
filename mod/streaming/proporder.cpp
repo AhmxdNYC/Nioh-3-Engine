@@ -16,6 +16,7 @@
 #include "pageload.h"
 #include "proporder.h"
 #include "proporder_calc.h"
+#include "propplaces.h"
 #include "propsteps.h"
 #include "propsteps_sites.h"
 
@@ -44,7 +45,6 @@ bool g_near = false, g_track = false;
 uintptr_t g_base = 0;
 bool g_stepsKnown = false;  // propsteps_sites.h
 Shared* g_s = nullptr;
-DWORD g_t0 = 0;
 
 propsteps::Tracker g_steps;
 volatile float g_eye[3] = {};  // the view at the last request
@@ -67,7 +67,7 @@ void OnRequest(uintptr_t request, uintptr_t object, uintptr_t input, int stock, 
     __try {
         const float d = Distance((const float*)(input + kInputEye), (const float*)(object + kObjPos), (const float*)(object + kObjScale),
                                  (const float*)(object + kObjExtent));
-        if (g_near) number = Priority(stock, d, (GetTickCount() - g_t0) / 1000);
+        if (g_near) number = Priority(stock, d);
         if (g_track) Track(owner, object, (const float*)(input + kInputEye), d);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         number = stock;
@@ -78,7 +78,8 @@ void OnRequest(uintptr_t request, uintptr_t object, uintptr_t input, int stock, 
 bool LoadingScreen() {
     uintptr_t gm = 0;
     uint8_t flag = 0;
-    return Grva(loadwin::kGameMainPtr) && Rd(g_base + Grva(loadwin::kGameMainPtr), gm) && Rd(gm + loadwin::kGm58A, flag) && flag;
+    if (Grva(loadwin::kGameMainPtr) && Rd(g_base + Grva(loadwin::kGameMainPtr), gm)) Rd(gm + loadwin::kGm58A, flag);
+    return propsteps::Dark(g_base, flag != 0);
 }
 
 DWORD WINAPI Sampler(void*) {
@@ -102,6 +103,7 @@ DWORD WINAPI Sampler(void*) {
         seen.loading = LoadingScreen();
         seen.filesFull = openfiles::AtLimit();
         seen.pagesToRead = pageload::ToRead();
+        seen.places = propplaces::Now();
         g_steps.Look(seen, now, dt, [](uintptr_t a, auto& v) { return Rd(a, v); }, [&](bool isNear, uint32_t ms) { (isNear ? nearW : farW).Add(ms); },
                      [&] { ++gone; });
         if (g_steps.ms() < kLineMs) continue;
@@ -120,6 +122,7 @@ DWORD WINAPI Sampler(void*) {
                     propsteps::LoadingLine(line, sizeof line, w);
                     g_log("%s", line);
                 }
+                if (propsteps::OthersLine(line, sizeof line, w, g_base)) g_log("%s", line);
                 propsteps::StepsLine(line, sizeof line, w);  // last: the newest lines are the ones a report keeps
                 g_log("%s", line);
             }
@@ -193,7 +196,6 @@ void Start(const ioctx::Ctx& io) {
     if (!page) return Refuse("no memory near the game's code");
     g_s = (Shared*)(page + 4096);
     g_s->fn = (uint64_t)(uintptr_t)&OnRequest;
-    g_t0 = GetTickCount();
     Write w[2];
     DWORD old = 0;
     if (!Hook(w[0], shared, sizeof kSharedSite, true, page) || !Hook(w[1], own, sizeof kOwnSite, false, page + 256) ||

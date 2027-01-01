@@ -776,7 +776,7 @@ int main() {
      std::vector<int> v(r,r+n);v.erase(std::remove(v.begin(),v.end(),kResetPageRow),v.end());return v;};
     {std::vector<std::string> anc;
      for(int i=0;i<places::kRowN;++i)if(const int id=places::IdForIdx(i);places::OwnedBy(id,"Streaming")){anc.push_back(places::Anchor(id));CHECK(places::DefOf(id)&&places::DefOf(id)->label[0]);}
-     CHECK(anc.size()==33);
+     CHECK(anc.size()==34);
      std::vector<const char*> ap;for(auto& a:anc)ap.push_back(a.c_str());
      HMODULE st=load(L"fake_streaming.dll",L"Nioh3Streaming.dll");CHECK(st!=nullptr);
      using SetFn=void(*)(const char* const*,int);((SetFn)GetProcAddress(st,"FakeStSetAnchors"))(ap.data(),(int)ap.size());
@@ -790,7 +790,7 @@ int main() {
       const auto a=anchorsOf(pages[k][0],pages[k][1]);
       for(const auto& s:anc)if(std::find(a.begin(),a.end(),s)!=a.end())++moved;
       setFlag("Streaming",0);CHECK(plainRows(pages[k][0],pages[k][1])==before[k]);setFlag("Streaming",1);}
-     CHECK(moved==4+20+7+6);  // Advanced: 4 (RC, Inflate, NearFirst, OpenFileLimit); Patches 20 (PageLoad is new), Profiler 7 (LateLog is new), Memory 6
+     CHECK(moved==5+21+7+6);  // Advanced: 5 (RC, Inflate, NearFirst, PropPlaces, OpenFileLimit); Patches 21 (PageLoad and PropPlaces are new), Profiler 7 (LateLog is new), Memory 6
      unpub("section.EngineFix.Cpu.Streaming");}
     // GameState's one row (Menu.PauseHintFlags): appears dynamically on pConfig -> Menu when published, gone when unpublished.
     {const int gMenu=places::CfgGroupOf("Menu");CHECK(gMenu>=0);

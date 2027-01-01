@@ -22,6 +22,7 @@ struct Entry {
     std::string source;  // Config file + [Section] Key for explanation footer
     std::string help;    // Short description
     bool conflict = false;
+    int modRow = -1;     // >= 0: the on / off key of that mod of the Mods page (modtabs::g_names); it is changed here
 };
 
 inline std::vector<Entry> g_entries;
@@ -258,6 +259,53 @@ inline void Add(const std::string& mod, const std::string& action, const std::st
     g_entries.push_back({mod, action, key, canon, source, help, false});
 }
 
+// What the ini says about one [Hotkey]: its text and canon; "" = off. needShift: it is a Shift shortcut now
+inline std::string KeyOf(const modtabs::HotkeyMod& hm, const n3m::Hotkey& k, std::string& can, bool* needShift = nullptr) {
+    can.clear();
+    for (const auto& w : k.when) if (ReadIniStr(hm.ini, modtabs::W(w.first).c_str(), modtabs::W(w.second).c_str(), "1") == "0") return "";
+    const bool shift = !k.shiftSection.empty() && ReadIniStr(hm.ini, modtabs::W(k.shiftSection).c_str(), modtabs::W(k.shiftKey).c_str(), "1") != "0";
+    if (needShift) *needShift = shift;
+    return ParseKeyCombo(ReadIniStr(hm.ini, modtabs::W(k.section).c_str(), modtabs::W(k.key).c_str(), k.def.c_str()), shift, can);
+}
+
+// ---- the on / off key of each mod that can be switched during the game (LiveToggle=1): [ModKeys] <Name> in Nioh3Engine.ini, none at first.
+// Mod Forge's Hotkeys page has the same rows (launcher/forge-core/Keybinds.cs); menu/modkeys.h does the switching.
+constexpr const wchar_t* kModKeys = L"ModKeys";
+constexpr const char* kModKeysTitle = "Mods on / off";
+inline std::string ModKeyRaw(int i) { return ReadIniStr(modtabs::EngineIni(), kModKeys, modtabs::W(modtabs::g_names[i]).c_str(), ""); }
+inline void AddModKeys() {
+    for (int i = 0; i < (int)modtabs::g_names.size() && (int)g_entries.size() < kHotkeyRowMax; ++i) {
+        const std::string& name = modtabs::g_names[i];
+        if (!modtabs::LiveToggle(i) || !modtabs::InstalledHere(name.c_str())) continue;
+        Entry e;
+        e.mod = kModKeysTitle;
+        e.action = modtabs::Disp(i);
+        e.key = ParseKeyCombo(ModKeyRaw(i), false, e.canon);
+        if (e.key.empty()) e.key = "Off";
+        e.source = "Nioh3Engine.ini  [ModKeys] " + name;
+        e.help = "Turns this mod on or off during the game, like its switch on the Mods page.";
+        e.modRow = i;
+        g_entries.push_back(e);
+    }
+}
+// Left / Right: the next key (Ctrl / Shift / Alt stay); A: none. false = the file could not be written
+inline bool ChangeModKey(int i, int dir) {
+    std::string next;
+    if (dir) {
+        const std::string raw = ModKeyRaw(i);
+        const size_t plus = raw.rfind('+');
+        int n = 0;
+        const n3m::KeyName* k = n3m::Keys(&n);
+        int at = n3m::KeyIndex(ParseVkString(plus == std::string::npos ? raw : raw.substr(plus + 1)));
+        at = ((at < 0 ? 0 : at) + (dir > 0 ? 1 : n - 1)) % n;
+        char code[8];
+        snprintf(code, sizeof code, "0x%02X", k[at].vk);  // a name with a space or a digit would be read another way elsewhere
+        const bool named = !strchr(k[at].name, ' ') && k[at].name[1];
+        if (k[at].vk) next = (plus == std::string::npos ? "" : raw.substr(0, plus + 1)) + (named ? k[at].name : code);
+    }
+    return WritePrivateProfileStringW(kModKeys, modtabs::W(modtabs::g_names[i]).c_str(), next.empty() ? nullptr : modtabs::W(next).c_str(), modtabs::EngineIni().c_str()) != 0;
+}
+
 inline void Refresh() {
     g_entries.clear();
     modtabs::Ensure();
@@ -310,17 +358,15 @@ inline void Refresh() {
                 Add(hm.title, k.label, k.pad, "", src, k.help);
                 continue;
             }
-            const std::string raw = ReadIniStr(ini, modtabs::W(k.section).c_str(), modtabs::W(k.key).c_str(), k.def.c_str());
             const std::string src = hm.iniName + "  [" + k.section + "] " + k.key;
             if (k.kind == n3m::kHkPadMask) {
-                const std::string pad = FormatGamepadMask(atoi(raw.c_str()));
+                const std::string pad = FormatGamepadMask(atoi(ReadIniStr(ini, modtabs::W(k.section).c_str(), modtabs::W(k.key).c_str(), k.def.c_str()).c_str()));
                 if (!pad.empty()) Add(hm.title, k.label, pad, "", src, k.help);
                 continue;
             }
-            const bool needShift = !k.shiftSection.empty() &&
-                ReadIniStr(ini, modtabs::W(k.shiftSection).c_str(), modtabs::W(k.shiftKey).c_str(), "1") != "0";
+            bool needShift = false;
             std::string can;
-            const std::string disp = ParseKeyCombo(raw, needShift, can);
+            const std::string disp = KeyOf(hm, k, can, &needShift);
             if (disp.empty()) continue;
             std::string help = k.help;
             if (needShift) {
@@ -406,6 +452,8 @@ inline void Refresh() {
             }
         }
     }
+
+    AddModKeys();
 
     // 6. Mark duplicate active keyboard hotkeys so players spot conflicts right away
     for (size_t i = 0; i < g_entries.size(); ++i) {

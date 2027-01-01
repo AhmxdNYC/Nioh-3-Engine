@@ -77,6 +77,8 @@ static_assert(padcard::kDeadL == XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE && padcard::
 #include "../../shared/abi/modules_abi.h"  // the loader's module table (menu/modtabs.h)
 #include "../../shared/abi/pages_abi.h"  // Page Provider service: one tab per provider (menu_rematch_host.h)
 #include "../../shared/abi/input_abi.h"  // the shortcuts of all mods (menu/hooks.h)
+#define N3_SWITCH_NOTE_TEXT_ONLY
+#include "../../common/switch_note.h"  // the words of "Name: on" (menu/modkeys.h)
 #include "menu/page_route_calc.h"
 #include "menu/overlay_rule.h"  // when a mod's overlay hides
 #include "../../common/game_gate_calc.h"  // the GameState tool's sample -> the menu's gates
@@ -126,6 +128,7 @@ LogFn g_log = nullptr;
 
 #include "menu/draw.h"
 
+#include "menu/modkeys.h"  // the on / off keys of the mods, and the shortcuts of mods that are off
 #include "menu/overlayprompt.h"  // first-launch "keep the top-right shortcuts?" popup + [Menu] OverlayKey
 
 }  // namespace

@@ -184,6 +184,22 @@ int main() {
     CHECK(std::string(line) == "PropPlaces: full 1.0 of 2 s (peak 10, line 312), files full 1.0, both 1.0; when full: new 0.0 files 6.0 finer 0.0 detail 3.0 "
                                "done 0.0 other 1.0, 640 pages to read");
     std::printf("%s\n", line);
+    CHECK(OthersLine(line, sizeof line, w, 0xB000) && std::string(line) == "PropOthers: places, longest stay, steps: BBB 0.5 1.0 s -1/42");
+    std::printf("%s\n", line);
+    CHECK(!OthersLine(line, sizeof line, Window(), 0));
+
+    // ---- with more places (propplaces.h), 10 taken is not full ----
+    q.clear();
+    for (auto& x : p) q.push_back(x.get());
+    ld.Set(q, 300, 0);
+    seen.places = 24;
+    run(1000);
+    w = window();
+    CHECK(w.fullMs == 0 && w.peakPlaces == 10);
+    seen.places = 10;
+    run(1000);
+    w = window();
+    CHECK(w.fullMs == 1000);
 
     // ---- the lines fit what a report keeps, with the largest numbers too ----
     Window m;
@@ -191,6 +207,9 @@ int main() {
     m.came = m.loadCame = 4000; m.late = 300; m.missing = 99; m.worstMs = 119950; m.worstGap = 9999; m.worstStep = kDetail; m.lateMs = m.lateBehindMs = 399ull * 99900;
     for (int i = 0; i < kSteps; ++i) { m.stepMs[i] = 399ull * 19900; m.loadStepMs[i] = 4000ull * 19900; m.placeMs[i] = 30050ull * 10; }
     m.peakLine = 4000; m.peakPlaces = 25; m.otherMs = 30050ull * 10; m.pagesMs = 30050ull * 4096;
+    for (int i = 0; i < 3; ++i) m.others[i] = {0x143BF5AA0ull + i * 8, 30050ull * 32, ~0ull << 32 | 0x80000000u, 99999950u};
+    CHECK(OthersLine(line, sizeof line, m, 0x140000000ull) && strlen(line) <= kLineMax);
+    std::printf("%zu: %s\n", strlen(line), line);
     void (*const lines[3])(char*, size_t, const Window&) = {StepsLine, PlacesLine, LoadingLine};
     for (const auto make : lines) {
         make(line, sizeof line, m);

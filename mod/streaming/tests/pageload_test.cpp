@@ -91,12 +91,13 @@ int main() {
     bad.ring.c[0] = 70000;  // more on the way than the ring holds
     CHECK(!Sane(bad));
     Window w;
-    // 200 pages/s done, 1000 always on their way: 700 without memory, 300 at the copy -> 5 s each
+    // 200 pages/s done, 1000 always on their way: 700 not mapped yet, 300 at the copy -> 5 s each
     uint32_t done = 65000;
     for (int i = 0; i < 601; ++i) {
         const uint32_t at[7] = {done + 1000, done + 300, done + 300, done + 300, done + 1, done, done};
         memcpy(p.ring.c, at, sizeof at);
         p.batches = 127;
+        p.calls = 500 + 5ull * i;  // two pages per call
         w.Sample(p, 50);
         if (i == 0) w.Next();
         done += 10;
@@ -104,8 +105,19 @@ int main() {
     }
     CHECK(w.ms == 30000 && w.done == 6000 && w.PerSecond() == 200.0 && w.Average(kNoMemory) == 700.0 && w.Average(kReadOrCopy) == 299.0 &&
           w.Average(kCopyOnGpu) == 1.0);
-    CHECK(w.Seconds() == 5.0 && w.Late() && w.mapFullMs == 30000 && w.copyFullMs == 30000 && w.peak == 1000);
+    CHECK(w.Seconds() == 5.0 && w.Late() && w.mapFullMs == 30000 && w.mapWorkMs == 0 && w.copyFullMs == 30000 && w.peak == 1000);
+    CHECK(w.HasCalls() && w.calls == 3000 && w.mapped == 6000 && w.PagesPerCall() == 2.0 && w.MsPerCall() == 0.0);
     w.Next();
+    p.batches = 0;  // free batches and still pages waiting: the calls take the time
+    p.calls += 5;
+    p.ring.c[0] += 10, p.ring.c[1] += 10;
+    w.Sample(p, 50);
+    CHECK(w.calls == 5 + 0 && w.mapped == 10 && w.MsPerCall() == 10.0 && w.HasCalls());
+    p.calls = 3;  // goes back: not the counter it should be, no line
+    w.Sample(p, 50);
+    CHECK(!w.HasCalls());
+    w.Next();
+    CHECK(!w.HasCalls() && w.callsOk);
     CHECK(w.have && w.ms == 0 && w.done == 0 && !w.Late());
     CHECK(Between(3, 5) == 0 && Between(2, 0xFFFFFFFEu) == 4);
 

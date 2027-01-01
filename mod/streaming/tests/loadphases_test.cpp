@@ -34,6 +34,7 @@ int main() {
     CHECK(ModeName("struct ktgl::core_typeid_<class Game::Mode::TitleMode>::x", b, sizeof b) && !std::strcmp(b, "TitleMode"));
     CHECK(!ModeName("class Game::Other::TitleMode>", b, sizeof b) && !ModeName("Game::Mode::", b, sizeof b) && !ModeName("Game::Mode::Cut", b, sizeof b));
     CHECK(!ModeName("Game::Mode::TitleMode>", b, 5));  // too long for the buffer: refused, not cut
+    CHECK(!Dark(false, 0, 0) && Dark(true, 0, 0) && Dark(false, 1, 0) && Dark(false, 15, 0) && !Dark(false, 16, 0) && !Dark(false, 0, 1) && Dark(false, 0, 7) && !Dark(false, 0, 8));
 
     // the start: the time before the first sample counts, the button wait is kept apart, the menu ends it
     Run r;

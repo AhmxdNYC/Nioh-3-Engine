@@ -173,7 +173,7 @@ Sources: [final-bench/report.md](final-bench/report.md), [BENCHMARKS.md](BENCHMA
 | [Collects barriers](#barriers) | `Barriers` | Off | yes | PC: -7.1 % |
 | [Cheaper barriers for Proton](#r2a) | `R2a` | Off | yes | Ally: once +4 %, later +0.08 % |
 | [Barriers narrower than the rules allow](#r2b) | `R2b`, `GpuOpt.R1` | Off | no | Not measured |
-| [Texture tiles mapped in groups](#tilebatch) | `TileBatch` | Off | yes | Ally: -11.5 % in a spread of 24.8 % |
+| [Texture tiles mapped in groups](#tilebatch) | `TileBatch`, `TileGroup` | Off | yes | Ally: -11.5 % in a spread of 24.8 % |
 | [Two frames at the same time](#frameoverlap) | `FrameOverlap`, `FO` ... | Off | yes | PC 2 +0.4 %, PC +0.5 %. And it can hang |
 | [Better search in the pipeline tree](#btf) | `BTF` | Rejected | yes | No gain over PCM |
 | [Compare and store in one go](#cbnfuse) | `CbnFuse`, `CBM` ... | Rejected | no | Never measured alone |
@@ -285,6 +285,7 @@ Sources: [final-bench/report.md](final-bench/report.md), [BENCHMARKS.md](BENCHMA
 | [Reads what the last load read](#pf) | `PF`, `PFThreads` ... | Off | yes | Ally: numbers were noise |
 | [Models and textures load side by side](#pageload) | `PageLoad` | On | yes | PC 2: shrine travel 20.7 to 19.2 s |
 | [Near houses and props first](#nearfirst) | `NearFirst` | Off | no | Not tried in the game |
+| [More houses and props at a time](#propplaces) | `PropPlaces` | Off | partly | PC 2: nothing visible. The wait moves to the files |
 | [More than 64 open archives](#openfilelimit) | `OpenFileLimit` | Off | no | Not tried in the game |
 | [Keeps archives open](#filelinger) | `FileLinger` | Off | yes | PC 2: more freezes. Ally: neutral |
 | [Shorter wait after a load](#shortloadend) | `ShortLoadEnd` | Off | partly | 1.7 to 0.5 s, estimated |
@@ -1359,10 +1360,11 @@ One thread turns the game's draw list into Direct3D commands. On PC 2 it is busy
 
 ### Texture tiles mapped in groups
 
-`TileBatch`. **Off.** Ally: -11.5 % in a spread of 24.8 %.
+`TileBatch`, `TileGroup`. **Off.** Ally: -11.5 % in a spread of 24.8 %.
 
 - Why off: One run that proves nothing. Open.
-- Source: [fix-audit.md](fix-audit.md) part B
+- New, `[Patches] TileGroup = 1` (the same as `TileBatch = 3`): groups across textures too. Outside the game (RX 9070, pages swapped between 32 textures) a page cost 2 instead of 30 to 34 microseconds of processor time. Not tried in the game.
+- Source: [fix-audit.md](fix-audit.md) part B, `mod/perf/tilestats.h`
 
 <a id="frameoverlap"></a>
 
@@ -2179,7 +2181,21 @@ Loads wait for the processor more than for the drive. The same load took 10 to 1
 
 `NearFirst`. **Off.** Not tried in the game.
 
+- The change: Props within 50 m load first, then those within 100 m, then the rest.
+- Note: Up to 3.0.3 it put props behind everything else the game loads, more so the longer you played. Leave it off there.
 - Source: `Nioh3Streaming.ini`
+
+<a id="propplaces"></a>
+
+### More houses and props at a time
+
+`PropPlaces`. **Off.** PC 2: nothing visible. The wait moves to the files.
+
+- The game: Houses, props and other things share 10 places for loading. All others wait. PC 2 (4 logs, 1405 late props, 2027-01-01): on average 1.5 s in that line, 0.2 s on their own files.
+- The change: 11 to 32 places while you play. During loads it stays at 10.
+- Measured: PC 2, 3 pairs (24 places, running through Kyoto, 2027-01-01): late props 252, 141, 412 without, 117, 129, 150 with. Waiting for a place 0.9 to 1.7 s, then 0.1 s; for files 0.2 to 0.4 s, then 1.7 to 2.0 s. Lanterns came 0.1 to 0.9 s later in every pair, and one frame took 91 ms.
+- Why off: The 64 open files are the next limit. For 40 % of the time the places were full, the 64 open files were used up too, and then more places may not help. 16 places during loads made them slower ([LC](#lc)).
+- Source: `mod/streaming/propplaces_calc.h`, `Nioh3Streaming.ini`
 
 <a id="openfilelimit"></a>
 

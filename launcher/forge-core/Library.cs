@@ -278,7 +278,7 @@ namespace Shrine {
         static readonly HashSet<string> KnownFeatureKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "Id", "DisplayName", "Description", "Category", "Pack", "SubPack", "Section", "Key", "Default", "OnValue", "OffValue", "Live", "Ini", "IniIn" };
         static readonly HashSet<string> KnownHotkeyKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-            "Kind", "Label", "Section", "Key", "Default", "Pad", "When", "Shift", "Help" };
+            "Kind", "Label", "Section", "Key", "Default", "Pad", "When", "WhenOff", "Shift", "Help" };
         static readonly HashSet<string> LoggedIgnored = new HashSet<string>(StringComparer.OrdinalIgnoreCase);  // once per file + line per run
 
         static ManifestInfo ReadManifestInfo(string dir) {

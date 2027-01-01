@@ -536,6 +536,8 @@ namespace Shrine {
             }
             foreach (var mod in declared) addDeclared(mod, mod.AlwaysOn ? engineAsiOn : isModOn(mod.Name, mod.Name + ".asi"), null);
 
+            AddModSwitches(mods, engineAsiOn, readIni);
+
             // 2. Manifest-defined key rows (Type=key in Mods/<Folder>/manifest.ini)
             foreach (var cat in settingsStore.Categories) {
                 if (!cat.Id.StartsWith("Manifest:", StringComparison.OrdinalIgnoreCase) || done.Contains(cat.Id)) continue;
@@ -554,6 +556,27 @@ namespace Shrine {
             ScanRootModInis(mods, coveredInis);
 
             RecomputeConflicts();
+        }
+
+        // The on / off key of every mod that can be switched while the game runs (LiveToggle=1): [ModKeys] in Nioh3Engine.ini, none at first. The
+        // mod menu reads them and has the same rows (mod/tools/menu/menu/hotkeys.h AddModKeys). They work while the mod is off: that is what for.
+        internal const string ModKeysSection = "ModKeys", ModKeysTitle = "Mods on / off";
+        void AddModSwitches(List<Mod> mods, bool engineOn, Func<string, string, string, string, string> read) {
+            string ini = EngineLayout.At(Root, Library.EngineIni);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var m in mods) {
+                if (!m.LiveSwitch || m.IsFeature || string.IsNullOrEmpty(m.ModuleKey) || !seen.Add(m.ModuleKey)) continue;
+                told.Add(PlaceOf(ini, ModKeysSection, m.ModuleKey));
+                AddEntry(new KeybindEntry {
+                    Id = ModKeysSection + ":" + m.ModuleKey, ModKey = m.ModuleKey, ModDisplayName = ModKeysTitle,
+                    IsModEnabled = engineOn, IsFeatureEnabled = true, Priority = 6,
+                    Label = string.IsNullOrEmpty(m.DisplayName) ? m.ModuleKey : m.DisplayName,
+                    Help = "Turns this mod on or off during the game, like its switch on the Mods page.",
+                    IniPath = ini, IniDisplay = RelPath(ini), Section = ModKeysSection, Key = m.ModuleKey,
+                    DefaultValue = "None", RawValue = read(ini, ModKeysSection, m.ModuleKey, "None"),
+                    Format = KeybindFormat.KeyName, Keys = KeyMap.ManifestNames, SupportsModifiers = true, DigitsAreCodes = true
+                });
+            }
         }
 
         void AddTable(SettingsCatalog.Block table, Func<string, string, bool> isModOn, Func<string, string, string, string, string> readIni, HashSet<string> coveredInis) {

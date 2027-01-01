@@ -20,6 +20,7 @@
 #include "../../common/pad_poll.h"
 #include "../../common/pad_search.h"
 #include "../../common/xinput_raw.h"
+#include "../../common/engine_paths.h"
 #include "../../shared/abi/input_abi.h"
 #include "../../shared/abi/modules_abi.h"
 #include "../../shared/n3manifest.h"
@@ -123,6 +124,10 @@ struct Shortcut {
     bool have = false;        // chord was read
     int dik = 0, dikVk = 0;   // the key's place on the keyboard (DirectInput's number), and the vk and layout it is from
     HKL layout = nullptr;
+    bool watch = false;       // of the mod menu (watch()), not of the mod
+    bool take = true;         // a Shift shortcut is kept from the game
+    bool fresh = false;       // just asked for by its mod: the next look only says where the count stands (N3KeyPressed)
+    uint64_t given = 0;       // give(): when
 };
 struct IniFile { std::wstring path; ULONGLONG looked = 0; FILETIME stamp{}; uint32_t changes = 0; };
 SRWLOCK g_keyLock = SRWLOCK_INIT;
@@ -131,6 +136,9 @@ std::vector<IniFile> g_inis;   // one date for all shortcuts of a mod
 n3input::Takes g_takes;         // by index in g_keys; written under g_keyLock, read by the game's input thread without it
 n3input::Hidden g_hidden;       // the game's input thread
 n3input::Key g_board[256];      // by key code; g_keyLock
+
+constexpr const char* kModKeys = "ModKeys";  // the section of Nioh3Engine.ini with the on / off key of each mod
+constexpr uint64_t kGiveMs = 3000;
 
 std::wstring W(const std::string& s) { return std::wstring(s.begin(), s.end()); }  // section and key names: ASCII
 std::string IniText(const std::wstring& ini, const std::string& sec, const std::string& key, const char* def) {
@@ -157,12 +165,14 @@ void ReadKeyCombo(Shortcut& k) {
     for (const auto& w : d.when)
         if (!n3input::SettingOn(IniText(k.ini, w.first, w.second, "1"))) c = n3input::KeyCombo{};
     if (k.have && c == k.chord) return;
+    const bool twin = k.watch && !d.section.empty() && d.section != kModKeys;  // the mod has the same one
     k.press.seen = false;  // a key that is down while the setting changes is no press
     k.chord = c;
     k.have = true;
+    if (twin) return;
     Log(N3_LOG_INFO, "INPUT: %s, %s: %s", k.mod.c_str(), d.label.c_str(), NameOf(c).c_str());
     for (const auto& o : g_keys)
-        if (&o != &k && n3input::Together(o.chord, c))
+        if (&o != &k && !(o.watch && o.decl.section != kModKeys) && n3input::Together(o.chord, c))
             Log(N3_LOG_INFO, "INPUT: %s (%s, %s) and %s (%s, %s) share a key: one press does both", NameOf(c).c_str(), k.mod.c_str(), d.label.c_str(),
                 NameOf(o.chord).c_str(), o.mod.c_str(), o.decl.label.c_str());
 }
@@ -223,7 +233,7 @@ void SetTake(Shortcut& k, bool front) {  // under g_keyLock
         k.layout = g_now.layout;
         k.dik = DikOf(k.dikVk, k.layout);
     }
-    g_takes.v[i].store(front && k.dikVk == k.chord.vk ? n3input::Take(k.chord, k.dik, GetTickCount64()) : 0, std::memory_order_release);
+    g_takes.v[i].store(front && k.take && k.dikVk == k.chord.vk ? n3input::Take(k.chord, k.dik, GetTickCount64()) : 0, std::memory_order_release);
 }
 int32_t HideTaken(uint8_t* keys, uint32_t size) { return keys && size == 256 ? n3input::HideTaken(g_takes, g_hidden, keys, GetTickCount64()) : 0; }
 
@@ -243,18 +253,37 @@ bool ReadManifest(const wchar_t* folder, n3m::Manifest& out) {
     fclose(f);
     return n3m::Parse(text, out, err);
 }
-int32_t Bind(const char* mod, const char* section, const char* key) {
-    if (!mod || !section || !key) return 0;
+std::wstring EngineIni() {
+    wchar_t p[MAX_PATH * 2];
+    if (!N3P_EngineExeW(p, MAX_PATH * 2)) return L"";
+    const std::wstring s = p;
+    return s.substr(0, s.find_last_of(L'\\') + 1) + L"Nioh3Engine.ini";
+}
+int32_t Find(const char* mod, const char* section, const char* key, bool watch) {  // under g_keyLock; it is made when it is new
     int32_t id = 0;
     const char* why = "not declared as a [Hotkey] in its manifest";
-    AcquireSRWLockExclusive(&g_keyLock);
     for (size_t i = 0; i < g_keys.size() && !id; ++i)
-        if (g_keys[i].mod == mod && !_stricmp(g_keys[i].decl.section.c_str(), section) && !_stricmp(g_keys[i].decl.key.c_str(), key)) id = (int32_t)i + 1;
+        if (g_keys[i].watch == watch && g_keys[i].mod == mod && !_stricmp(g_keys[i].decl.section.c_str(), section) && !_stricmp(g_keys[i].decl.key.c_str(), key)) id = (int32_t)i + 1;
     if (!id) {
         n3m::Manifest m;
         const N3ModuleInfo* at = ModuleOf(mod);
         if (!at) why = "no such mod in the module list";
         else if (!ReadManifest(at->folder, m)) why = "its manifest cannot be read";
+        else if (watch && !strcmp(section, kModKeys)) {
+            if (!m.liveToggle) why = "it cannot be switched while the game runs";
+            else {
+                Shortcut k;
+                k.mod = mod;
+                k.decl.label = "on / off";
+                k.decl.section = kModKeys;
+                k.decl.key = mod;
+                k.ini = EngineIni();
+                k.watch = true;
+                Refresh(k);
+                g_keys.push_back(k);
+                id = (int32_t)g_keys.size();
+            }
+        }
         else
             for (const auto& h : m.hotkeys)
                 if (h.kind == n3m::kHkKey && !_stricmp(h.section.c_str(), section) && !_stricmp(h.key.c_str(), key)) {
@@ -262,15 +291,42 @@ int32_t Bind(const char* mod, const char* section, const char* key) {
                     k.mod = mod;
                     k.decl = h;
                     k.ini = at->ini;
+                    k.watch = watch;
+                    k.take = !watch || m.liveToggle;  // a mod the key cannot wake leaves it to the game
                     Refresh(k);
                     g_keys.push_back(k);
                     id = (int32_t)g_keys.size();
                     break;
                 }
     }
-    ReleaseSRWLockExclusive(&g_keyLock);
     if (!id) Log(N3_LOG_WARN, "INPUT: shortcut [%s] %s of %s refused: %s", section, key, mod, why);
     return id;
+}
+int32_t Bind(const char* mod, const char* section, const char* key) {
+    if (!mod || !section || !key) return 0;
+    AcquireSRWLockExclusive(&g_keyLock);
+    const int32_t id = Find(mod, section, key, false);
+    if (id) g_keys[(size_t)id - 1].fresh = true;
+    ReleaseSRWLockExclusive(&g_keyLock);
+    return id;
+}
+int32_t Watch(const char* mod, const char* section, const char* key) {
+    if (!mod || !section != !key) return 0;
+    AcquireSRWLockExclusive(&g_keyLock);
+    const int32_t id = Find(mod, section ? section : kModKeys, section ? key : mod, true);
+    ReleaseSRWLockExclusive(&g_keyLock);
+    return id;
+}
+int32_t Give(int32_t watched) {
+    int32_t id = 0;
+    AcquireSRWLockExclusive(&g_keyLock);
+    if (watched > 0 && (size_t)watched <= g_keys.size() && g_keys[(size_t)watched - 1].watch && g_keys[(size_t)watched - 1].decl.section != kModKeys) {
+        const Shortcut w = g_keys[(size_t)watched - 1];  // a copy: the list may grow
+        id = Find(w.mod.c_str(), w.decl.section.c_str(), w.decl.key.c_str(), false);
+        if (id) g_keys[(size_t)id - 1].given = GetTickCount64();
+    }
+    ReleaseSRWLockExclusive(&g_keyLock);
+    return id ? 1 : 0;
 }
 uint32_t Pressed(int32_t shortcut) {
     uint32_t n = 0;
@@ -295,6 +351,11 @@ uint32_t Pressed(int32_t shortcut) {
             }
             n3input::Step(k.press, GetTickCount64(), front, down, lately, key.presses);
         }
+        if (k.fresh) k.fresh = false;
+        else if (k.given) {
+            if (GetTickCount64() - k.given <= kGiveMs) ++k.press.count;
+            k.given = 0;
+        }
         n = k.press.count;
     }
     ReleaseSRWLockExclusive(&g_keyLock);
@@ -318,7 +379,7 @@ uint32_t State(int32_t shortcut) {
     return s;
 }
 
-const N3InputApi g_api = {N3_SVC_HDR(N3InputApi, N3_INPUT_VERSION), Pad, Bind, Pressed, State, HideTaken};
+const N3InputApi g_api = {N3_SVC_HDR(N3InputApi, N3_INPUT_VERSION), Pad, Bind, Pressed, State, HideTaken, Watch, Give};
 }  // namespace
 
 extern "C" __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {

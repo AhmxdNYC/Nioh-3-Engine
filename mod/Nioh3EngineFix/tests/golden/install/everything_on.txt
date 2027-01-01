@@ -1082,6 +1082,7 @@ log    [info][fps] GPUOPT: VRS selective=0 GBufferMotion1x1=0 (captured 6/7/8RT 
 log    [info][fps] GPUOPT: VRS ceiling mode=0 (0=off 1=2x2 2=4x4 with Tier2+additional else 2x2 3=selective VrsRate; started off = restart to turn on, started on = menu changes it live)
 log    [info][fps] GPUOPT: Barriers=1 MergeAcrossBinds=1 DropDuplicateUav=1 DropUndoPairs=0 MaxBatch=64 DeferThreads="SynergisticDispatcher" AnyCaller=0 TraceRecords=0 R2a=0 R2b=0 R1=0
 thread
+log    [info][fps] TS: TileStats 0, TileBatch 3 - queue hooks go in with the overlay's
 log    [info][load] LoadOnlyCpuFixes = 0 (off, GF/W6/RWb follow their own keys); user GF 1 W6 1 RWb 1
 call   core.ctx_set start.loader_cap = 16
 call   core.ctx_set start.stage = 3
@@ -1585,6 +1586,7 @@ Nioh3EngineFix.ini [Patches] TGDefaultV = 9
 Nioh3EngineFix.ini [Patches] TS = "1"
 Nioh3EngineFix.ini [Patches] TSM = 1
 Nioh3EngineFix.ini [Patches] TSQ = 1
+Nioh3EngineFix.ini [Patches] TileGroup = 1
 Nioh3EngineFix.ini [Patches] UQ = 1
 Nioh3EngineFix.ini [Patches] UTM = 1
 Nioh3EngineFix.ini [Patches] VRR = "1"

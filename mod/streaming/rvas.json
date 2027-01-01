@@ -137,6 +137,15 @@
    ]
   },
   {
+   "rva": "0x1FEE98",
+   "kind": "code",
+   "pattern": "48 8B 81 38 02 00 00 4D 1B FF 48 2B 81 30 02 00 00",
+   "offset": 17,
+   "used_in": [
+    "propplaces.cpp"
+   ]
+  },
+  {
    "rva": "0x1FF18C",
    "kind": "code",
    "pattern": "FF 15 ?? ?? ?? ?? 41 80 BE 4C 02 00",
@@ -973,7 +982,9 @@
    "addend": 0,
    "what": "mov dword ptr [rip + 0x237dd8c], eax",
    "used_in": [
-    "loadphases.cpp"
+    "loadphases.cpp",
+    "proporder.cpp",
+    "propsteps_sites.h"
    ]
   },
   {
@@ -1101,7 +1112,9 @@
    "what": "mov rax, qword ptr [rip + 0x44d8a1d]",
    "used_in": [
     "loadphases.cpp",
-    "loadstats.cpp"
+    "loadstats.cpp",
+    "proporder.cpp",
+    "propsteps_sites.h"
    ]
   },
   {
@@ -1124,6 +1137,8 @@
     "pageload.cpp",
     "prefetch.cpp",
     "proporder.cpp",
+    "propplaces.cpp",
+    "propsteps_sites.h",
     "readfix.cpp",
     "readhook.cpp",
     "readprobe.cpp"

@@ -67,6 +67,7 @@ std::string Page() {
     Lines rows;
     menu::hotkeys::Refresh();
     for (const auto& e : menu::hotkeys::g_entries) {
+        if (e.canon.empty() && e.modRow >= 0) continue;  // no key: the row is there to give it one
         std::string row = e.mod + " | " + e.action + " | " + (e.conflict ? "!" : "") + e.key + " |" + (e.help.empty() ? "" : " " + e.help);
         rows.push_back(row);
     }
