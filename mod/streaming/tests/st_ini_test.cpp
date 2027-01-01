@@ -16,7 +16,7 @@ static const setting_ui::Def* Find(const char* sec, const char* key) {
 }
 
 int main() {
-    static_assert(ownercat::kRowN == 33);
+    static_assert(ownercat::kRowN == 34);
     static_assert(ownercat::kRowN <= (int)N3SECTIONS_MAX_ROWS);
 
     // the row text is EngineFix's catalog row text (menu/draw.h PutConfigRows / ExplainPageRows)
@@ -56,7 +56,7 @@ int main() {
     catsec::Section s;
     s.Init(ownercat::kRows, ownercat::kRowN, ini);
     uint32_t n = 0;
-    CHECK(s.Count(&n) == N3SEC_OK && n == 33);
+    CHECK(s.Count(&n) == N3SEC_OK && n == 34);
     int irc = -1, iin = -1;
     for (int i = 0; i < ownercat::kRowN; ++i) {
         if (!strcmp(ownercat::kRows[i].key, "RC")) irc = i;

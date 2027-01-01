@@ -56,7 +56,7 @@ namespace Shrine {
         public const string LatestReleaseApi = "https://api.github.com/repos/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/latest";
         public const string ReleasesListApi = "https://api.github.com/repos/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases?per_page=10";
         public const string FallbackInstalledVersion = "1.9.33";
-        public const string ForgeAppVersion = "3.0.3";
+        public const string ForgeAppVersion = "3.0.4";
         public static Func<string> FetchJsonOverride;
         public static Func<string> FetchReleasesListOverride;
 

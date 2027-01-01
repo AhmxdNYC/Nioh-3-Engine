@@ -512,7 +512,13 @@ void Change(int id, int dir) {
     }
     if (id == kReportTabRow) { if (dir >= 0) EnterPage(pReportTab); return; }
     if (id == kHotkeysTabRow) { if (dir >= 0) { hotkeys::Refresh(); EnterPage(pHotkeys); } return; }
-    if (id >= kHotkeyRowFirst && id < kHotkeyRowFirst + kHotkeyRowMax) { if (dir == 0) hotkeys::Refresh(); return; }
+    if (id >= kHotkeyRowFirst && id < kHotkeyRowFirst + kHotkeyRowMax) {
+        const int idx = id - kHotkeyRowFirst;
+        const int mod = idx < hotkeys::Count() ? hotkeys::g_entries[idx].modRow : -1;
+        if (mod >= 0 && !hotkeys::ChangeModKey(mod, dir)) SetCoverNoticeEx("The key could not be saved: Nioh3Engine.ini cannot be written.", RGB(255, 170, 60), 5000);
+        if (mod >= 0 || dir == 0) hotkeys::Refresh();
+        return;
+    }
     if (id == kQolTabRow) { if (dir >= 0) EnterPage(pQolGeneral); return; }
     if (id == kPtclTabRow) { if (dir >= 0) EnterPage(pQolParticles); return; }
     if (id == kPatchNotesRow) { if (dir >= 0) { LoadPatchOwnRefs(); EnterPage(pPatchNotes); } return; }

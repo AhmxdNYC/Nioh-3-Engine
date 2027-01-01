@@ -30,6 +30,8 @@
 //   Wait, ExecuteCommandLists, CopyTileMappings, an UpdateTileMappings that cannot merge) and at every Present, so the
 //   final mapping of every tile and its position relative to every fence/list on that queue are unchanged.
 //   TileBatch = 2: count what would merge, change nothing.
+//   TileBatch = 3: as 1, but a call may also pass held calls for other textures, and those for the same texture that share no
+//   tile with it (up to 256 held calls per queue). The game swaps pages between textures, so neighbours rarely share one.
 #pragma once
 #include <cstdint>
 

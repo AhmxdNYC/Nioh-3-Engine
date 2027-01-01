@@ -232,6 +232,7 @@ static bool DrainMouseHostSteps();
 static bool HandleMouse(float mx, float my, bool lClick, bool rClick, int wheelSteps, bool moved, ULONGLONG t, bool allowActions = true);
 static void PollMouse(ULONGLONG t, bool allowActions);
 
+namespace modkeys { void Tick(ULONGLONG t); }  // menu/modkeys.h
 void PromptTick(ULONGLONG t);      // menu/overlayprompt.h
 void OverlayKeyTick(ULONGLONG t);
 
@@ -329,6 +330,7 @@ void OnPresentImpl() {
         else Open(SrcName(src));  // test8: where the player left it, not the Training / One boss page (#13529 dropped)
     }
     OverlayKeyTick(t);  // [Menu] OverlayKey: show / hide the top-right reminder
+    modkeys::Tick(t);   // the on / off keys of the mods, and the shortcuts of mods that are off
     PromptTick(t);      // first-launch popup: shown only at a safe moment, hidden the moment that ends (also while the menu is open)
     OverlayPageFrame();
     secs::Frame(g_open != 0);  // sections that save late are asked to save when the menu closes

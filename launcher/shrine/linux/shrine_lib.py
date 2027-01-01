@@ -175,7 +175,7 @@ MANIFEST_KNOWN_KEYS = {
     "feature": {"id", "displayname", "description", "category", "pack", "subpack", "section", "key", "default", "onvalue", "offvalue", "live", "ini", "iniin"},
     "row": {"type", "label", "section", "key", "default", "min", "max", "step", "items", "hue", "sets", "forcombo", "when", "help", "offwhile",
             "short", "note", "category", "order", "fold", "in", "always", "else", "session", "home"},
-    "hotkey": {"kind", "label", "section", "key", "default", "pad", "when", "shift", "help"},
+    "hotkey": {"kind", "label", "section", "key", "default", "pad", "when", "whenoff", "shift", "help"},
 }
 _LOGGED_IGNORED = set()  # (root, file + line) logged once per run
 

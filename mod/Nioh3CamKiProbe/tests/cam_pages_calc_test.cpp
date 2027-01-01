@@ -14,6 +14,16 @@ static void Menu() {
     char note[160], v[48];
     Set s;
     CHECK(!Moved(s));
+    {   // the shortcut: nothing saved = a wide view; then off / on with the same distance
+        Set z; bool off = true;
+        Zoom(z, off); CHECK(z.dist == camki_ini::kZoomFirst && !off);
+        z.dist = 1005.f; Zoom(z, off); CHECK(z.dist == 1005.f && off);
+        Zoom(z, off); CHECK(z.dist == 1005.f && !off);
+        Zoom(z, off, true); CHECK(z.dist == 1005.f && !off);               // the press that turned the mod on: always on
+        off = true; Zoom(z, off, true); CHECK(z.dist == 1005.f && !off);   // also with CamZoomOff=1 saved
+        Set n; off = true; Zoom(n, off, true); CHECK(n.dist == 885.f && !off);
+        CHECK(camki_ini::kZoomFirst == 585.f + 300.f);                     // the game's distance + 300
+    }
     // offsets: 20 a step, clamp +-400, A = 0, a step across 0 lands on 0
     CHECK(Change(s, kRight, -1, note, sizeof note) && s.right == -20.f && strstr(note, "Zero releases"));
     s.right = 7.f; Change(s, kRight, -1, note, sizeof note); CHECK(s.right == 0.f);

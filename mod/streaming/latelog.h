@@ -15,6 +15,6 @@ inline int Mode(const ioctx::Ctx& io) {
 }
 inline bool On(const ioctx::Ctx& io) { return Mode(io) != 0; }
 inline bool Full() { return g_mode == 2; }
-// Game before 3.00.01 (2.02): PageLoad, NearFirst, OpenFileLimit and these lines know only the newer game. streaming.cpp says it once for all.
+// Game before 3.00.01 (2.02): PageLoad, NearFirst, PropPlaces, OpenFileLimit and these lines know only the newer game. streaming.cpp says it once for all.
 inline bool OldGame(const ioctx::Ctx& io) { return !io.knownBuild && !gamerva::IsDlc2(); }
 }  // namespace latelog

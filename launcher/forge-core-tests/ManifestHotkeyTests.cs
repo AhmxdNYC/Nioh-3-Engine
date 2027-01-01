@@ -83,11 +83,25 @@ namespace Shrine {
             }
             var store = KeysIn(g);
             var owners = new HashSet<string>(said.Select(s => s.Split(' ')[0]));
-            var here = store.Entries.Where(e => owners.Contains(e.ModKey) && !e.Id.StartsWith("ManifestKey:")).Select(e => e.ModKey + " | " + e.Label).ToList();
+            var here = store.Entries.Where(e => owners.Contains(e.ModKey) && !e.Id.StartsWith("ManifestKey:") && !e.Id.StartsWith("ModKeys:")).Select(e => e.ModKey + " | " + e.Label).ToList();
             Check(said.Count > 10 && said.OrderBy(x => x).SequenceEqual(here.OrderBy(x => x)), "what our mods declare is on the page: missing " + string.Join("; ", said.Except(here)) + ", too much " + string.Join("; ", here.Except(said)));
             Check(store.Entries.GroupBy(e => e.IniPath + "|" + e.Section + "|" + e.Key, StringComparer.OrdinalIgnoreCase).All(x => x.Count() == 1), "each shortcut is there once");
             Check(store.Entries.Any(e => e.Id == "Training:Debug.FreezeKey" && e.Takes(5) && e.Priority == 3),
                 "what only catalog.json says still counts");
+
+            // the on / off key of each mod that can be switched during the game: [ModKeys] in Nioh3Engine.ini, none at first
+            string engineIni = g.Dir + "/Nioh3Engine.ini";
+            var live = store.Entries.Where(e => e.Id.StartsWith("ModKeys:")).ToList();
+            Check(live.Count > 10 && live.All(e => e.RawValue == "None" && string.IsNullOrEmpty(e.CanonicalKey)), "a row per live mod, no key at first: " + live.Count);
+            Check(live.Any(e => e.ModKey == "StyleMeter") && live.All(e => e.ModKey != "Training"), "only mods that can be switched live have one");
+            File.WriteAllText(engineIni, "[Mods]\r\nStyleMeter=0\r\n[ModKeys]\r\nStyleMeter=F9\r\n");
+            store = KeysIn(g);
+            var meter = store.Entries.First(e => e.Id == "ModKeys:StyleMeter");
+            Check(meter.IsModEnabled && meter.CanonicalKey == "KB:F9" && store.Conflicts.Any(c => c.CanonicalKey == "KB:F9" && c.Entries.Contains(meter)), "it works while its mod is off, and a key used twice is said");
+            store.RebindKeyboard(meter, 0x74, false, true, false);
+            Check(IniFile.Read(engineIni)["ModKeys"]["StyleMeter"] == "Shift+F5" && IniFile.Read(engineIni)["Mods"]["StyleMeter"] == "0", "changing it writes only the key");
+            store.ResetEntry(store.Entries.First(e => e.Id == "ModKeys:StyleMeter"));
+            Check(string.IsNullOrEmpty(KeysIn(g).Entries.First(e => e.Id == "ModKeys:StyleMeter").CanonicalKey), "and it can be cleared");
         }
 
         const string GuestText = "[Mod]\r\nName=Lantern\r\nDll=lantern.dll\r\nDisplayName=Lantern of the North\r\nTab=Lantern\r\nIni=lantern.ini\r\nIniIn=@\r\n"

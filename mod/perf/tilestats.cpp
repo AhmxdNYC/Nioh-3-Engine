@@ -30,7 +30,8 @@ void (*g_log)(const char*, ...) = nullptr;
 
 int g_stats = 0;          // [Profiler] TileStats 0/1/2
 volatile LONG g_noHold = 0;  // Stop()
-volatile LONG g_batch = 0;  // [GpuOpt] TileBatch 0/1/2
+volatile LONG g_batch = 0;  // [GpuOpt] TileBatch 0/1/2/3
+bool Holds() { return g_batch == 1 || g_batch == 3; }
 bool g_installed = false;
 int64_t g_qpcFreq = 1, g_qpcStart = 0;
 
@@ -104,9 +105,12 @@ struct QEntry {
     ID3D12CommandQueue* volatile q = nullptr;
     int bucket = B_OTHERTYPE;
     SRWLOCK lock = SRWLOCK_INIT;
-    Pending* p = nullptr;  // created on the first game UpdateTileMappings of this queue (TileBatch != 0)
+    Pending* p = nullptr;  // created on the first game UpdateTileMappings of this queue (TileBatch 1 and 2)
+    std::vector<Pending*> groups;  // TileBatch 3: the held calls in the order they are issued, the first `used` ones
+    size_t used = 0;
 };
 constexpr int kMaxQ = 96;
+constexpr size_t kMaxGroups = 256;
 QEntry g_q[kMaxQ];
 volatile LONG g_qn = 0;
 SRWLOCK g_qAdd = SRWLOCK_INIT;
@@ -270,10 +274,9 @@ void ReleaseHeld(Pending& p, ID3D12CommandQueue* q) {
 }
 
 // Issues the held call of e (lock held by the caller). why = index into g_flushBy.
-void IssueHeldLocked(QEntry* e, int why) {
-    Pending* p = e->p;
+void IssueOne(QEntry* e, Pending* p, int why) {
     if (!p || !p->active) return;
-    if (g_batch == 1) {
+    if (Holds()) {
         CallUtm(e->bucket, e->q, p->res, (UINT)p->coords.size(), p->coords.data(), p->sizes.data(), p->heap,
                 (UINT)p->counts.size(), p->rflags.data(), p->starts.data(), p->counts.data(), p->flags);
         InterlockedIncrement64(&g_batchOut);
@@ -291,9 +294,14 @@ void IssueHeldLocked(QEntry* e, int why) {
     p->counts.clear();
     p->tiles.clear();
 }
+void IssueHeldLocked(QEntry* e, int why) {
+    IssueOne(e, e->p, why);
+    for (size_t i = 0; i < e->used; ++i) IssueOne(e, e->groups[i], why);
+    e->used = 0;
+}
 
 void IssueHeld(QEntry* e, int why) {
-    if (!e || !e->p) return;
+    if (!e || (!e->p && !e->used)) return;
     AcquireSRWLockExclusive(&e->lock);
     IssueHeldLocked(e, why);
     ReleaseSRWLockExclusive(&e->lock);
@@ -301,8 +309,7 @@ void IssueHeld(QEntry* e, int why) {
 
 // Before any non-UpdateTileMappings operation on q: issue its held call (TileBatch 1) / end its dry-run run (2).
 void BeforeQueueOp(QEntry* e, int why) {
-    if (!e || !e->p || !g_batch) return;
-    if (g_batch == 1 && !g_held) return;
+    if (!e || !g_batch || (Holds() && !g_held)) return;
     IssueHeld(e, why);
 }
 
@@ -332,6 +339,26 @@ bool CanMerge(const Pending& p, const Norm& n, ID3D12Resource* res, ID3D12Heap* 
         for (uint64_t k : n.keys)
             if (p.tiles.count(k)) { overlap = true; break; }
     return heapOk && !overlap;
+}
+
+bool Overlaps(const Pending& p, const Norm& n) {
+    for (uint64_t k : n.keys)
+        if (p.tiles.count(k)) return true;
+    return false;
+}
+
+// TileBatch 3: the held call that n can join, or a new one behind all others; null = the table is full. Going back past a held call is the
+// same as swapping the two: fine for another texture, and for the same texture when they share no tile.
+Pending* GroupFor(QEntry* e, const Norm& n, ID3D12Resource* res, ID3D12Heap* heap, UINT nReg, D3D12_TILE_MAPPING_FLAGS fl) {
+    for (size_t i = e->used; i-- > 0;) {
+        Pending& p = *e->groups[i];
+        if (p.res != res) continue;
+        if (CanMerge(p, n, res, heap, nReg, fl)) return &p;
+        if (Overlaps(p, n)) break;
+    }
+    if (e->used == kMaxGroups) return nullptr;
+    if (e->used == e->groups.size()) e->groups.push_back(new Pending());
+    return e->groups[e->used++];
 }
 
 // TileBatch 2 (dry run): keep the run's footprint (resource, heap, tiles, size) for the next CanMerge; nothing is held.
@@ -393,6 +420,23 @@ void STDMETHODCALLTYPE HkUtm(ID3D12CommandQueue* q, ID3D12Resource* res, UINT nR
         return;
     }
     AcquireSRWLockExclusive(&e->lock);
+    if (mode == 3) {
+        InterlockedIncrement64(&g_batchIn);
+        if (!n.ok || g_noHold) {  // nothing may pass it
+            IssueHeldLocked(e, 4);
+            InterlockedIncrement64(&g_batchOut);
+            CallUtm(bucket, q, res, nReg, c, s, heap, nRng, rf, st, cnt, fl);
+        } else {
+            Pending* g = GroupFor(e, n, res, heap, nReg, fl);
+            if (!g) {
+                IssueHeldLocked(e, 4);
+                g = GroupFor(e, n, res, heap, nReg, fl);
+            }
+            HoldUtm(*g, n, q, res, nReg, c, s, heap, fl);
+        }
+        ReleaseSRWLockExclusive(&e->lock);
+        return;
+    }
     if (!e->p) e->p = new Pending();
     Pending& p = *e->p;
     InterlockedIncrement64(&g_batchIn);
@@ -553,9 +597,10 @@ bool Start(const StartInfo& info) {
     if (info.iniPath) {
         g_stats = (int)GetPrivateProfileIntW(L"Profiler", L"TileStats", 0, info.iniPath);
         g_batch = (LONG)GetPrivateProfileIntW(L"GpuOpt", L"TileBatch", 0, info.iniPath);
+        if (GetPrivateProfileIntW(L"Patches", L"TileGroup", 0, info.iniPath) == 1) g_batch = 3;  // the players' switch
     }
     if (g_stats < 0 || g_stats > 2) g_stats = 1;
-    if (g_batch < 0 || g_batch > 2) g_batch = 0;
+    if (g_batch < 0 || g_batch > 3) g_batch = 0;
     if (HMODULE m = GetModuleHandleW(nullptr)) {
         auto* dos = (IMAGE_DOS_HEADER*)m;
         auto* nt = (IMAGE_NT_HEADERS*)((uint8_t*)m + dos->e_lfanew);
@@ -583,6 +628,7 @@ bool InstallOnQueueVtable(void** qvt, bool eclViaOsd) {
     g_installed = true;
     TLOG("TS: queue vtable %p hooked (UTM/CTM/Signal/Wait%s), TileStats %d, TileBatch %ld", (void*)qvt,
          eclViaOsd ? ", ECL via the OSD" : ", ECL", g_stats, g_batch);
+    if (g_batch == 3) TLOG("TileGroup: ON - texture pieces are given their places in groups");
     return ok;
 }
 
@@ -594,7 +640,7 @@ void OnEcl(ID3D12CommandQueue* q, unsigned numLists, bool gameCaller) {
 void OnFrame() {
     if (!g_installed) return;
     InterlockedIncrement64(&g_frames);
-    if (g_batch == 1 && g_held) IssueAllHeld(5);
+    if (g_held) IssueAllHeld(5);
 }
 
 void Stop() {

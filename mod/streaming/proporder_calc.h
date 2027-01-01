@@ -6,8 +6,11 @@
 // list is sorted by the int at request +50h, smallest first, equal ones first come first served (9D9EC, sort 13DCB90), and at most 10
 // are worked on at a time. Placed objects get 4 or 5 whatever their distance, so the house in front of the player waits behind all the
 // far ones that were asked for before it.
-// Nearest first: the same number plus one for every 5 m, plus one for every second of the session, so that a far object asked for
-// long ago is not passed over for ever. Every request of another kind keeps its number and with it its place in front.
+// Every other request gets its number from a small table as well (3F051E0: -3 to 5 for what the game loads in play; 255 for one kind),
+// so most of them share 4 and 5 with the props.
+// Nearest first: a prop within 50 m gets 3 and one within 100 m 4, so they pass the far ones. No number ever gets bigger than the game's
+// own: until 3.0.3 it was one more for every 5 m and for every second of the session, and after a few minutes each prop waited behind
+// everything else the game asked for.
 #pragma once
 #include <cmath>
 #include <cstddef>
@@ -18,8 +21,7 @@
 namespace proporder {
 
 constexpr int kPlacedLow = 4, kPlacedHigh = 5;  // the game's two numbers for placed objects
-constexpr float kStep = 500.0f;                 // 5 m, game units are cm
-constexpr int kMaxSteps = 400;                  // 2 km
+constexpr float kFirst = 5000.0f, kSecond = 10000.0f;  // 50 and 100 m, game units are cm
 constexpr float kNear = 3000.0f;                // "near" in the log line: 30 m
 
 // Distance from the view to an object as the game's own distance test has it (9FEC0): centre distance minus half the scaled extent
@@ -29,11 +31,9 @@ inline float Distance(const float eye[3], const float pos[3], const float scale[
     const float d = std::sqrt(x * x + y * y + z * z) - 0.5f * std::sqrt(a * a + b * b + c * c);
     return d > 0.0f ? d : 0.0f;  // also for a value that is no number
 }
-inline int Priority(int stock, float dist, uint32_t seconds) {
+inline int Priority(int stock, float dist) {
     if (stock != kPlacedLow && stock != kPlacedHigh) return stock;
-    const float s = dist / kStep;
-    const int steps = s >= (float)kMaxSteps ? kMaxSteps : s > 0.0f ? (int)s : 0;
-    return stock + steps + (int)(seconds & 0x3FFFFFFF);
+    return dist < kFirst ? 3 : dist < kSecond ? 4 : stock;
 }
 
 // Time from the request to the loaded object, near and far apart

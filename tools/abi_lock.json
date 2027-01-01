@@ -1913,6 +1913,14 @@
     [
      "hide_taken",
      "int32_t(*)(uint8_t*,uint32_t)"
+    ],
+    [
+     "watch",
+     "int32_t(*)(const char*,const char*,const char*)"
+    ],
+    [
+     "give",
+     "int32_t(*)(int32_t)"
     ]
    ],
    "N3InputPad": [
@@ -1973,7 +1981,7 @@
    ]
   },
   "versions": {
-   "N3_INPUT_VERSION": 3
+   "N3_INPUT_VERSION": 4
   }
  },
  "mod/shared/abi/ktgl_abi.h": {

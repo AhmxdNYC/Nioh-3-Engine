@@ -133,6 +133,9 @@ int Nioh3Mod_Init(const Nioh3CoreApi* c) {
   `shared/abi/input_abi.h`). Held, Shift and the key for a label: `N3KeyState`. No `GetAsyncKeyState` of your own: two readers take each other's taps.
   While a mod asks for a shortcut that needs Shift, the game does not get that key when it is pressed with Shift (the menu's keyboard hook, `hide_taken`).
   So ask only while the shortcut does something.
+- A shortcut pressed while its mod is off turns a `LiveToggle=1` mod on (the mod menu, `mod/tools/menu/menu/modkeys.h`). `WhenOff=` in its `[Hotkey]` says what
+  the press does then: `act` = also the action, `on` = no more, `Section.Key` = also sets that to 1, `self` = the mod switches itself. Without it a note says press
+  again. The on / off key of each live mod is `[ModKeys] <Name>` in `Nioh3Engine.ini`, made from the manifests; none at first.
   The tool reads the player's key itself, so the list in the menu and the real key are the same. Example: `mod/camki/diag.cpp`.
 - Declare `Uses=Combat,Summon` in `manifest.ini` (shown as "uses" in Forge). Not `Requires=`.
 - A mod never includes another mod's folder. It includes only `mod/shared/abi/*`, `mod/n3engine/src/core_api.h`, and the

@@ -71,6 +71,23 @@ static void CampWrite(const cammenu::Set& s) {
     WritePrivateProfileStringW(L"" CAMKI_INI_SECTION, L"" CAMKI_KEY_PULL, v, p);
 }
 
+static bool CampZoomOff(void) {
+    wchar_t p[MAX_PATH];
+    return CampPath(p) && IniF(p, CAMKI_KEY_ZOOM_OFF, L"0") != 0.f;
+}
+static bool CampZoomSet(bool off) {
+    wchar_t p[MAX_PATH];
+    return CampPath(p) && WritePrivateProfileStringW(L"" CAMKI_INI_SECTION, L"" CAMKI_KEY_ZOOM_OFF, off ? L"1" : nullptr, p) != 0;
+}
+bool CamZoomToggle(bool woke) {
+    cammenu::Set s = CampRead();
+    const bool had = s.dist >= camki_ini::kDistMin;
+    bool off = CampZoomOff();
+    cammenu::Zoom(s, off, woke);
+    if (!had) CampWrite(s);
+    return CampZoomSet(off);
+}
+
 static bool CampLive(void) { return !g_campActive || g_campActive() != 0; }
 
 static void CampRows(N3Pk* k, int page, N3PkSink* out) {
@@ -81,6 +98,7 @@ static void CampRows(N3Pk* k, int page, N3PkSink* out) {
     n3pk_title(out, "Camera Customization");
     const auto row = [&](int r) {
         cammenu::ValueText(s, r, live, val, sizeof val);
+        if (r == cammenu::kDistance && live && cammenu::On(s, r) && CampZoomOff()) strcat_s(val, " (off by shortcut)");
         const bool dim = !live && r != cammenu::kMargin;
         n3pk_row_vc(out, r, dim ? CAMP_DIM : CAMP_GRAY, cammenu::Label(r), val,
                     dim ? CAMP_DIM : cammenu::On(s, r) ? CAMP_YELLOW : CAMP_GRAY);
@@ -118,6 +136,7 @@ static void CampAct(N3Pk* k, int page, int id, uint32_t a) {
     char note[160] = "";
     if (!cammenu::Change(s, id, dir, note, sizeof note)) return;
     CampWrite(s);
+    if (id == cammenu::kDistance && CampZoomOff()) CampZoomSet(false);  // a distance chosen here is meant to be seen
     Log("CAM page: row %d dir %d -> %s", id, dir, note);
     if (note[0]) n3pk_toast(k, CAMP_WHITE, "%s", note);
 }
@@ -133,6 +152,7 @@ static const char* CampHelp(N3Pk* k, int page, int id) {
 static int32_t CampDiffer(int32_t page) { return page ? -1 : cammenu::Moved(CampRead()) + (CamPostLevel() != 0); }
 static int32_t CampReset(int32_t) {
     CampWrite(cammenu::Set{});
+    CampZoomSet(false);
     if (CamPostLevel()) CamPostSetLevel(0);
     return cammenu::Moved(CampRead()) != 0;
 }

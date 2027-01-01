@@ -99,6 +99,9 @@ Handhelds and APUs (ROG Ally, Steam Deck) share memory with the processor; this 
   1.5 seconds sooner, not online) stand below it. Both off by default, both apply at the next start of the game.
 - Style Meter: **Shift + L** turns it on or off, also when it was off at the start of the game. It is the same switch as on the Mods page; the key
   is on the Hotkeys page.
+- Camera: **Shift + Y** zooms out and back.
+- A shortcut of a mod that is off turns that mod on, if it can start during the game. Each of those mods can also have an on / off key of its own:
+  Hotkeys page, "Mods on / off". None is set at first.
 - Attack names: **Shift + O**, or "Show attack names" on the Attack Names tab, lists your attacks by name as you do them (gold = martial
   art, purple = Transformed Art, white = basic move). It is part of the game picture, so recordings show it. Size, place, lines and time
   are on the same tab; the key is `[AttackNames] HotKey` in `Nioh3AttackNames.ini`. By Zack7214, move names by Bonhomme.

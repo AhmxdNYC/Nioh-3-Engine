@@ -258,5 +258,31 @@ int main(int argc, char** argv) {
     CHECK(g_pub->pressed(0) == 0 && g_pub->pressed(-3) == 0 && g_pub->pressed(99) == 0);
     CHECK(!N3InputWhy());
 
+    // the mod menu's own look at a mod that is off: a count of its own, and a press handed on once
+    CHECK(g_pub->watch("Cam", "S", nullptr) == 0 && g_pub->watch(nullptr, nullptr, nullptr) == 0 && g_pub->watch("Cam", "S", "Nope") == 0);
+    CHECK(g_pub->watch("Cam", nullptr, nullptr) == 0 && Said("[ModKeys] Cam of Cam refused: it cannot be switched while the game runs"));
+    Ini("[S]\nShotKey=F7\n");
+    const int32_t ws = g_pub->watch("Cam", "S", "ShotKey"), wb = g_pub->watch("Cam", "S", "BossKey");
+    CHECK(ws > 0 && ws != shot && g_pub->watch("Cam", "s", "shotkey") == ws);
+    a0 = g_pub->pressed(shot); Sleep(1050);
+    CHECK(tap(VK_F7, ws) == 1 && g_pub->pressed(shot) == a0);             // off: the mod did not look, and finds nothing later
+    N3Key later = {};
+    CHECK(g_pub->give(ws) == 1 && N3KeyPressed(&later, "Cam", "S", "ShotKey") == 1 && N3KeyPressed(&later, "Cam", "S", "ShotKey") == 0);  // its first look ever
+    CHECK(g_pub->give(ws) == 1 && N3KeyPressed(&later, "Cam", "S", "ShotKey") == 1 && N3KeyPressed(&later, "Cam", "S", "ShotKey") == 0);  // it had asked before
+    CHECK(g_pub->give(ws) == 1); Sleep(3050); CHECK(N3KeyPressed(&later, "Cam", "S", "ShotKey") == 0);                                   // too late
+    CHECK(g_pub->give(shot) == 0 && g_pub->give(0) == 0 && g_pub->give(99) == 0);
+    g_down[VK_SHIFT] = true; CHECK(tap('1', wb) == 1); g_down[VK_SHIFT] = false;
+    g_pub->pressed(wb); Sleep(1050); g_pub->pressed(wb); CHECK(game(0x02));   // not LiveToggle: Shift+1 stays the game's
+    Text(man.c_str(), "[Mod]\nName=Cam\nDll=Cam.dll\nLiveToggle=1\n");
+    wchar_t eng[MAX_PATH]; GetModuleFileNameW(nullptr, eng, MAX_PATH); wcscpy(wcsrchr(eng, L'\\') + 1, L"Nioh3Engine.ini");
+    DeleteFileW(eng);
+    const int32_t own = g_pub->watch("Cam", nullptr, nullptr);
+    CHECK(own > 0 && tap(VK_F9, own) == 0 && g_pub->give(own) == 0);          // no key at first
+    Text(eng, "[Mods]\nCam=0\n[ModKeys]\nCam=Shift+F9\n"); Sleep(1050);
+    CHECK(tap(VK_F9, own) == 0);
+    g_down[VK_SHIFT] = true; CHECK(tap(VK_F9, own) == 1); g_down[VK_SHIFT] = false;
+    g_front = false; g_down[VK_SHIFT] = true; CHECK(tap(VK_F9, own) == 0); g_down[VK_SHIFT] = false; g_front = true;
+    DeleteFileW(eng);
+
     return Done(man.c_str());
 }

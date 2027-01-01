@@ -132,6 +132,7 @@ inline constexpr Entry kEntries[] = {
     {"Patches", "TSQ", "1"},
     {"Patches", "TSM", "1"},
     {"Patches", "UTM", "1"},
+    {"Patches", "TileGroup", "0"},
     {"Patches", "LoadOnlyCpuFixes", "0"},
     {"Patches", "GIMerge", "0"},
     {"Patches", "GIMergeQualify", "60"},

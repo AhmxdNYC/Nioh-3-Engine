@@ -224,6 +224,93 @@ static std::vector<uint32_t> RunSequence() {
     return out;
 }
 
+// The mapping of a texture read back: the constant of the page behind each of its 64 tiles, 0 = none
+static std::vector<uint32_t> ReadBack(ID3D12Resource* T) {
+    ID3D12Resource* rb = MakeBuffer(D3D12_HEAP_TYPE_READBACK, (UINT64)kTex * kTex * 4, D3D12_RESOURCE_STATE_COPY_DEST);
+    HR(alloc->Reset());
+    HR(list->Reset(alloc, nullptr));
+    D3D12_TEXTURE_COPY_LOCATION dst{}, src{};
+    src.pResource = T;
+    src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    dst.pResource = rb;
+    dst.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+    dst.PlacedFootprint.Footprint = {DXGI_FORMAT_R32_UINT, kTex, kTex, 1, kTex * 4};
+    list->CopyTextureRegion(&dst, 0, 0, 0, &src, nullptr);
+    HR(list->Close());
+    ID3D12CommandList* l[] = {list};
+    qDirect->ExecuteCommandLists(1, l);
+    WaitIdle(qDirect);
+    std::vector<uint32_t> out(64);
+    uint32_t* m = nullptr;
+    HR(rb->Map(0, nullptr, (void**)&m));
+    for (UINT t = 0; t < 64; ++t) out[t] = m[(t / kTilesX) * 128 * kTex + (t % kTilesX) * 128];
+    rb->Unmap(0, nullptr);
+    rb->Release();
+    return out;
+}
+
+// Many textures, maps and unmaps in no order, tiles mapped again and again, a Signal now and then: every tile against a model.
+static void Shuffled() {
+    constexpr int kT = 12;
+    uint32_t rnd = 12345;
+    const auto next = [&](uint32_t n) { rnd = rnd * 1664525u + 1013904223u; return (rnd >> 8) % n; };
+    for (const int mode : {0, 1, 3}) {
+        tilestats::SetBatchModeForTest(mode);
+        const auto b = tilestats::Totals();
+        rnd = 12345;
+        std::vector<ID3D12Resource*> T;
+        std::vector<std::vector<uint32_t>> want(kT, std::vector<uint32_t>(64, 0));
+        for (int i = 0; i < kT; ++i) T.push_back(MakeReserved());
+        for (int i = 0; i < 3000; ++i) {
+            const UINT t = next(kT), tile = next(64), page = next(16), what = next(3);
+            MapTiles(T[t], {tile}, what ? what == 1 ? heap1 : heap2 : nullptr, {page}, !what);
+            want[t][tile] = !what ? 0 : (what == 1 ? 1000 : 2000) + page;
+            if (!next(200)) HR(qCopy->Signal(fence, ++fenceVal));
+        }
+        WaitIdle(qCopy);
+        int bad = 0;
+        for (int t = 0; t < kT; ++t) {
+            const auto got = ReadBack(T[t]);
+            for (int i = 0; i < 64; ++i) bad += got[i] != want[t][i];
+            T[t]->Release();
+        }
+        const auto a = tilestats::Totals();
+        printf("shuffled, TileBatch %d: 3000 calls in, %llu issued, %d tiles wrong\n", mode, mode ? a.batchOut - b.batchOut : 3000ull, bad);
+        CHECK(bad == 0, "shuffled, TileBatch %d: %d tiles differ", mode, bad);
+    }
+}
+
+// What one call costs here, one page each as when the game swaps pages between textures, and the same pages grouped
+static void Speed() {
+    constexpr int kT = 32, kPass = 512, kPasses = 20;
+    std::vector<ID3D12Resource*> T;
+    for (int i = 0; i < kT; ++i) T.push_back(MakeReserved());
+    LARGE_INTEGER f, t0, t1, t2;
+    QueryPerformanceFrequency(&f);
+    for (const int mode : {0, 3, 0, 3}) {
+        tilestats::SetBatchModeForTest(mode);
+        double cpu = 0, all = 0;
+        for (int p = 0; p < kPasses; ++p) {
+            QueryPerformanceCounter(&t0);
+            for (int i = 0; i < kPass; ++i) {  // unmap a tile of one texture, map one of another: each call has another texture
+                const UINT t = (UINT)(i * 7) % kT, tile = (UINT)(i / kT + p) % 64;
+                if (i & 1) MapTiles(T[t], {tile}, heap1, {(UINT)i % 16});
+                else MapTiles(T[t], {tile}, nullptr, {}, true);
+            }
+            HR(qCopy->Signal(fence, ++fenceVal));
+            QueryPerformanceCounter(&t1);
+            HR(fence->SetEventOnCompletion(fenceVal, ev));
+            WaitForSingleObject(ev, 10000);
+            QueryPerformanceCounter(&t2);
+            cpu += (double)(t1.QuadPart - t0.QuadPart);
+            all += (double)(t2.QuadPart - t0.QuadPart);
+        }
+        const double us = 1e6 / f.QuadPart / (kPass * kPasses);
+        printf("speed, TileBatch %d: %.1f us of CPU per page, %.1f us until the card has it\n", mode, cpu * us, all * us);
+    }
+    for (auto* t : T) t->Release();
+}
+
 int main() {
     ID3D12Debug* dbg = nullptr;
     bool debugLayer = SUCCEEDED(D3D12GetDebugInterface(IID_PPV_ARGS(&dbg)));
@@ -261,6 +348,21 @@ int main() {
     tilestats::StartInfo si;
     si.log = &Log;
     si.iniPath = ini.c_str();
+    // everything off, as shipped: no hook, the queue's own functions stay
+    void** const qvt = *(void***)qCopy;
+    const std::vector<void*> own(qvt, qvt + 19);
+    const auto untouched = [&] { return !tilestats::WantsHooks() && !tilestats::InstallOnQueueVtable(qvt, false) && std::equal(own.begin(), own.end(), qvt); };
+    WritePrivateProfileStringW(L"Profiler", L"TileStats", nullptr, ini.c_str());
+    WritePrivateProfileStringW(L"GpuOpt", L"TileBatch", nullptr, ini.c_str());
+    for (const wchar_t* v : {(const wchar_t*)nullptr, L"0", L"2"}) {  // no such line, off, not a value of it
+        WritePrivateProfileStringW(L"Patches", L"TileGroup", v, ini.c_str());
+        CHECK(!tilestats::Start(si) && untouched(), "off installs something");
+    }
+    WritePrivateProfileStringW(L"Patches", L"TileGroup", L"1", ini.c_str());
+    CHECK(tilestats::Start(si), "TileGroup 1 does not start");
+    WritePrivateProfileStringW(L"Patches", L"TileGroup", L"0", ini.c_str());
+    WritePrivateProfileStringW(L"Profiler", L"TileStats", L"2", ini.c_str());
+    WritePrivateProfileStringW(L"GpuOpt", L"TileBatch", L"0", ini.c_str());
     CHECK(tilestats::Start(si), "Start returned false");
     CHECK(tilestats::InstallOnQueueVtable(*(void***)qCopy, false), "hooks not installed");
 
@@ -271,9 +373,9 @@ int main() {
     want[10] = want[11] = want[12] = 1011; want[13] = 2002; want[14] = 2000; want[15] = 2001; want[20] = 2003;
     want[21] = 2004; want[30] = 1014;
 
-    std::vector<uint32_t> res[3];
-    tilestats::Counters before[3], after[3];
-    for (int mode = 0; mode < 3; ++mode) {
+    std::vector<uint32_t> res[4];
+    tilestats::Counters before[4], after[4];
+    for (int mode = 0; mode < 4; ++mode) {
         tilestats::SetBatchModeForTest(mode);
         before[mode] = tilestats::Totals();
         res[mode] = RunSequence();
@@ -289,7 +391,7 @@ int main() {
                after[mode].batchMerged - before[mode].batchMerged, after[mode].wouldMerge - before[mode].wouldMerge,
                after[mode].redundantRegions - before[mode].redundantRegions);
     }
-    CHECK(res[0] == res[1] && res[0] == res[2], "read-back differs between TileBatch modes");
+    CHECK(res[0] == res[1] && res[0] == res[2] && res[0] == res[3], "read-back differs between TileBatch modes");
     const uint64_t in1 = after[1].utmCalls - before[1].utmCalls, out1 = after[1].batchOut - before[1].batchOut;
     CHECK(in1 == 14, "expected 14 UTM calls in the sequence, got %llu", in1);
     CHECK(out1 < in1 && out1 > 0, "TileBatch 1 did not merge (in %llu out %llu)", in1, out1);
@@ -299,6 +401,10 @@ int main() {
           after[1].batchMerged - before[1].batchMerged);
     CHECK(after[0].signals - before[0].signals >= 1 && after[0].waits - before[0].waits >= 1, "Signal/Wait not counted");
     CHECK(after[0].ctmCalls - before[0].ctmCalls == 1, "CTM not counted");
+
+    CHECK(after[3].batchOut - before[3].batchOut < out1, "TileBatch 3 issued no fewer calls than 1");
+    Shuffled();
+    Speed();
 
     // a held call is issued by OnFrame (the Present safety net)
     tilestats::SetBatchModeForTest(1);

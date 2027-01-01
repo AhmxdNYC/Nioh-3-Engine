@@ -14,7 +14,7 @@
 #include "n3svc.h"
 
 #define N3_INPUT_SVC "input"
-#define N3_INPUT_VERSION 3
+#define N3_INPUT_VERSION 4
 
 typedef struct N3InputPad {  // the bytes of XInput's XINPUT_STATE; all 0 while the slot is empty
     uint32_t packet;
@@ -61,6 +61,12 @@ typedef struct N3InputApi {
     // key that was pressed with Shift for a shortcut that needs Shift, while a mod asks for that shortcut (pressed() within the last
     // second), until it is let go. Nothing else. How many keys were newly hidden. One thread at a time; it never waits.
     int32_t (*hide_taken)(uint8_t* keys, uint32_t size);
+    // v4. For the mod menu alone: shortcuts looked at for a mod that is off. Each has a count of its own, asked with pressed() / state().
+    // watch: key given = a [Hotkey] of that mod (also one that is not loaded); section and key NULL = the mod's own on / off key, [ModKeys]
+    // <mod> in Nioh3Engine.ini, only for a mod with LiveToggle=1. 0 = refused (the log says why).
+    int32_t (*watch)(const char* mod, const char* section, const char* key);
+    // Hands the press of a watched [Hotkey] on to the mod: its next look (within 3 s) finds one press. 1 = done.
+    int32_t (*give)(int32_t watched);
     // ---- append below, bump N3_INPUT_VERSION ----
 } N3InputApi;
 N3_SVC_ASSERT_HDR(N3InputApi);

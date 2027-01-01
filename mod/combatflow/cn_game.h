@@ -225,7 +225,7 @@ static void CnTick(uint64_t me, DWORD now, const char* owner) {
     static DWORD tLook; static int state = -1, other = -1; static N3Key key;
     const int pressed = N3KeyPressed(&key, owner, CN_SEC, "Hotkey") != 0;
     { const char* why = N3InputWhy(); if (why) Log("%s", why); }
-    if (!MtModOn()) { InterlockedExchange(&g_cn_act, 0); return; }
+    if (!MtModOn()) { InterlockedExchange(&g_cn_act, 0); g_cn_paused = 0; return; }  // turned on again (also by this key): not paused
     CnIn in = {(unsigned)g_cn_mask, 0, (int)g_cn_places, 0, g_cn_hook, 0};
     if (in.places == 1 && (other < 0 || now - tLook >= 500)) { tLook = now; other = !CnStock(g_cn_scan); }
     in.other = g_cn_module || other == 1;

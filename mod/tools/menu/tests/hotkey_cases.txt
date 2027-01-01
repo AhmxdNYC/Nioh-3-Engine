@@ -553,3 +553,50 @@ Name=Flute
 Dll=Flute.dll
 --- shows
 Lamp | Light | F3 |
+
+=== on / off keys: only of mods that can be switched during the game, also while they are off; each takes part in the clashes
+--- Nioh3Engine.ini
+[Mods]
+Lamp=1
+Bell=0
+Drum=1
+Horn=1
+[ModKeys]
+Lamp=F5
+Bell=Shift+U
+Drum=F6
+Horn=None
+--- Mods/Lamp/Lamp.dll
+--- Mods/Lamp/manifest.ini
+[Mod]
+Name=Lamp
+DisplayName=Lamp of the North
+Dll=Lamp.dll
+LiveToggle=1
+[Hotkey]
+Kind=key
+Label=Light
+Section=Keys
+Key=Light
+Default=116
+--- Mods/Bell/Bell.dll
+--- Mods/Bell/manifest.ini
+[Mod]
+Name=Bell
+Dll=Bell.dll
+LiveToggle=1
+--- Mods/Drum/Drum.dll
+--- Mods/Drum/manifest.ini
+[Mod]
+Name=Drum
+Dll=Drum.dll
+--- Mods/Horn/Horn.dll
+--- Mods/Horn/manifest.ini
+[Mod]
+Name=Horn
+Dll=Horn.dll
+LiveToggle=1
+--- shows
+Lamp | Light | !F5 |
+Mods on / off | Lamp of the North | !F5 | Turns this mod on or off during the game, like its switch on the Mods page.
+Mods on / off | Bell | Shift+U | Turns this mod on or off during the game, like its switch on the Mods page.

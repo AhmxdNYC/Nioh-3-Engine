@@ -1395,6 +1395,7 @@ Nioh3EngineFix.ini [Patches] TGDefaultV = 0
 Nioh3EngineFix.ini [Patches] TS = "0"
 Nioh3EngineFix.ini [Patches] TSM = 1
 Nioh3EngineFix.ini [Patches] TSQ = 1
+Nioh3EngineFix.ini [Patches] TileGroup = 0
 Nioh3EngineFix.ini [Patches] UQ = 1
 Nioh3EngineFix.ini [Patches] UTM = 1
 Nioh3EngineFix.ini [Patches] VRR = "1"

@@ -122,6 +122,10 @@
 //   Pad=Back + D-Up            pad only: the text shown
 //   When=Menu.Overlay,Menu.PadGesture  optional, up to 4 Section.Key: listed only while each ini value is not 0 (absent = 1)
 //   Shift=Practice.BossHotkeysShift  optional Section.Key: the combo needs Shift while that value is not 0 (absent = 1)
+//   WhenOff=act|on|self|Section.Key optional: what the key does while the mod is switched off (it always switches a LiveToggle=1 mod on, menu/modkeys.h).
+//                              act: then the shortcut itself, once. on: nothing more (a key that turns something on and off must say so, or
+//                              the press would turn it off again). Section.Key: as on, and that setting goes to 1. self: the mod
+//                              switches itself with this key, nobody else does anything. Absent: on, and a note says press again
 //   Help=One line of help      optional
 // A bad [Hotkey] block is dropped (listed in ignored), never a reason to skip the mod.
 // A bad manifest is reported with a reason and skipped by the caller; nothing here throws on bad input. Bad is only what leaves the mod
@@ -176,7 +180,7 @@ struct Feature {
 enum HotkeyKind { kHkKey = 0, kHkPad = 1, kHkPadMask = 2 };
 struct Hotkey {
     HotkeyKind kind = kHkKey;
-    std::string label, section, key, def, pad, shiftSection, shiftKey, help;
+    std::string label, section, key, def, pad, shiftSection, shiftKey, help, whenOff;
     std::vector<std::pair<std::string, std::string>> when;  // Section, Key
 };
 
@@ -537,7 +541,7 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
     if (text.size() > kMaxText) return detail::Fail(err, 0, "file larger than 16384 bytes");
     if (text.find('\0') != std::string::npos) return detail::Fail(err, 0, "binary file");
     enum { kNone, kModSec, kRowSec, kFeatSec, kHotSec, kOtherSec } sec = kNone;
-    struct HkDraft { std::string kind, label, section, key, def, pad, when, shift, help; int line = 0; };
+    struct HkDraft { std::string kind, label, section, key, def, pad, when, shift, help, whenOff; int line = 0; };
     std::vector<HkDraft> hkDrafts;
     auto ignore = [&](int at, const std::string& what) {
         if (m.ignored.size() < kMaxIgnored) m.ignored.push_back("line " + std::to_string(at) + ": " + what);
@@ -732,6 +736,7 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
             else if (k == "when") d.when = v;
             else if (k == "shift") d.shift = v;
             else if (k == "help") d.help = v;
+            else if (k == "whenoff") d.whenOff = v;
             else ignore(line, "unknown [Hotkey] key " + k);
         } else {
             auto& d = featDrafts.back();
@@ -821,6 +826,13 @@ inline bool Parse(const std::string& text, Manifest& m, std::string& err) {
         Hotkey h;
         h.kind = d.kind == "pad" ? kHkPad : d.kind == "padmask" ? kHkPadMask : kHkKey;
         h.label = d.label; h.section = d.section; h.key = d.key; h.def = d.def; h.pad = d.pad; h.help = d.help;
+        {   // a wrong one costs only itself
+            std::string s, k;
+            const std::string w = Lower(d.whenOff);
+            if (w == "act" || w == "on" || w == "self") h.whenOff = w;
+            else if (split(d.whenOff, s, k) && !s.empty()) h.whenOff = d.whenOff;
+            else if (!w.empty()) ignore(d.line, "[Hotkey] WhenOff must be act, on, self or Section.Key");
+        }
         const bool okKind = d.kind.empty() || d.kind == "key" || d.kind == "pad" || d.kind == "padmask";
         const bool okIni = h.kind == kHkPad ? !h.pad.empty() && h.pad.size() <= kMaxLabel
                                             : !h.section.empty() && !h.key.empty() && h.section.size() <= 64 && h.key.size() <= 64;

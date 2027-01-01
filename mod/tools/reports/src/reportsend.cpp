@@ -531,6 +531,24 @@ std::string AttachAiLines(const std::string& snapshot, const AiPick& p, long lon
     if (at == std::string::npos) return snapshot + sec;
     return snapshot.substr(0, at) + sec + snapshot.substr(at);
 }
+// A report that is too long: at least this many bytes less, from the AI decision lines, oldest first. They are the biggest part and say
+// the least one by one; the cut at the end of the text would take the settings and the module lists.
+std::string DropAiLines(const std::string& snapshot, size_t bytes) {
+    size_t at = snapshot.find("\r\n-- AI decision lines (");
+    if (!bytes || at == std::string::npos) return snapshot;
+    size_t end = snapshot.find("\r\n-- ", at + 2);
+    if (end == std::string::npos) end = snapshot.size(); else end += 2;
+    at = snapshot.find("\r\n  [", at);  // the first line with a time stamp
+    if (at == std::string::npos || at + 2 >= end) return snapshot;
+    at += 2;
+    size_t to = at;
+    const std::string note = "  (older ones left out, the report was too long)\r\n";
+    while (to < end && to - at < bytes + note.size()) {
+        const size_t nl = snapshot.find('\n', to);
+        to = nl == std::string::npos || nl + 1 > end ? end : nl + 1;
+    }
+    return snapshot.substr(0, at) + note + snapshot.substr(to);
+}
 // menu_open_s from the perf JSON (perfsnap.cpp, only when the window froze at the menu open); 0 = none.
 long long MenuOpenMs(const std::string& perfJson) {
     const size_t at = perfJson.find("\"menu_open_s\":");
@@ -607,17 +625,26 @@ std::string WithModules(const std::string& snapshot, const std::vector<side_logs
     if (at == std::string::npos) return snapshot + sec;
     return snapshot.substr(0, at) + sec + snapshot.substr(at);
 }
-// Mod log tails as events, newest last: first the 5 newest logs of mods that ask for nothing (6 lines each), then what each mod asks for
-// (ReportLogLines in its manifest), the longest last. The cap keeps the site's limit whatever that adds up to: the front goes first.
+// At most max lines of all mods together: as many newest lines each as fit, so no mod is left out because others ask for more.
+std::vector<std::string> ShareLines(const std::vector<std::vector<std::string>>& mods, size_t max) {
+    std::vector<std::vector<size_t>> one;
+    size_t most = 0;
+    for (const auto& m : mods) { one.emplace_back(m.size(), 1); most = std::max(most, m.size()); }
+    const size_t each = (size_t)module_logs::LinesEach(one, (int)most, max);
+    std::vector<std::string> out;
+    for (const auto& m : mods) out.insert(out.end(), m.end() - (std::ptrdiff_t)std::min(each, m.size()), m.end());
+    return out;
+}
+// Mod log tails as events: the 5 newest logs of mods that ask for nothing (6 lines each), then what each mod asks for (ReportLogLines in
+// its manifest), the longest last. Over the site's limit the mods with the most lines give way first.
 std::vector<std::string> CollectEvents() {
-    std::vector<std::string> events;
-    for (const side_logs::Found& f : side_logs::Scan(5, g_dir)) TailLinesAt(f.path, f.mod.c_str(), 6, events);
+    std::vector<std::vector<std::string>> mods;
+    for (const side_logs::Found& f : side_logs::Scan(5, g_dir)) TailLinesAt(f.path, f.mod.c_str(), 6, mods.emplace_back());
     std::vector<side_logs::OurLog> asked = side_logs::OurLogs(g_dir);
     std::stable_sort(asked.begin(), asked.end(), [](const side_logs::OurLog& a, const side_logs::OurLog& b) { return a.asked < b.asked; });
     for (const side_logs::OurLog& l : asked)
-        if (l.asked) TailLinesAt(l.path, l.mod.c_str(), l.asked, events);
-    if (events.size() > kMaxEvents) events.erase(events.begin(), events.begin() + (std::ptrdiff_t)(events.size() - kMaxEvents));
-    return events;
+        if (l.asked) TailLinesAt(l.path, l.mod.c_str(), l.asked, mods.emplace_back());
+    return ShareLines(mods, kMaxEvents);
 }
 
 // ---- HTTP -----------------------------------------------------------------------------------------------------------------
@@ -744,11 +771,14 @@ std::string PerfSnapshot() {
     return perf;
 }
 
-// BuildBody trims the snapshot first; still over the cap with an empty snapshot: drop the oldest events (a quarter at a time)
+// Too long: the AI decision lines go first, then BuildBody trims the end of the snapshot; still over the cap with an empty snapshot: drop the oldest events (a quarter at a time)
 std::string BuildCapped(const Job& job, const std::string& snapshot, std::vector<std::string>& events, const std::string& inAll,
                         int inN, const std::string& perf, int& drop) {
-    std::string full = BuildBody(g_id, g_ver, job.via, Scrub(job.text), Scrub(snapshot), JoinComma(events), (int)events.size(), inAll,
-                                 inN, kBodyCap, perf);
+    std::string text = Scrub(snapshot);
+    if (text.size() > kSnapshotCap) text = DropAiLines(text, text.size() - kSnapshotCap);
+    const size_t whole = BuildBody(g_id, g_ver, job.via, Scrub(job.text), text, JoinComma(events), (int)events.size(), inAll, inN, 0, perf).size();
+    if (whole > kBodyCap) text = DropAiLines(text, whole - kBodyCap);
+    std::string full = BuildBody(g_id, g_ver, job.via, Scrub(job.text), text, JoinComma(events), (int)events.size(), inAll, inN, kBodyCap, perf);
     drop = 0;
     while (full.empty() && !events.empty()) {
         const size_t n = std::max<size_t>(1, events.size() / 4);

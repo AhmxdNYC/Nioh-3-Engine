@@ -76,6 +76,7 @@ struct Pool {
     uint32_t queued = 0;                 // not in the ring yet
     uint64_t batches = 0, batchCap = 0;  // under way / allowed
     uint32_t reads = 0, copies = 0;      // read places, upload buffers
+    uint64_t calls = 0;                  // mapping calls since the start, only goes up
 };
 inline bool Sane(const Pool& p) {
     if (p.ring.cap < 64 || p.ring.cap > (1u << 20) || (p.ring.cap & (p.ring.cap - 1)) || p.batchCap < 16 || p.batchCap > 4096 || p.batches > p.batchCap) return false;
@@ -85,16 +86,31 @@ inline bool Sane(const Pool& p) {
 // The counters are read one after another while the game moves them: a later stage can look ahead of an earlier one for a moment.
 inline uint32_t Between(uint32_t ahead, uint32_t behind) { return (int32_t)(ahead - behind) > 0 ? ahead - behind : 0; }
 
+// kNoMemory: each has its 64 KB of video memory already (a request that gets none is dropped, not kept: 492310); it waits for the call that
+// maps it into its texture
 enum Stage { kNoMemory, kMappingOnGpu, kReading, kReadOrCopy, kCopyOnGpu, kFinish, kStages };
 struct Window {
-    uint32_t ms = 0, mapFullMs = 0, copyFullMs = 0, peak = 0;
+    uint32_t ms = 0, mapFullMs = 0, mapWorkMs = 0,  // pages wait to be mapped: the batches are all taken / they are not, so the calls take the time
+              copyFullMs = 0, peak = 0;
     uint64_t done = 0, queuedMs = 0, waitMs[kStages] = {};  // pages x ms
-    uint32_t last = 0;
+    uint64_t calls = 0, mapped = 0;                         // mapping calls and the pages they mapped
+    bool callsOk = true;                                    // false = that field is something else in this version
+    uint32_t last = 0, lastMapped = 0;
+    uint64_t lastCalls = 0;
     bool have = false;
     void Sample(const Pool& p, uint32_t dt) {
         // all counters are taken back by a multiple of the ring's size now and then, so the progress is taken modulo that size
-        if (have) done += (p.ring.c[5] - last) % p.ring.cap;
+        if (have) {
+            done += (p.ring.c[5] - last) % p.ring.cap;
+            mapped += (p.ring.c[1] - lastMapped) % p.ring.cap;
+            if (p.calls < lastCalls || p.calls - lastCalls > p.ring.cap)
+                callsOk = false;
+            else
+                calls += p.calls - lastCalls;
+        }
         last = p.ring.c[5];
+        lastMapped = p.ring.c[1];
+        lastCalls = p.calls;
         have = true;
         ms += dt;
         uint32_t all = p.queued;
@@ -105,15 +121,16 @@ struct Window {
             if (i != kFinish) all += n;
         }
         if (all > peak) peak = all;
-        if (Between(p.ring.c[0], p.ring.c[1]) && p.batches + 2 >= p.batchCap) mapFullMs += dt;
+        if (Between(p.ring.c[0], p.ring.c[1])) (p.batches + 2 >= p.batchCap ? mapFullMs : mapWorkMs) += dt;
         if (Between(p.ring.c[3], p.ring.c[4]) && Between(p.ring.c[4], p.ring.c[5]) >= p.copies) copyFullMs += dt;
     }
     void Next() {
-        const uint32_t l = last;
-        const bool h = have;
+        const Window was = *this;
         *this = Window();
-        last = l;
-        have = h;
+        last = was.last;
+        lastMapped = was.lastMapped;
+        lastCalls = was.lastCalls;
+        have = was.have;
     }
     double Average(int stage) const { return ms ? (double)waitMs[stage] / ms : 0.0; }
     double Queued() const { return ms ? (double)queuedMs / ms : 0.0; }
@@ -124,6 +141,11 @@ struct Window {
         for (int i = 0; i < kFinish; ++i) w += waitMs[i];
         return done ? (double)w / 1000.0 / (double)done : 0.0;
     }
+    // "PageMaps:" - every page needs its place in the texture mapped by a call to the driver. Most ms one call can have taken: the time in
+    // which pages waited and the batches were not all taken.
+    bool HasCalls() const { return callsOk && calls && mapped >= calls / 2; }
+    double PagesPerCall() const { return calls ? (double)mapped / (double)calls : 0.0; }
+    double MsPerCall() const { return calls ? (double)mapWorkMs / (double)calls : 0.0; }
     bool Late() const { return Seconds() >= 0.5 || (!done && peak > 16); }
 };
 

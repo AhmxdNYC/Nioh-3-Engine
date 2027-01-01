@@ -50,25 +50,31 @@ int main() {
     CHECK(Distance(eye, pos, one, none) == 5000.0f && Distance(eye, pos, one, big) == 3000.0f);
     const float half[3] = {1, 1, 0.5f}, huge[3] = {0, 0, 90000}, nan[3] = {std::numeric_limits<float>::quiet_NaN(), 0, 0};
     CHECK(Distance(eye, pos, half, big) == 4000.0f && Distance(eye, pos, one, huge) == 0.0f && Distance(eye, nan, one, none) == 0.0f);
-    for (int p : {-3, -2, -1, 0, 1, 2, 3, 6, 255}) CHECK(Priority(p, 90000.0f, 777) == p);  // other kinds: untouched
-    CHECK(Priority(4, 0, 0) == 4 && Priority(5, 499, 0) == 5 && Priority(5, 500, 0) == 6 && Priority(4, 1e9f, 0) == 404);
-    CHECK(Priority(5, std::numeric_limits<float>::infinity(), 0) == 405 && Priority(5, std::numeric_limits<float>::quiet_NaN(), 0) == 5);
-    CHECK(Priority(5, 0, 10) == 15);
+    for (int p : {-3, -2, -1, 0, 1, 2, 3, 6, 255}) CHECK(Priority(p, 90000.0f) == p && Priority(p, 0.0f) == p);  // other kinds: untouched
+    CHECK(Priority(4, 0) == 3 && Priority(5, 4999) == 3 && Priority(5, 5000) == 4 && Priority(4, 9999) == 4 && Priority(5, 10000) == 5 && Priority(4, 1e9f) == 4);
+    CHECK(Priority(5, std::numeric_limits<float>::infinity()) == 5 && Priority(5, std::numeric_limits<float>::quiet_NaN()) == 5);
+    for (int p : {4, 5})
+        for (float d = 0; d < 50000; d += 100) CHECK(Priority(p, d) <= p);  // never behind where the game puts it
 
     // ---- the order: 3000 far objects asked for first, then one 8 m away; the game's sort is stable and puts the smallest first ----
     struct Req { int number, id; };
     const auto placeOf = [](bool nearFirst) {
         std::vector<Req> q;
-        for (int i = 0; i < 3000; ++i) q.push_back({nearFirst ? Priority(i % 2 ? 4 : 5, 5000.0f + i * 10, 0) : (i % 2 ? 4 : 5), i});
-        q.push_back({nearFirst ? Priority(5, 800, 0) : 5, 9999});
-        q.push_back({3, 7777});  // another kind stays in front
+        for (int i = 0; i < 3000; ++i) q.push_back({nearFirst ? Priority(i % 2 ? 4 : 5, 10000.0f + i * 10) : (i % 2 ? 4 : 5), i});
+        q.push_back({nearFirst ? Priority(5, 800) : 5, 9999});
+        q.push_back({2, 7777});  // another kind stays in front
         std::stable_sort(q.begin(), q.end(), [](const Req& a, const Req& b) { return a.number < b.number; });
         CHECK(q[0].id == 7777);
         return (int)(std::find_if(q.begin(), q.end(), [](const Req& r) { return r.id == 9999; }) - q.begin());
     };
     CHECK(placeOf(false) == 3001 && placeOf(true) == 1);
-    // 100 m away, asked for at 0 s, is not passed by a near one asked for after 20 s
-    CHECK(Priority(5, 10000, 0) <= Priority(5, 0, 20) && Priority(5, 10000, 0) > Priority(5, 0, 19));
+    // with other things asked for all the time (number 5), a far prop keeps its turn
+    {
+        std::vector<Req> q{{Priority(5, 30000), 1}};
+        for (int i = 0; i < 100; ++i) q.push_back({5, 100 + i});
+        std::stable_sort(q.begin(), q.end(), [](const Req& a, const Req& b) { return a.number < b.number; });
+        CHECK(q[0].id == 1);
+    }
 
     // ---- time from the request to the loaded object ----
     Waits w;

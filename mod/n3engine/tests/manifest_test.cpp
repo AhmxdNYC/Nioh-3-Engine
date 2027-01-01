@@ -287,15 +287,16 @@ int main() {
 
     // 2.0.28 audit #8: [Hotkey] blocks (EngineFix's Hotkeys page lists them; no tab row), lenient: a bad block is dropped
     {   const std::string t = "[Mod]\nName=HkMod\nDll=HkMod.dll\n"
-                              "[Hotkey]\nKind=key\nLabel=Open\nSection=Menu\nKey=Hotkey\nDefault=F7\nWhen=Menu.Overlay,Menu.Pad\nShift=Menu.Shift\nHelp=h.\n"
-                              "[Hotkey]\nKind=pad\nLabel=Gesture\nPad=Back + D-Up\n"
+                              "[Hotkey]\nKind=key\nLabel=Open\nSection=Menu\nKey=Hotkey\nDefault=F7\nWhen=Menu.Overlay,Menu.Pad\nShift=Menu.Shift\nWhenOff=Menu.On\nHelp=h.\n"
+                              "[Hotkey]\nKind=pad\nLabel=Gesture\nPad=Back + D-Up\nWhenOff=maybe\n"
                               "[Hotkey]\nKind=padmask\nLabel=Gate\nSection=Return\nKey=Buttons\nDefault=4096\n"
                               "[Hotkey]\nKind=pad\nLabel=No pad text\n"
                               "[Hotkey]\nKind=key\nLabel=Bad when\nSection=A\nKey=B\nWhen=NoDot\n"
                               "[Hotkey]\nKind=wheel\nLabel=Bad kind\nSection=A\nKey=B\n";
         n3m::Manifest hm; std::string he;
         const bool hok = n3m::Parse(t, hm, he);
-        CHECK(hok && hm.rows.empty() && hm.hotkeys.size() == 3 && hm.ignored.size() == 3);
+        CHECK(hok && hm.rows.empty() && hm.hotkeys.size() == 3 && hm.ignored.size() == 4);  // the 4th: WhenOff=maybe, its block stays
+        CHECK(hok && hm.hotkeys.size() == 3 && hm.hotkeys[0].whenOff == "Menu.On" && hm.hotkeys[1].whenOff.empty());
         CHECK(hok && hm.hotkeys.size() == 3 && hm.hotkeys[0].kind == n3m::kHkKey && hm.hotkeys[0].def == "F7" && hm.hotkeys[0].when.size() == 2 &&
               hm.hotkeys[0].when[1].first == "Menu" && hm.hotkeys[0].when[1].second == "Pad" && hm.hotkeys[0].shiftKey == "Shift");
         CHECK(hok && hm.hotkeys.size() == 3 && hm.hotkeys[1].kind == n3m::kHkPad && hm.hotkeys[1].pad == "Back + D-Up" && hm.hotkeys[2].kind == n3m::kHkPadMask);

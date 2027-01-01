@@ -38,6 +38,7 @@
 #include "openfiles.h"
 #include "pageload.h"
 #include "proporder.h"
+#include "propplaces.h"
 #include "readhook.h"
 #include "readprobe.h"
 #include "zinflate.h"
@@ -162,6 +163,7 @@ bool StartHooks(const ioctx::Ctx& io) {
         li.knownBuild = io.knownBuild;
         loadmem::Start(li);
     }
+    propplaces::Start(io);   // [Patches] PropPlaces (0 by default)
     proporder::Start(io);    // [Patches] NearFirst, [Profiler] PropLog (0 by default), LateLog
     openfiles::Start(io);    // [Profiler] OpenFileLog, [Patches] OpenFileLimit (0 by default), LateLog
     // Inflate patches its own call sites before LoadStats, which then leaves them alone (with LoadStats on they go through its
@@ -191,6 +193,7 @@ DWORD WINAPI Worker(void*) {
     WaitForCode(io, cap);
     if (!openfiles::Asked(io)) gamerva::QuietFile("openfiles.cpp");  // off: a missing address is no report line
     if (!proporder::Asked(io)) gamerva::QuietFile("proporder.cpp");
+    if (!propplaces::Wants(io)) gamerva::QuietFile("propplaces.cpp");
     gamerva::QuietFile("propsteps_sites.h");  // log only: without these places there are no "PropSteps:" lines, and nobody needs to know
     if (!pageload::Wants(io)) gamerva::QuietFile("pageload.cpp");
     if (!loadend::Wants(io)) gamerva::QuietFile("loadend.cpp");
@@ -202,7 +205,7 @@ DWORD WINAPI Worker(void*) {
         loadend::Start(io);     // [Patches] ShortLoadEnd (0 by default)
     }
     if (latelog::OldGame(io))
-        Log("this game version is older than 3.00.01: PageLoad, NearFirst and OpenFileLimit do nothing here, whatever they are set to, and there are "
+        Log("this game version is older than 3.00.01: PageLoad, NearFirst, PropPlaces and OpenFileLimit do nothing here, whatever they are set to, and there are "
             "no lines about late models. The game loads them its own way.");
     pageload::Start(io);  // the "Pages:" line: reads only
     WaitForEngineFix(io, cap);

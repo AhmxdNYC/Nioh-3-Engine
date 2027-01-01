@@ -99,11 +99,13 @@ float DrawReportTip(unsigned W, unsigned H);
 float DrawCornerNote(unsigned W, unsigned H, const char* text, uint32_t color) {
     char update[2048]{};
     const bool hasUpdate = updatecheck::CopyNotice(update, sizeof(update));
-    const size_t chars = hasUpdate ? std::max(strlen(text), strlen(update)) : strlen(text);
+    const char* br = strchr(text, '\n');  // a message of two lines (common/switch_note.h)
+    const size_t first = br ? (size_t)(br - text) : strlen(text), own = br ? std::max(first, strlen(br + 1)) : first;
+    const size_t chars = hasUpdate ? std::max(own, strlen(update)) : own;
     const float normalScale = std::max(1.0f, std::round(AutoScale(H) * 0.75f * 2.0f) / 2.0f);
     const float sc = std::min(normalScale, std::max(0.25f, ((float)W - 2 * osd::kCornerPx) / ((float)chars * osd::kGlyphW + 8.f)));
     const float pad = 4 * sc, lineH = (osd::kGlyphH + 2) * sc, margin = osd::kCornerPx;
-    const float w = (float)chars * osd::kGlyphW * sc + 2 * pad, h = (hasUpdate ? 2 : 1) * lineH + 2 * pad - 4 * sc;
+    const float w = (float)chars * osd::kGlyphW * sc + 2 * pad, h = ((hasUpdate ? 2 : 1) + (br ? 1 : 0)) * lineH + 2 * pad - 4 * sc;
     float y = margin;
     const osd::OverlaySettings& o = osd::Overlay();
     if (o.pos == 1 && o.fpsCounter) {
@@ -113,7 +115,13 @@ float DrawCornerNote(unsigned W, unsigned H, const char* text, uint32_t color) {
     const float x = (float)W - margin - w;
     menu_style::Panel(x, y, w, h, sc, menu_style::kPanelBgSide, 1.0f, false);  // rounded, no gold edge (#38505)
     g_cornerX = x; g_cornerY = y; g_cornerW = w; g_cornerH = h; g_cornerSc = sc;
-    osd::DrawText(x + pad, y + pad, text, color, sc);
+    if (br) {
+        char top[160];
+        snprintf(top, sizeof top, "%.*s", (int)std::min(first, sizeof top - 1), text);
+        osd::DrawText(x + pad, y + pad, top, color, sc);
+        y += lineH;
+        osd::DrawText(x + pad, y + pad, br + 1, cWhite, sc);
+    } else osd::DrawText(x + pad, y + pad, text, color, sc);
     if (hasUpdate) {
         osd::DrawText(x + pad, y + pad + lineH, update, cGold, sc);
         if (strncmp(update, "Game folder:", 12) != 0 && strncmp(update, "Nioh 3 is", 9) != 0)  // #330: the game-version note is not a link
@@ -916,7 +924,7 @@ static bool PutNavRows(P& put, Row (&body)[kBodyMax], int& nb, int& selRow, cons
             char lab[96];
             snprintf(lab, sizeof lab, "%s%s", id == g_sel ? "> " : "  ", e.action.c_str());
             put(body, nb, kBodyMax, lab, e.conflict ? "(conflict)" : "", e.key.c_str(),
-                id == g_sel ? cWhite : cGray, e.conflict ? cOrange : cYellow, id == g_sel, false);
+                id == g_sel ? cWhite : cGray, e.conflict ? cOrange : e.canon.empty() && e.modRow >= 0 ? cDim : cYellow, id == g_sel, false);
         }
         return true;
     }
@@ -1168,7 +1176,8 @@ static bool ExplainInfoRows(char (&what)[320], char (&effect)[320]) {
         if (idx >= 0 && idx < hotkeys::Count()) {
             const auto& e = hotkeys::g_entries[idx];
             snprintf(what, sizeof(what), "[%s] %s (%s). %s", e.mod.c_str(), e.action.c_str(), e.key.c_str(), e.help.c_str());
-            snprintf(effect, sizeof(effect), "%sSource: %s. Change or unbind in Nioh 3 Mod Forge -> Keybinds.",
+            if (e.modRow >= 0) snprintf(effect, sizeof(effect), "%sLeft / Right: choose a key. A / Enter: no key. With Ctrl, Shift or Alt: Hotkeys page in Mod Forge.", e.conflict ? "CONFLICT: this key is used twice. " : "");
+            else snprintf(effect, sizeof(effect), "%sSource: %s. Change or unbind in Nioh 3 Mod Forge -> Keybinds.",
                      e.conflict ? "CONFLICT: another active mod uses this same key. " : "", e.source.c_str());
         } else {
             snprintf(what, sizeof(what), "Active hotkeys across all enabled mods.");
@@ -1235,7 +1244,8 @@ static bool ExplainInfoRows(char (&what)[320], char (&effect)[320]) {
         snprintf(effect, sizeof(effect), "Same as 'Restore Vanilla Game'. Mod stays on until you quit.");
     } else if (g_sel == kReportRow) {
         snprintf(what, sizeof(what), "%s", !reports::Ready() ? reports::kMissing : reports::ShareData() ? g_reportNote : "Sending needs 'Share data' ON (its row is on this page). It is off by default.");
-        snprintf(effect, sizeof(effect), "A / Enter opens a text box (keyboard, controller key grid or Steam keyboard). A copy stays in Nioh3Reports beside the mod.");
+        snprintf(effect, sizeof(effect), "A / Enter opens a text box (keyboard, controller key grid or Steam keyboard).%s",
+                 reports::Ready() && reports::ShareData() ? " A copy stays in Nioh3Reports beside the mod." : "");
     } else return false;
     return true;
 }

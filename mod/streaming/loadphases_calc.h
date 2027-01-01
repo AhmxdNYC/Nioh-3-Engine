@@ -40,12 +40,17 @@ inline const char* TravelStep(uint32_t n) {
     }
 }
 
+inline bool MissionRuns(uint32_t step) { return step >= 1 && step <= 15; }
+inline bool TravelRuns(uint32_t step) { return step >= 2 && step <= 7; }
+// A load runs: its flag, or the steps before and after it, with the picture still dark
+inline bool Dark(bool flag, uint32_t mission, uint32_t travel) { return flag || MissionRuns(mission) || TravelRuns(travel); }
+
 inline Kind Classify(const Sample& s, char* out, size_t cap) {
-    if (s.mission >= 1 && s.mission <= 15) {
+    if (MissionRuns(s.mission)) {
         std::snprintf(out, cap, "mission %u (%s)", s.mission, MissionStep(s.mission));
         return s.mission >= 12 && s.mission <= 14 ? Kind::kPlayer : Kind::kWork;
     }
-    if (s.travel >= 2 && s.travel <= 7) {
+    if (TravelRuns(s.travel)) {
         std::snprintf(out, cap, "travel %u (%s)", s.travel, TravelStep(s.travel));
         return Kind::kWork;
     }
