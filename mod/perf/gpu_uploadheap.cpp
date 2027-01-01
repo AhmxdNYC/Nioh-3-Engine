@@ -18,6 +18,7 @@
 #include "gpuclass.h"
 #include "gpu_uploadheap.h"
 #include "gpu_uploadheap_live.h"
+#include "startwatch.h"
 
 namespace gpu_uploadheap {
 namespace {
@@ -48,6 +49,7 @@ constexpr uint64_t kProbeSizeBytes     = 64ull * 1024ull;
 // ID3D12Device vtable slots (single-inheritance base ID3D12Device)
 constexpr int kSlotCreateCommittedResource = 27;  // offset 0xD8
 constexpr int kSlotCreateHeap              = 28;  // offset 0xE0
+constexpr uint64_t kBigMove                = 256ull * kMB;  // the game's one large upload heap: the card's memory is noted around it
 constexpr int kMaxHookedVtables            = 4;
 
 enum class Mode : LONG {
@@ -93,6 +95,11 @@ int g_numVtables = 0;
 // Re-entrancy guards (per thread)
 thread_local bool t_inProbe = false;
 thread_local bool t_inFallback = false;
+thread_local int t_depth = 0;  // Streamline's device calls the real one, and both are hooked: a failure is noted once, by the outer call
+struct Outer {
+    const bool first = t_depth++ == 0;
+    ~Outer() { --t_depth; }
+};
 
 // Statistics (lock-free atomics)
 volatile LONG64 g_uploadHeapsSeen      = 0;
@@ -109,6 +116,7 @@ volatile LONG64 g_fallbacks            = 0;
 volatile LONG   g_fallbackLogCount     = 0;
 volatile LONG   g_capLogOnce           = 0;
 volatile LONG   g_budgetLogCount       = 0;
+volatile LONG   g_stopped              = 0;  // a moved request failed: nothing more is moved in this session
 
 #define ULOG(...)                      \
     do {                               \
@@ -524,8 +532,18 @@ D3D12_HEAP_PROPERTIES MakePromotedProps(const D3D12_HEAP_PROPERTIES& orig, Mode 
     return p;
 }
 
+bool LocalMemory(DXGI_QUERY_VIDEO_MEMORY_INFO& vmi) {
+    IDXGIAdapter3* a3 = g_adapter;
+    return a3 && SUCCEEDED(a3->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &vmi));
+}
+
+// A moved request failed, whatever the budget said: the card or its driver is out of room for these. The rest stays as the game asks.
+void StopMoving() {
+    if (InterlockedExchange(&g_stopped, 1) == 0) ULOG("GPUUP: a moved request failed - the game's requests stay as they are for the rest of this session");
+}
+
 bool CheckBudgetAndCap(uint64_t allocBytes) {
-    if (allocBytes == 0) return false;
+    if (allocBytes == 0 || g_stopped) return false;
 
     const uint64_t alreadyPromoted = static_cast<uint64_t>(InterlockedCompareExchange64(&g_promotedTotalBytes, 0, 0));
     if (allocBytes > g_maxBytes || alreadyPromoted + allocBytes > g_maxBytes) {
@@ -540,11 +558,8 @@ bool CheckBudgetAndCap(uint64_t allocBytes) {
         return false;
     }
 
-    IDXGIAdapter3* a3 = g_adapter;
-    if (!a3) return false;
-
     DXGI_QUERY_VIDEO_MEMORY_INFO vmi{};
-    if (FAILED(a3->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &vmi))) {
+    if (!LocalMemory(vmi)) {
         InterlockedIncrement64(&g_skippedBudget);
         return false;
     }
@@ -564,24 +579,36 @@ bool CheckBudgetAndCap(uint64_t allocBytes) {
     return true;
 }
 
+const char* ResName(const D3D12_RESOURCE_DESC& d) { return d.Dimension == D3D12_RESOURCE_DIMENSION_BUFFER ? "Buffer" : "Texture"; }
+uint64_t ResBytes(const D3D12_RESOURCE_DESC& d) {  // a texture: at 4 bytes a pixel, without its smaller levels
+    return d.Dimension == D3D12_RESOURCE_DIMENSION_BUFFER ? d.Width : d.Width * d.Height * d.DepthOrArraySize * 4;
+}
+
 // ---- ID3D12Device vtable hooks (per-vtable template dispatch so up to 4 distinct vtables chain cleanly) --------
 template <int Slot>
 HRESULT STDMETHODCALLTYPE HkCreateHeap(ID3D12Device* dev, const D3D12_HEAP_DESC* pDesc, REFIID riid, void** ppvHeap) {
     const CreateHeapFn orig = g_vtables[Slot].origHeap;
     const Mode mode = static_cast<Mode>(g_mode);
+    const Outer outer;
 
     if (t_inProbe || t_inFallback ||
         (mode != Mode::GpuUploadHeap && mode != Mode::CustomWriteCombineL1) ||
         !pDesc || !ppvHeap || pDesc->Properties.Type != D3D12_HEAP_TYPE_UPLOAD) {
-        return orig(dev, pDesc, riid, ppvHeap);
+        const HRESULT hr = orig(dev, pDesc, riid, ppvHeap);
+        if (outer.first && FAILED(hr) && pDesc && !t_inProbe) startwatch::AllocFailed(dev, "CreateHeap", "stock", pDesc->SizeInBytes, pDesc->Properties.Type, pDesc->Flags, hr);
+        return hr;
     }
 
     InterlockedIncrement64(&g_uploadHeapsSeen);
     const uint64_t allocBytes = pDesc->SizeInBytes;
 
     if (!CheckBudgetAndCap(allocBytes)) {
-        return orig(dev, pDesc, riid, ppvHeap);
+        const HRESULT hr = orig(dev, pDesc, riid, ppvHeap);
+        if (outer.first && FAILED(hr)) startwatch::AllocFailed(dev, "CreateHeap", "stock", allocBytes, pDesc->Properties.Type, pDesc->Flags, hr);
+        return hr;
     }
+    DXGI_QUERY_VIDEO_MEMORY_INFO before{}, after{};
+    const bool big = allocBytes >= kBigMove && LocalMemory(before);
 
     D3D12_HEAP_DESC promoted = *pDesc;
     promoted.Properties = MakePromotedProps(pDesc->Properties, mode);
@@ -596,6 +623,7 @@ HRESULT STDMETHODCALLTYPE HkCreateHeap(ID3D12Device* dev, const D3D12_HEAP_DESC*
                  static_cast<double>(allocBytes) / static_cast<double>(kMB),
                  static_cast<unsigned>(pDesc->Flags), ModeName(mode));
         }
+        if (big && LocalMemory(after)) startwatch::BigMove(allocBytes, after.Budget, before.CurrentUsage, after.CurrentUsage);
         return hr;
     }
 
@@ -606,9 +634,13 @@ HRESULT STDMETHODCALLTYPE HkCreateHeap(ID3D12Device* dev, const D3D12_HEAP_DESC*
              static_cast<double>(allocBytes) / static_cast<double>(kMB),
              static_cast<unsigned>(pDesc->Flags), static_cast<unsigned long>(hr));
     }
+    if (outer.first) startwatch::AllocFailed(dev, "CreateHeap", "moved", allocBytes, promoted.Properties.Type, pDesc->Flags, hr);
+    StopMoving();
     t_inFallback = true;
     hr = orig(dev, pDesc, riid, ppvHeap);
     t_inFallback = false;
+    if (outer.first && FAILED(hr)) startwatch::AllocFailed(dev, "CreateHeap", "stock", allocBytes, pDesc->Properties.Type, pDesc->Flags, hr);
+    if (SUCCEEDED(hr)) ULOG("GPUUP: the same heap as the game asked for it: made");
     return hr;
 }
 
@@ -620,6 +652,7 @@ HRESULT STDMETHODCALLTYPE HkCreateCommitted(ID3D12Device* dev, const D3D12_HEAP_
                                             REFIID riidResource, void** ppvResource) {
     const CreateCommittedFn orig = g_vtables[Slot].origCommitted;
     const Mode mode = static_cast<Mode>(g_mode);
+    const Outer outer;
 
     // Strictly buffers on D3D12_HEAP_TYPE_UPLOAD only; READBACK (3), DEFAULT (1), CUSTOM (4), and textures untouched.
     if (t_inProbe || t_inFallback ||
@@ -628,14 +661,18 @@ HRESULT STDMETHODCALLTYPE HkCreateCommitted(ID3D12Device* dev, const D3D12_HEAP_
         pHeapProps->Type != D3D12_HEAP_TYPE_UPLOAD ||
         pResDesc->Dimension != D3D12_RESOURCE_DIMENSION_BUFFER ||
         pResDesc->Width == 0) {
-        return orig(dev, pHeapProps, heapFlags, pResDesc, initialState, pOptimizedClearValue, riidResource, ppvResource);
+        const HRESULT hr = orig(dev, pHeapProps, heapFlags, pResDesc, initialState, pOptimizedClearValue, riidResource, ppvResource);
+        if (outer.first && FAILED(hr) && pHeapProps && pResDesc && !t_inProbe) startwatch::AllocFailed(dev, ResName(*pResDesc), "stock", ResBytes(*pResDesc), pHeapProps->Type, heapFlags, hr);
+        return hr;
     }
 
     InterlockedIncrement64(&g_uploadComSeen);
     const uint64_t allocBytes = (pResDesc->Width + 65535ull) & ~65535ull;  // D3D12 64 KB buffer page granularity
 
     if (!CheckBudgetAndCap(allocBytes)) {
-        return orig(dev, pHeapProps, heapFlags, pResDesc, initialState, pOptimizedClearValue, riidResource, ppvResource);
+        const HRESULT hr = orig(dev, pHeapProps, heapFlags, pResDesc, initialState, pOptimizedClearValue, riidResource, ppvResource);
+        if (outer.first && FAILED(hr)) startwatch::AllocFailed(dev, ResName(*pResDesc), "stock", allocBytes, pHeapProps->Type, heapFlags, hr);
+        return hr;
     }
 
     const D3D12_HEAP_PROPERTIES promotedProps = MakePromotedProps(*pHeapProps, mode);
@@ -655,9 +692,13 @@ HRESULT STDMETHODCALLTYPE HkCreateCommitted(ID3D12Device* dev, const D3D12_HEAP_
              static_cast<double>(allocBytes) / static_cast<double>(kMB),
              static_cast<unsigned>(heapFlags), static_cast<unsigned>(initialState), static_cast<unsigned long>(hr));
     }
+    if (outer.first) startwatch::AllocFailed(dev, ResName(*pResDesc), "moved", allocBytes, promotedProps.Type, heapFlags, hr);
+    StopMoving();
     t_inFallback = true;
     hr = orig(dev, pHeapProps, heapFlags, pResDesc, initialState, pOptimizedClearValue, riidResource, ppvResource);
     t_inFallback = false;
+    if (outer.first && FAILED(hr)) startwatch::AllocFailed(dev, ResName(*pResDesc), "stock", allocBytes, pHeapProps->Type, heapFlags, hr);
+    if (SUCCEEDED(hr)) ULOG("GPUUP: the same buffer as the game asked for it: made");
     return hr;
 }
 
@@ -684,7 +725,8 @@ CreateHeapFn HeapThunkFor(int slot) {
 // ---- D3D12CreateDevice IAT hook --------------------------------------------------------------------------------
 HRESULT WINAPI HkCreateDevice(IUnknown* pAdapter, D3D_FEATURE_LEVEL minFL, REFIID riid, void** ppDevice) {
     const HRESULT hr = g_origCreateDevice(pAdapter, minFL, riid, ppDevice);
-    if (SUCCEEDED(hr) && ppDevice && *ppDevice && g_enabled) {
+    if (ppDevice) startwatch::DeviceCreated(g_base, hr, g_log);  // without it: a question whether a device could be made
+    if (SUCCEEDED(hr) && ppDevice && *ppDevice) {
         ID3D12Device* qiDev = nullptr;
         if (SUCCEEDED(static_cast<IUnknown*>(*ppDevice)->QueryInterface(__uuidof(ID3D12Device),
                                                                         reinterpret_cast<void**>(&qiDev))) &&
@@ -822,7 +864,7 @@ void Init(bool enable, int maxMb, LogFn log) {
 }
 
 void HookDevice(ID3D12Device* dev) {
-    if (!dev || !g_enabled) return;
+    if (!dev) return;
 
     void** vt = nullptr;
     if (!ReadVtable(dev, &vt)) return;
@@ -830,11 +872,8 @@ void HookDevice(ID3D12Device* dev) {
     AcquireSRWLockExclusive(&g_lock);
 
     // 1) Probe once on the first discrete device BEFORE patching its vtable (zero recursion).
-    const Mode mode = ProbeDeviceLocked(dev);
-    if (mode != Mode::GpuUploadHeap && mode != Mode::CustomWriteCombineL1) {
-        ReleaseSRWLockExclusive(&g_lock);
-        return;
-    }
+    // Not a card for it, or switched off: the same hooks, which then only note requests that fail.
+    const Mode mode = g_enabled ? ProbeDeviceLocked(dev) : Mode::Disabled;
 
     // 2) Idempotency: check if this vtable is already hooked.
     for (int i = 0; i < g_numVtables; ++i) {
@@ -880,7 +919,7 @@ void HookDevice(ID3D12Device* dev) {
 }
 
 void BootInit(uint8_t* base, size_t imageSize) {
-    if (!g_enabled || !base) return;
+    if (!base) return;
 
     if (DetectWine()) {
         AcquireSRWLockExclusive(&g_lock);

@@ -568,13 +568,21 @@ namespace Shrine {
                 Check(renameBoxes.Count == 1, "Rename in a mod's menu opens the inline text box");
             }
 
-            // Crash detection & recovery banner + ShareDiagnosticData toggle
-            Check(desktop.ShareDiagnosticData, "ShareDiagnosticData defaults to true");
-            Click(desktop.Find<Button>("ToolsDataSharingBtn"));
-            Check(!desktop.ShareDiagnosticData && !ForgePrefs.Load(settingsFile).ShareDiagnosticData,
-                "ToolsDataSharingBtn toggles ShareDiagnosticData off and persists");
-            Click(desktop.Find<Button>("ToolsDataSharingBtn"));
-            Check(desktop.ShareDiagnosticData, "ToolsDataSharingBtn toggles ShareDiagnosticData back on");
+            // Share data is the game's own value, in the ini of the Reports tool: off until the player says yes, nothing to switch without the tool
+            var shareButton = desktop.Find<Button>("ToolsDataSharingBtn");
+            Click(shareButton);
+            Check(!desktop.ShareDiagnosticData && (string)shareButton.Content == "Off", "without the Reports tool ToolsDataSharingBtn stays off");
+            string reportsDir = Path.Combine(folder, "Mods", "Tools", "Reports"), reportsIni = Path.Combine(reportsDir, "Nioh3Reports.ini");
+            Directory.CreateDirectory(reportsDir);
+            File.WriteAllText(reportsIni, "[Report]\r\nShareData=0\r\n", new UTF8Encoding(false));
+            Check(!desktop.ShareDiagnosticData, "Share data is off until the player says yes");
+            Click(shareButton);
+            Check(desktop.ShareDiagnosticData && (string)shareButton.Content == "On" && File.ReadAllText(reportsIni).Contains("ShareData=1"),
+                "ToolsDataSharingBtn turns Share data on, in the file the game reads");
+            Click(shareButton);
+            Check(!desktop.ShareDiagnosticData && (string)shareButton.Content == "Off" && File.ReadAllText(reportsIni).Contains("ShareData=0"),
+                "ToolsDataSharingBtn turns it off again, in the same file");
+            Directory.Delete(Path.Combine(folder, "Mods"), true);
 
             desktop.HandleCaughtCrash(new InvalidOperationException("Simulated test crash in " + Home + "SecretPlayer\\Nioh3"));
             var loadedCrash = CrashGuard.LoadPendingCrash(settingsFile);

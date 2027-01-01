@@ -10,6 +10,7 @@ inline bool Ready(const Sample& s) { return titlegate::MenuIdle(s) && !s.loading
 void Configure(uint8_t* base,bool known,const wchar_t* ini,void (*log)(const char*,...));
 void Poll();
 bool Allowed();
+const char* Blocked();  // why no title screen can unlock the save actions this session; nullptr: one can
 bool ActionAllowed(const char* action);
 bool Queue(int slot,bool backup);
 constexpr int kMaxSlots=64;

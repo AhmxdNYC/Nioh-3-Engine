@@ -26,6 +26,7 @@ N3Pk g_kit;
 std::string g_name;      // the save picked on the first page
 int g_confirm = 0;       // row id waiting for its second press
 uint64_t g_confirmAt = 0;
+bool g_away = false;     // the page was shown away from the title: the list is read again when the title is there
 
 struct Guard {
     Guard() { AcquireSRWLockExclusive(&g_lock); }
@@ -36,6 +37,9 @@ bool On() { return !g_on || *g_on != 0; }
 bool Armed(int id) { return g_confirm == id && Now() - g_confirmAt < kConfirmMs; }
 void Arm(int id) { g_confirm = id; g_confirmAt = Now(); }
 
+// Nothing can be done now: no row, one line, no help.
+bool Away() { return !savefiles::Pending() && !savefiles::Allowed(); }
+
 // ---- help: what the row does, then how it applies
 struct Help { char what[240], effect[112]; };
 Help HelpFor(int id) {
@@ -45,8 +49,8 @@ Help HelpFor(int id) {
         snprintf(h.effect, sizeof h.effect, "Settings keep their current values when you change pages.");
         return h;
     }
-    snprintf(h.what, sizeof h.what, "%s", savefiles::Pending() ? "Cancel stops the pending save operation."
-             : !savefiles::Allowed() ? "Return to the title screen to manage saves; no game restart needed." : savefiles::Note());
+    if (Away()) return h;
+    snprintf(h.what, sizeof h.what, "%s", savefiles::Pending() ? "Cancel stops the pending save operation." : savefiles::Note());
     snprintf(h.effect, sizeof h.effect, "%s", g_confirm && Now() - g_confirmAt < kConfirmMs
              ? "Press again to confirm. Then close this menu and Quit the game normally."
              : "Live import refreshes the title now. Switch after Quit waits for normal exit.");
@@ -91,7 +95,7 @@ NoteList g_notes{};
 // The notes under the list. They start after the " " line (N3PG_CAP_NOTES).
 void Tail(N3Pk* k, int page, N3PkSink* s) {
     Line(s, kWhite, " ");
-    if (page == kFiles) Line(s, kCyan, "Choose save data  ([x] = in use)");
+    if (page == kFiles && !Away()) Line(s, kCyan, "Choose save data  ([x] = in use)");
     if (page == kSelected && !g_name.empty()) Line(s, kCyan, g_name.c_str());
     NoteList run{};
     Running(run);
@@ -110,6 +114,8 @@ void Tail(N3Pk* k, int page, N3PkSink* s) {
 void Rows(N3Pk* k, int page, N3PkSink* s) {
     Guard g;
     n3pk_title(s, "%s", page == kSelected ? "Selected save" : "Save files");
+    if (Away()) { g_away = true; g_confirm = 0; }  // a first press does not wait for the next title
+    else if (g_away && !savefiles::Pending()) { g_away = false; savefiles::RefreshSlots(); }
     if (savefiles::Pending()) {
         Row(s, kCancel, "Cancel queued save", "A: select");
     } else if (savefiles::Allowed()) {
@@ -128,7 +134,8 @@ void Rows(N3Pk* k, int page, N3PkSink* s) {
             if (savefiles::LiveAvailable()) Row(s, kLive, "Import now, refresh title", "A: select");
         }
     } else {
-        Line(s, kWhite, "Return to the title screen to manage saves; no game restart needed.");
+        const char* why = savefiles::Blocked();
+        Line(s, kWhite, why ? why : "Go back to the title screen to manage your saves.");
     }
     if (page == kSelected) {
         const bool here = k->depth > 0 && k->sel[k->depth - 1] == kBack;
@@ -184,7 +191,7 @@ void Entered() {
     if (!savefiles::Pending() && !savefiles::ActionAllowed("open-menu")) return;
     g_confirm = 0;
     g_name.clear();
-    if (!savefiles::Pending()) savefiles::RefreshSlots();
+    if (!savefiles::Pending()) { g_away = false; savefiles::RefreshSlots(); }
 }
 
 // ---- the provider: page_kit.h, plus "off = unavailable" and the slot list read again each time the tab is entered
@@ -235,7 +242,6 @@ void UpdateNotes() {
     g_notes = now;
     ReleaseSRWLockExclusive(&g_noteLock);
 }
-bool Wanted() { return savefiles::Pending() || savefiles::Allowed(); }
 void CloseMenu() {
     AcquireSRWLockExclusive(&g_kit.lock);
     // also when the player went to another tab: the menu host closes the menu for a page that is not on screen, once per request

@@ -79,8 +79,10 @@ public sealed class MadeUpGame : IDisposable {
 
     void Saves() {
         const string Account = "10000000000000001";
-        foreach (var (slot, file, kb) in new[] { ("SAVEDATA00", "SAVEDATA.BIN", 840), ("SAVEDATA01", "SAVEDATA.BIN", 610), ("SYSTEMSAVEDATA00", "SYSTEMSAVEDATA.BIN", 24), ("RECENT_BACKUP_03", "SAVEDATA.BIN", 838) })
+        foreach (var (slot, file, kb) in new[] { ("SAVEDATA00", "SAVEDATA.BIN", 840), ("SAVEDATA00", "BACKUP.BIN", 840), ("SAVEDATA01", "SAVEDATA.BIN", 610), ("SYSTEMSAVEDATA00", "SAVEDATA.BIN", 24), ("RECENT_BACKUP_03", "SAVEDATA.BIN", 838) })
             Put(Path.Combine(SaveRoot, Account, slot, file), Save("live " + slot, kb));
+        Text(Path.Combine(SaveLibrary, "sandbox.json"), "{\"format\": \"NIOH3_COPY_SANDBOX_V1\"}");
+        foreach (string folder in new[] { "current", "transactions" }) Directory.CreateDirectory(Path.Combine(SaveLibrary, folder));
         Text(Path.Combine(SaveLibrary, "active.txt"), "Main story");
         foreach (var (name, kb) in new[] { ("Main story", 840), ("Ninja build", 700) }) {
             string file = "Savedata/" + Account + "/SAVEDATA00/SAVEDATA.BIN";

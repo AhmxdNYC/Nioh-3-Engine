@@ -118,6 +118,8 @@ def publish_step(o, out: Path) -> None:
     if o.publish:  # the real run has every guard of the dry run (source guard, launch gate) before its first upload
         if pg.main(args):
             raise SystemExit("publish failed: the release stays an unpublished draft; rerun publish_github.py with --resume")
+        fastrel.record_source("v" + o.version)
+        print(f"{fastrel.SOURCES.name}: v{o.version} is this commit. Commit that file: the next release is compared with it")
         return
     # --bench: the public source is only pushed for a real release; the bench reports that guard and times the rest
     if pg.main(args + ["--dry-run"] + (["--source-pending"] if o.bench else [])):

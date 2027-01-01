@@ -253,7 +253,7 @@ void InitDevice(const wchar_t* ini) {
     const bool gpuUpEnable = patchdef::SecIniInt(L"Patches", L"GpuUploadHeap", 1, ini) != 0;
     const int gpuUpMaxMb = (int)GetPrivateProfileIntW(L"Tuning", L"GpuUploadHeap_MaxMB", 0, ini);
     gpu_uploadheap::Init(gpuUpEnable, gpuUpMaxMb, &Log);
-    if (gpuUpEnable) gpu_uploadheap::BootInit(g_base, 0);
+    gpu_uploadheap::BootInit(g_base, 0);  // switched off it still notes what fails while the game starts
     dxb::Init(dxb::Config::FromIni(ini), &Log);
 }
 

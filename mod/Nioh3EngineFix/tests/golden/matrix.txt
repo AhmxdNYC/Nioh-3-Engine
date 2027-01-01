@@ -550,10 +550,7 @@ log - [info][core] done: 85 group(s) applied, 0 skipped. Patches live until the 
 log + [info][core] done: 84 group(s) applied, 0 skipped. Patches live until the game exits (nothing is written to disk).
 
 ## Patches.GpuUploadHeap = 0
-write:+3BF0E18  changed
-order  changed
 log - [info][fps] GPUUP: enabled ([Patches] GpuUploadHeap = 1, MaxMB = auto)
-log - [info][fps] GPUUP: D3D12CreateDevice IAT hooked via PE import scan (RVA 0x3BF0E18, import from Nioh3EngineFix.asi)
 
 ## Patches.HV = 0
 group:HV  gone

@@ -53,6 +53,16 @@ static std::string N(const std::wstring& w) { std::string s; for (wchar_t c : w)
 int wmain(int argc, wchar_t** argv) {
     if (argc < 2) { fprintf(stderr, "usage: savelib_harness <save root copy> [<library copy> <slot>] [<dump dir>]\n"); return 2; }
     savelib::SetSettleMs(200);
+    if (argc >= 5 && !wcscmp(argv[1], L"--library")) {  // test_forge_library.py: <made-up save root> <library> <slot to verify, "-": none> [<slot to import>]
+        CHECK(savelib::RunBootstrap(argv[3], argv[2]));
+        printf("library: %s\n", savelib::LastResult());
+        if (wcscmp(argv[4], L"-")) CHECK(savelib::VerifySlot(argv[3], N(argv[4])));
+        if (argc == 6) {
+            CHECK(savelib::RunLiveImport(argv[3], argv[2], N(argv[5]), L"live-forge", true, &Gate));
+            printf("import: %s\n", savelib::LastResult());
+        }
+        return fails ? 1 : 0;
+    }
     wchar_t tmp[MAX_PATH]; GetTempPathW(MAX_PATH, tmp);
     const std::wstring work = std::wstring(tmp) + L"n3savelib-" + std::to_wstring(GetCurrentProcessId());
     CreateDirectoryW(work.c_str(), nullptr);

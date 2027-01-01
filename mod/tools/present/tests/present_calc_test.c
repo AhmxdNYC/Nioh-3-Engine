@@ -52,6 +52,9 @@ static void Plans(void) {
     CHECK(PrPlan(&in) == (PR_PLAN_COUNT | PR_PLAN_STAGES));  // nested, but the proxy call did not run the stages
     in.proxy_ticked = 1;
     CHECK(PrPlan(&in) == PR_PLAN_COUNT);
+    in.proxy_undrawn = 1;
+    CHECK(PrPlan(&in) == (PR_PLAN_COUNT | PR_PLAN_INLINE_DRAW));  // the presenter draws the others, this one would have nothing
+    in.proxy_undrawn = 0;
     in.in_proxy = 0;
     in.role = N3PR_FF_FSR;
     in.proxy_tick = in.now - 5000001;
@@ -185,6 +188,7 @@ static void Feeds(void) {
     CHECK(w.fed == 3);
 }
 // #154769: with frame generation at the 60 cap on a handheld the game's thread presents only to the proxy
+static double g_shownRate;  // the proxy's own count, frames/s
 static N3PrRates Rate(double game, double fsr, double proxy, double hi, double lo, int32_t chains, double ticks, int32_t recent, int32_t was) {
     N3PrRates r = {0};
     r.game_thread = game;
@@ -193,7 +197,7 @@ static N3PrRates Rate(double game, double fsr, double proxy, double hi, double l
     r.chains = chains;
     r.ticks = ticks;
     r.presenter_recent = recent;
-    PrRatesPick(&r, hi, lo, was);
+    PrRatesPick(&r, hi, lo, g_shownRate, was);
     return r;
 }
 static void Rates(void) {
@@ -211,6 +215,35 @@ static void Rates(void) {
     CHECK(r.rendered == 50 && !r.active);
     r = Rate(40, 0, 0, 80, 40, 2, 40, 0, 0);  // two swapchains: the quieter one is the game's
     CHECK(r.rendered == 40 && r.active);
+    g_shownRate = 166;  // XeSS-FG: no FidelityFX presenter, the proxy's own count has the generated frames
+    r = Rate(0, 0, 83, 0, 0, 0, 60, 0, 0);  // behind Streamline: no hook sees what it presents
+    CHECK(r.rendered == 83 && r.displayed == 166 && r.ratio == 2 && r.active);
+    r = Rate(166, 0, 83, 166, 166, 1, 60, 0, 0);  // both kinds seen, as the game's
+    CHECK(r.rendered == 83 && r.displayed == 166 && r.active);
+    r = Rate(83, 83, 83, 166, 166, 1, 60, 1, 0);  // one kind on its presenter: not 83 -> 83
+    CHECK(r.rendered == 83 && r.displayed == 166 && r.active);
+    g_shownRate = 83;  // a menu: nothing is generated
+    CHECK(!Rate(0, 0, 83, 0, 0, 0, 60, 0, 1).active && !Rate(83, 83, 83, 83, 83, 1, 60, 1, 1).active);
+    g_shownRate = 0;
+}
+static void ShownCount(void) {  // the proxy's count over a window
+    static int chain, other;
+    PrWindow w = {0};
+    PrCounts c = {0};
+    N3PrRates r = {0};
+    c.shown_sc = &chain;
+    c.shown = 0xFFFFFFF0u;
+    CHECK(!PrWindowStep(&w, &c, 1, 1000, 0, 0, 0, &r));
+    c.proxy += 40;
+    c.shown += 80;  // past 32 bits
+    CHECK(PrWindowStep(&w, &c, 501, 1000, 0, 0, 0, &r) && r.rendered == 80 && r.displayed == 160 && r.active);
+    c.proxy += 40;
+    c.shown = 3;  // it began again
+    CHECK(PrWindowStep(&w, &c, 1001, 1000, 0, 0, 0, &r) && r.rendered == 80 && r.displayed == 80 && !r.active);
+    c.proxy += 40;
+    c.shown += 80;
+    c.shown_sc = &other;  // another swapchain
+    CHECK(PrWindowStep(&w, &c, 1501, 1000, 0, 0, 0, &r) && !r.active);
 }
 
 static int EclCall(const char* bytes, int n) {  // the return address is right behind them
@@ -250,6 +283,16 @@ static void Searches(void) {
     CHECK(PrSearchDue(&s, 1, 0, 0) && !PrSearchDue(&s, 1, 0, 100));
 }
 
+static void Movable(void) {
+    // Present of DXGI, Windows 11: mov [rsp+10h],rbx; mov [rsp+18h],rsi; push rbp / rdi / r14; lea rbp,[rsp-70h]; sub rsp,170h; mov rax,[rip+..]
+    static const uint8_t p[40] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x55, 0x57, 0x41, 0x56, 0x48, 0x8D, 0x6C, 0x24, 0x90,
+                                  0x48, 0x81, 0xEC, 0x70, 1, 0, 0, 0x48, 0x8B, 0x05, 0xEF, 0x98, 0x10, 0, 0x48, 0x33, 0xC4};
+    static const uint8_t jump[40] = {0xE9, 1, 2, 3, 4};
+    CHECK(PrMovableLen(p, 40, 5) == 5 && PrMovableLen(p, 40, 6) == 10 && PrMovableLen(p, 40, 14) == 14 && PrMovableLen(p, 40, 15) == 19);
+    CHECK(PrMovableLen(p, 40, 26) == 26 && PrMovableLen(p, 40, 27) == 0);  // never an address relative to RIP
+    CHECK(PrMovableLen(jump, 40, 5) == 0 && PrMovableLen(p, 10, 10) == 0);
+}
+
 int main(void) {
     PrTable t = {0};
     int32_t o[PR_SLOTS];
@@ -272,9 +315,11 @@ int main(void) {
     Loops();
     Feeds();
     Rates();
+    ShownCount();
     Sites();
     LateTicks();
     Searches();
+    Movable();
     printf("present_calc_test: %d checks, %d failed\n", g_n, g_fail);
     return g_fail != 0;
 }

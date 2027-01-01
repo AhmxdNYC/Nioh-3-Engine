@@ -35,23 +35,35 @@ inline int Others(const Tables& t, int open) {
     return n > 0 ? n : 0;
 }
 
-enum class Verdict { kWait, kStay, kOn, kKeep, kBack };
+enum class Verdict { kWait, kStay, kOn, kKeep, kLower, kBack };
 
-// The higher limit goes in once, when the tables hold limit + the most others seen + the margin, and goes back to 64 for the rest of
-// the session as soon as fewer than half the margin is free. Unreadable tables = no room.
+// The highest limit up to `want` that the tables hold beside the most others seen and the margin; 0 = not even one more than the game's 64.
+inline uint32_t Fit(uint32_t want, const Tables& t, int othersPeak) {
+    const int room = t.ok ? Size(t) - othersPeak - kMargin : 0;
+    const uint32_t n = room <= 0 ? 0u : (uint32_t)room < want ? (uint32_t)room : want;
+    return n > kStockCap ? n : 0u;
+}
+
+// The higher limit goes in once, as high as fits. As soon as fewer than half the margin is free it goes down to what still fits beside the
+// others now, and back to 64 for the rest of the session when nothing above 64 does. Unreadable tables = no room.
 struct Gate {
     uint32_t want = 0;  // WantedLimit; 0 = never
+    uint32_t limit = 0;  // in force while on
     int ticks = 0, othersPeak = 0;
     bool on = false, done = false;
-    bool Room(const Tables& t) const { return t.ok && Size(t) >= (int)want + othersPeak + kMargin; }
     Verdict Tick(const Tables& t, int open) {
         if (!want || done) return Verdict::kStay;
-        if (t.ok && !on) {
+        if (t.ok) {
             const int o = Others(t, open);
             if (o > othersPeak) othersPeak = o;
         }
         if (on) {
             if (t.ok && Size(t) - Used(t) >= kMargin / 2) return Verdict::kKeep;
+            const uint32_t n = Fit(limit - 1, t, othersPeak);
+            if (n) {
+                limit = n;
+                return Verdict::kLower;
+            }
             on = false;
             done = true;
             return Verdict::kBack;
@@ -61,7 +73,7 @@ struct Gate {
             return Verdict::kWait;
         }
         if (t.ok && ++ticks < kSettleTicks) return Verdict::kWait;
-        if (Room(t)) {
+        if ((limit = Fit(want, t, othersPeak)) != 0) {
             on = true;
             return Verdict::kOn;
         }

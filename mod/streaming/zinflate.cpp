@@ -166,7 +166,7 @@ bool WrapCSumCallOk() {
 // (~50 ns against ~20-60 us of inflate). One "Inflate: N s since the last line" line at most every kStatsSec while >= kStatsMinChunks
 // chunks came in since the last one (a level load gives one line per ~10 s of it; idle streaming stays quiet). The logger is
 // whichever decoding thread wins the CAS on g_stLastQpc; the others skip, so a line costs no decoding thread a wait.
-constexpr double kStatsSec = 10.0;
+constexpr double kStatsSec = 30.0;  // like the other lines: a report has room for only a few of this log's newest lines
 constexpr uint64_t kStatsMinChunks = 500;
 std::atomic<uint64_t> g_stChunks{0}, g_stBytes{0}, g_stTicks{0};
 std::atomic<uint64_t> g_stLastQpc{0};

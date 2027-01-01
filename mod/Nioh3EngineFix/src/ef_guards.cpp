@@ -152,10 +152,13 @@ void StartBootnotice(const Ctx& c) { bootnotice::Start(Info<bootnotice::StartInf
 
 }  // namespace
 
-void Start(const Ctx& c) {
-    StartUnfocused(c);
+void StartPads(const Ctx& c) {
     StartPadguard(c);
     StartPadmaplock(c);
+}
+
+void Start(const Ctx& c) {
+    StartUnfocused(c);
     StartAichainguard(c);
     StartCharhelp(c);
     StartMotionguard(c);

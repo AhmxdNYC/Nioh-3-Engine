@@ -56,7 +56,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 PY = sys.executable
-PUBLIC_REPO = "AhmxdNYC/Nioh-3-Engine"
+PUBLIC_REPO = "AhmxdNYC/Nioh-3-Engine-Mod-Forge"
 
 # Any change here can reach every module: run everything. (mod/shared, mod/common and the top-level mod/*.h are NOT here: an
 # edit there rebuilds the modules whose include closure or compiler dependency stamps contain it - rule 12, tools/README-tools.md.)
@@ -179,6 +179,38 @@ def module_inputs(name: str, bat: Path) -> set:
     return {o for o in out if o}
 
 
+# A release is one commit on the public repo, and the history here does not have that commit: this file says which commit of ours it was made from.
+SOURCES = ROOT / "release" / "released_sources.json"  # not beside this tool: a change there rebuilds everything (SHARED)
+RELEASE_TAG = re.compile(r"v\d+\.\d+\.\d+")
+
+
+def in_history(ref: str) -> bool:
+    return subprocess.run(["git", "merge-base", "--is-ancestor", ref + "^{commit}", "HEAD"], cwd=ROOT, capture_output=True).returncode == 0
+
+
+def released_sources() -> dict:
+    return json.loads(SOURCES.read_text(encoding="utf-8")) if SOURCES.is_file() else {}
+
+
+def record_source(tag: str, commit: str = "") -> None:
+    """release.py, after publishing: the next release is compared with this commit. To be committed."""
+    data = {**released_sources(), tag: commit or git("rev-parse", "HEAD").strip()}
+    SOURCES.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8", newline="\n")
+
+
+def source_of(base: str) -> str:
+    """what to compare with for `base`. A release tag that is not in this history would be compared from where the two histories parted, and
+    everything since then would count as changed: its recorded commit is taken, and without one this stops. Other refs stay as they are."""
+    if not RELEASE_TAG.fullmatch(base) or in_history(base):
+        return base
+    commit = released_sources().get(base)
+    if commit and in_history(commit):
+        return commit
+    why = f"the commit recorded for it ({commit[:9]}) is not in it either" if commit else f"{rel(SOURCES) or SOURCES} has no commit for it"
+    raise SystemExit(f"STOP: {base} is not in the history of this branch, and {why}. So nobody can say what changed since {base}: add the commit it was "
+                     "made from to that file, or give another commit with --base (a release has to have it in the file)")
+
+
 def changed_files(base: str) -> list:
     names = set(git("diff", "--name-only", f"{base}...HEAD").split())
     for ln in git("status", "--porcelain", "--untracked-files=all").splitlines():
@@ -265,7 +297,13 @@ def forge_plan(changed, full_why="", base="", old_text=None, new_text=None) -> d
 
 
 def default_base() -> str:
-    return git("describe", "--tags", "--abbrev=0", "--match", "v*").strip()
+    """the last release before HEAD: a tag in this history, or one whose recorded commit is"""
+    near = [t for t, commit in released_sources().items() if in_history(commit)]
+    r = subprocess.run(["git", "describe", "--tags", "--abbrev=0", "--match", "v*"], cwd=ROOT, capture_output=True, text=True)
+    near += [r.stdout.strip()] if r.returncode == 0 else []
+    if not near:
+        raise SystemExit("STOP: no release in the history of this branch: say with --base what to compare with")
+    return min(near, key=lambda t: int(git("rev-list", "--count", f"{source_of(t)}..HEAD")))
 
 
 # ---------------------------------------------------------------- jobs
@@ -486,6 +524,8 @@ def record_built(jobs, mods, before: dict) -> None:
 def plan(base: str, full: bool, files=None, forge=False, release_one_mod=False, old_text=None, new_text=None):
     """forge=True (release.py): the Windows Mod Forge build-verify job is planned, package.py packs that exe.
     release_one_mod=True: single-mod releases keep one_mod isolation (ignoring release/VERSION, notes, patchnotes.dat, and Version=-only manifest bumps)."""
+    if files is None:
+        base = source_of(base)
     mods = modules()
     suites = load_json("suites.json")
     changed = sorted(f.replace("\\", "/") for f in files) if files is not None else changed_files(base)

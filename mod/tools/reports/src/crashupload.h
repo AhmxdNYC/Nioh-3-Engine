@@ -48,6 +48,8 @@ void Start(const StartInfo& info);
 // Crash path (crashreport's writer thread, own stack). Builds + stores one record, then tries one send within sendBudgetMs
 // (0 = store only). logRing = the last-log-lines ring, oldest first. SEH-guarded: never throws or faults out.
 struct RingLine { const char* module; const char* text; };
+// Short facts for the next record (crash path, before OnCrash; at most 6, scrubbed by the caller): each is one "last" line.
+void SetFacts(const char* const* lines, int n);
 void OnCrash(const char* reason, const _EXCEPTION_RECORD* er, const _CONTEXT* ctx, const RingLine* logRing, int ringLines,
              unsigned sendBudgetMs);
 

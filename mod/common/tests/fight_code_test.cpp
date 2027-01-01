@@ -22,7 +22,7 @@ static const char* const kGolden15 = "N3FO1-0O2LPcqXuKePn67S3IesG0Fy25";  // the
 static std::vector<int> RowsOf(const Set& s) { std::vector<int> v; Rows(s, [&](int i) { v.push_back(i); }); return v; }
 static bool In(const std::vector<int>& v, int item) { for (int i : v) if (i == item) return true; return false; }
 static std::string TextOf(const Set& s, int item, bool* dim) { char b[200] = ""; Text(s, item, ">", b, sizeof b, dim); return b; }
-static std::string Clip() { std::string s; for (const wchar_t* p = fakeclip::g_clip; *p; ++p) s += (char)*p; return s; }
+static std::string Clip() { std::string s; for (const wchar_t* p = fakeclip::Code(); *p; ++p) s += (char)*p; return s; }
 static void Put(const std::string& s) { fakeclip::Put(s.c_str()); }
 static std::string CodeOf(code::Values x) { char b[600] = ""; return codesvc::kCodes.write(code::g.codes.kind, code::Walk, &x, b, sizeof b) > 0 ? b : ""; }
 static bool ReadBack(const std::string& s, code::Values* x) { std::wstring w(s.begin(), s.end()); char why[200]; return codesvc::kCodes.read(code::g.codes.kind, w.c_str(), code::Walk, x, why, sizeof why) != 0; }
@@ -49,6 +49,7 @@ int main() {
 
     // the lengths, and every value there and back
     Change(rush, code::kCopy, 0, msg, sizeof msg);
+    CHECK(!wcsncmp(fakeclip::g_clip, L"Nioh 3 Fight options\r\nTo use it, copy this whole message, then in the game's mod menu open Fight options in Boss Practice or Boss Rush and choose Paste.\r\n\r\nN3FO1-", 150)); printf("%ls\n", fakeclip::g_clip);
     const std::string usual = Clip(); CHECK(!strncmp(usual.c_str(), "N3FO1-", 6) && usual.size() < 40);
     printf("usual: %s (%d characters)\n%s\n", usual.c_str(), (int)usual.size(), msg);
     g_v[N3_BR_FINAL_BLOW] = 0; g_v[N3_BR_LOOT] = 1; g_v[N3_BR_INF_HEALTH] = 2; g_v[N3_BR_DAMAGE] = 150; g_v[N3_BR_BOSS_DAMAGE] = 75; g_v[N3_BR_BOSS_SPEED] = 120; g_v[N3_BR_NUMBERS] = 1;

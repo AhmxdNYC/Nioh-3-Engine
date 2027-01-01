@@ -12,6 +12,8 @@ inline std::vector<std::string> fSlots = {"Backup-20261221-101112-123", "My curr
 inline void Configure(uint8_t*, bool, const wchar_t*, void (*)(const char*, ...)) {}
 inline void Poll() {}
 inline bool Allowed() { return fAllowed; }
+inline const char* fBlocked = nullptr;
+inline const char* Blocked() { return fBlocked; }
 inline bool ActionAllowed(const char*) { return fAllowed; }
 inline void RefreshSlots() { fCalls.push_back("refresh"); }
 inline int SlotCount() { return (int)fSlots.size(); }

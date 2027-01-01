@@ -19,8 +19,11 @@
               IsVisible="{Binding !Busy}" AutomationProperties.LiveSetting="Polite">
         <StackPanel>
           <TextBlock Classes="name" Text="{Binding GameText}"/>
-          <TextBlock Name="Locked" Classes="note" Text="Close Nioh 3 to restore a snapshot or to switch the slot." IsVisible="{Binding GameTone, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static s:Tone.Warn}}" Margin="0,2,0,0"/>
+          <TextBlock Name="Locked" Classes="note" Text="Close it to switch, restore, rename or start a new save." IsVisible="{Binding GameTone, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static s:Tone.Warn}}" Margin="0,2,0,0"/>
         </StackPanel>
+      </Border>
+      <Border Name="Cloud" Classes="banner warn" IsVisible="{Binding CloudText, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.LiveSetting="Polite">
+        <TextBlock Classes="name" Text="{Binding CloudText}" TextWrapping="Wrap"/>
       </Border>
       <Border Name="Working" Classes="banner" IsVisible="{Binding Busy}" AutomationProperties.LiveSetting="Polite">
         <StackPanel>
@@ -36,25 +39,35 @@
         <Border Classes="part" Margin="0,4,0,8">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Margin="0,0,14,0">
-              <TextBlock Classes="head" Text="Active Nioh 3 save folder"/>
-              <TextBlock Name="Folder" Classes="note" Text="{Binding FolderText}" Margin="0,3,0,0"/>
+              <TextBlock Classes="head" Text="Named saves"/>
+              <TextBlock Classes="note" Text="Full copies of your save. You can also switch between them in the game, in the Saves tab of the mod menu." Margin="0,3,0,0"/>
             </StackPanel>
-            <Button Name="OpenSaves" Grid.Column="1" Theme="{StaticResource SmallButton}" Content="Open folder" Command="{Binding OpenSaves}" IsEnabled="{Binding CanOpenFolder}"/>
+            <Button Name="OpenLibrary" Grid.Column="1" Theme="{StaticResource SmallButton}" Content="Open folder" Command="{Binding OpenLibrary}" AutomationProperties.Name="Open the folder of the named saves"/>
           </Grid>
         </Border>
-        <TextBlock Classes="note empty" Text="{Binding NoSlotsText}" IsVisible="{Binding NoSlotsText, Converter={x:Static ObjectConverters.IsNotNull}}"/>
-        <ItemsControl Name="Slots" v:Same.Items="{Binding Slots}">
+        <TextBlock Name="InUse" Classes="name" Text="{Binding InUseText}" IsVisible="{Binding InUseText, Converter={x:Static ObjectConverters.IsNotNull}}" TextWrapping="Wrap" Margin="6,0,0,8"/>
+        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
+          <Button Name="Keep" Theme="{StaticResource PrimaryButton}" Content="Keep current save as..." Command="{Binding Keep}" IsEnabled="{Binding CanKeep}" Padding="16,7" ToolTip.Tip="{Binding KeepTip}" ToolTip.ShowOnDisabled="True"/>
+          <Button Name="New" Content="Start a new save..." Command="{Binding StartNew}" IsEnabled="{Binding CanKeep}" Padding="16,7" ToolTip.Tip="{Binding NewTip}" ToolTip.ShowOnDisabled="True"/>
+        </StackPanel>
+        <TextBlock Classes="note empty" Text="{Binding NoLibraryText}" IsVisible="{Binding NoLibraryText, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+        <ItemsControl Name="Library" v:Same.Items="{Binding LibrarySlots}">
           <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="s:SaveSlotRow">
-              <Border Classes="row">
-                <Grid ColumnDefinitions="*,Auto,Auto">
+            <DataTemplate x:DataType="s:LibraryRow">
+              <Border Classes="row" Focusable="{Binding !CanSwitch}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding SwitchTip}">
+                <Grid ColumnDefinitions="*,Auto">
                   <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
-                    <TextBlock Classes="name" Classes.off="{Binding Dim}" Text="{Binding Name}"/>
+                    <WrapPanel>
+                      <TextBlock Classes="name" Text="{Binding Name}" Margin="0,0,8,0"/>
+                      <Border Classes="pill mine" IsVisible="{Binding Active}" ToolTip.Tip="{Binding ActiveTip}"><TextBlock Text="In use"/></Border>
+                    </WrapPanel>
                     <TextBlock Classes="note" Text="{Binding Text}" Margin="0,2,0,0"/>
-                    <TextBlock Classes="note" Text="{Binding AccountText, StringFormat='Steam account folder: {0}'}" IsVisible="{Binding AccountText, Converter={x:Static ObjectConverters.IsNotNull}}" Foreground="{StaticResource textFaint}" FontSize="{StaticResource fontSmall}" Margin="0,2,0,0"/>
                   </StackPanel>
-                  <Border Grid.Column="1" Classes="pill" Margin="0,0,10,0"><TextBlock Text="{Binding Size}"/></Border>
-                  <Button Grid.Column="2" Theme="{StaticResource SmallButton}" Content="Open" Command="{Binding Open}" AutomationProperties.Name="{Binding Name, StringFormat='Open the folder of {0}'}"/>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                    <Button Theme="{StaticResource SmallButton}" Foreground="{StaticResource text}" Content="{Binding SwitchText}" Command="{Binding Switch}" IsEnabled="{Binding CanSwitch}" ToolTip.Tip="{Binding SwitchTip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{Binding SwitchName}"/>
+                    <Button Theme="{StaticResource SmallButton}" Content="Rename" Command="{Binding Rename}" IsEnabled="{Binding CanChange}" ToolTip.Tip="{Binding RenameTip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{Binding Name, StringFormat='Rename the save {0}'}"/>
+                    <Button Theme="{StaticResource SmallButton}" Foreground="{StaticResource errorText}" Content="Delete" Command="{Binding Delete}" IsEnabled="{Binding CanChange}" ToolTip.Tip="{Binding DeleteTip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{Binding Name, StringFormat='Delete the save {0}'}"/>
+                  </StackPanel>
                 </Grid>
               </Border>
             </DataTemplate>
@@ -63,13 +76,14 @@
 
         <Border Classes="part">
           <StackPanel>
-            <TextBlock Classes="head" Text="Named save snapshots"/>
+            <TextBlock Classes="head" Text="Backups"/>
             <TextBlock Name="Backups" Classes="note" Text="{Binding SnapshotText}" Margin="0,3,0,0"/>
           </StackPanel>
         </Border>
-        <Grid ColumnDefinitions="*,Auto" MaxWidth="560" HorizontalAlignment="Left" Margin="0,0,0,8">
-          <TextBox Name="NewName" Text="{Binding NewName}" MaxLength="{Binding NameLength}" KeyDown="NameKeyDown" MinWidth="300" PlaceholderText="Label, e.g. Pre-DLC2 or Boss practice" AutomationProperties.Name="Label of the new snapshot"/>
-          <Button Name="Take" Grid.Column="1" Theme="{StaticResource PrimaryButton}" Content="Take snapshot" Command="{Binding Take}" IsEnabled="{Binding CanTake}" Padding="16,7" Margin="8,0,0,0"/>
+        <Grid ColumnDefinitions="*,Auto,Auto" MaxWidth="700" HorizontalAlignment="Left" Margin="0,0,0,8">
+          <TextBox Name="NewName" Text="{Binding NewName}" MaxLength="{Binding NameLength}" KeyDown="NameKeyDown" MinWidth="300" PlaceholderText="Name, for example: Before the DLC" AutomationProperties.Name="Name of the new backup"/>
+          <Button Name="Take" Grid.Column="1" Theme="{StaticResource PrimaryButton}" Content="Back up now" Command="{Binding Take}" IsEnabled="{Binding CanTake}" Padding="16,7" Margin="8,0,0,0"/>
+          <Button Name="Import" Grid.Column="2" Content="Import .zip..." Command="{Binding Import}" IsEnabled="{Binding !Busy}" Padding="16,7" Margin="8,0,0,0" ToolTip.Tip="Adds a backup that was made with Export .zip, here or on another PC"/>
         </Grid>
         <TextBlock Classes="note empty" Text="{Binding NoSnapshotsText}" IsVisible="{Binding NoSnapshotsText, Converter={x:Static ObjectConverters.IsNotNull}}"/>
         <ItemsControl Name="Snapshots" v:Same.Items="{Binding Snapshots}">
@@ -96,26 +110,25 @@
         <Border Classes="part">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Margin="0,0,14,0">
-              <TextBlock Classes="head" Text="In-game Save Manager library"/>
-              <TextBlock Classes="note" Text="The named slots of the in-game Mod Menu (Save files). Switch while Nioh 3 is closed." Margin="0,3,0,0"/>
+              <TextBlock Classes="head" Text="Files of the save you play now"/>
+              <TextBlock Name="Folder" Classes="note" Text="{Binding FolderText}" Margin="0,3,0,0"/>
             </StackPanel>
-            <Button Name="OpenLibrary" Grid.Column="1" Theme="{StaticResource SmallButton}" Content="Open library" Command="{Binding OpenLibrary}"/>
+            <Button Name="OpenSaves" Grid.Column="1" Theme="{StaticResource SmallButton}" Content="Open folder" Command="{Binding OpenSaves}" IsEnabled="{Binding CanOpenFolder}" AutomationProperties.Name="Open the save folder"/>
           </Grid>
         </Border>
-        <TextBlock Classes="note empty" Text="{Binding NoLibraryText}" IsVisible="{Binding NoLibraryText, Converter={x:Static ObjectConverters.IsNotNull}}"/>
-        <ItemsControl Name="Library" v:Same.Items="{Binding LibrarySlots}">
+        <TextBlock Classes="note empty" Text="{Binding NoSlotsText}" IsVisible="{Binding NoSlotsText, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+        <ItemsControl Name="Slots" v:Same.Items="{Binding Slots}">
           <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="s:LibraryRow">
-              <Border Classes="row" Focusable="{Binding !CanSwitch}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding SwitchTip}">
-                <Grid ColumnDefinitions="*,Auto">
+            <DataTemplate x:DataType="s:SaveSlotRow">
+              <Border Classes="row">
+                <Grid ColumnDefinitions="*,Auto,Auto">
                   <StackPanel VerticalAlignment="Center" Margin="0,0,14,0">
-                    <WrapPanel>
-                      <TextBlock Classes="name" Text="{Binding Name}" Margin="0,0,8,0"/>
-                      <Border Classes="pill mine" IsVisible="{Binding Active}" ToolTip.Tip="{Binding ActiveTip}"><TextBlock Text="Active"/></Border>
-                    </WrapPanel>
+                    <TextBlock Classes="name" Classes.off="{Binding Dim}" Text="{Binding Name}"/>
                     <TextBlock Classes="note" Text="{Binding Text}" Margin="0,2,0,0"/>
+                    <TextBlock Classes="note" Text="{Binding AccountText, StringFormat='Steam account folder: {0}'}" IsVisible="{Binding AccountText, Converter={x:Static ObjectConverters.IsNotNull}}" Foreground="{StaticResource textFaint}" FontSize="{StaticResource fontSmall}" Margin="0,2,0,0"/>
                   </StackPanel>
-                  <Button Grid.Column="1" Theme="{StaticResource SmallButton}" Foreground="{StaticResource text}" Content="Switch to slot" Command="{Binding Switch}" IsEnabled="{Binding CanSwitch}" ToolTip.Tip="{Binding SwitchTip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{Binding Name, StringFormat='Switch to {0}'}"/>
+                  <Border Grid.Column="1" Classes="pill" Margin="0,0,10,0"><TextBlock Text="{Binding Size}"/></Border>
+                  <Button Grid.Column="2" Theme="{StaticResource SmallButton}" Content="Open" Command="{Binding Open}" AutomationProperties.Name="{Binding Name, StringFormat='Open the folder of {0}'}"/>
                 </Grid>
               </Border>
             </DataTemplate>

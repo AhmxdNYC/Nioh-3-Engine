@@ -56,6 +56,41 @@ call   core.ctx_set start.worker_cap = 8
 call   core.ctx_set start.stage = 2
 log    [info][core] code is decrypted (200 ms after start)
 log    [info][core] game RVAs (rvas.json, 216 entries): 216 resolved by pattern on this build (0 with a hook on them, 0 imports by name), 0 missing, 0 without a pattern (known build only) [0 ms]
+write  +4E4B52 5 bytes E9 {near2+0}
+write  +4E4BEA 9 bytes E9 {near2+40} 90 90 90 90
+write  +4E519D 9 bytes E9 {near2+80} 90 90 90 90
+write  +4E5234 10 bytes E9 {near2+C0} 90 90 90 90 90
+write  +4E532A 10 bytes E9 {near2+100} 90 90 90 90 90
+write  +4E53AD 10 bytes E9 {near2+140} 90 90 90 90 90
+write  +4E54AD 10 bytes E9 {near2+180} 90 90 90 90 90
+write  +214F0C 6 bytes E9 {near2+1C0} 90
+write  +4E3F4B 5 bytes E9 {near2+200}
+write  +2150B1 9 bytes E9 {near2+240} 90 90 90 90
+write  +2151E0 9 bytes E9 {near2+280} 90 90 90 90
+write  +215857 10 bytes E9 {near2+2C0} 90 90 90 90 90
+write  +2158EB 10 bytes E9 {near2+300} 90 90 90 90 90
+write  +4E466E 9 bytes E9 {near2+340} 90 90 90 90
+write  +4E49F0 9 bytes E9 {near2+380} 90 90 90 90
+write  +4E4A76 5 bytes E9 {near2+3C0}
+write  +1B95297 12 bytes #31b2d45e34b5 {near2+E00}
+write  +4E3FAA 10 bytes E9 {near2+D80} 90 90 90 90 90
+write  +215CB5 12 bytes E9 {near2+800} CC..
+write  +216521 12 bytes E9 {near2+A00} CC..
+write  +215C9E 9 bytes E9 {near2+C00} 90 90 90 90
+write  +21650A 9 bytes E9 {near2+C80} 90 90 90 90
+log    [warn][menu] PADGUARD: pad map guard installed at +215CB5 (#96: a pad missing from the pad map reads as no input for that frame instead of crashing)
+log    [warn][menu] PADGUARD: pad map guard installed at +216521 (#115: a pad missing from the pad state map reads as no input for that frame instead of crashing)
+log    [info][menu] PADGUARD: null-node guard installed at +215C9E (#96 map lookup, #167794: a pad state map node freed by a rehash on another thread reads as no input for that frame instead of crashing)
+log    [info][menu] PADGUARD: null-node guard installed at +21650A (#115 map lookup, #167794: a pad state map node freed by a rehash on another thread reads as no input for that frame instead of crashing)
+log    [warn][menu] PADGUARD: inlined pad map lookup guarded at +4E3FAA (#96, ninth caller: a pad missing from the pad map or a null node is passed over for that frame instead of crashing)
+thread
+log    [info][menu] PADGUARD: installed at 16 of 16 pad list walks (v2.02) - 4E4B52 4E4BEA 4E519D 4E5234 4E532A 4E53AD 4E54AD 214F0C 4E3F4B 2150B1 2151E0 215857 2158EB 4E466E 4E49F0 4E4A76; unwind NOT registered - [General] PadListGuard = 1 (#79/#55: a null link ends that walk for the frame instead of crashing)
+write  +320C32 5 bytes E8 {own function}
+write  +320C3E 5 bytes E8 {own function}
+write  +13E42B4 5 bytes E9 {own function}
+write  +13E4444 5 bytes E9 {own function}
+log    [info][menu] PADMAPLOCK: installed - key map rebuilds +13E42B4 / +13E4444 and the pad walks (calls at +320C32 / +320C3E) share one lock (#51 / #87 / #88: no half-rebuilt pad map)
+thread
 log    [info][core] resolving sites:
 log    [info][fps]   W1   OK at RVA 35E114
 log    [info][core]   W2a  OK at RVA 46F15B
@@ -317,7 +352,7 @@ log    [info][core]   GCV2 OK at RVA 11A83D
 log    [info][core]   GCV3 OK at RVA 11B63A
 log    [info][core]   GCV4 OK at RVA 11A754
 log    [info][core]   GCV5 OK at RVA 11A782
-log    [info][core] near page at <near2+0>
+log    [info][core] near page at <near4+0>
 write  +35E114 22 bytes #82eab1b15470  [W1/W1]
 log    [info][fps]   W1   RVA 35E114   patched: as written
 log    [info][fps] W1: applied (1 site(s), <n> attempt(s))
@@ -340,14 +375,14 @@ log    [info][fps] VRR tier 120: armed=1 clamp 48..120 fps, limiter cap 120
 log    [info][fps] VRR TimeEffectArm=0: the 120 tier runs stock (fixed 1/120 s steps) while the game's time effect runs (GH #155)
 log    [info][fps] VRR DtSmooth=3: game dt = EMA of the frame interval (weight 1/8, GitHub #98)
 log    [info][fps] VRR Tier120Floor: below 90 fps for 2000 ms the 120 tier runs as the 60 tier for 30 s, then re-measures (GitHub #98)
-write  +31EE3A 6 bytes #b6d88c42abb9 {near2+0}  [VRR/P3a]
-write  +1E893D 6 bytes #b6d88c42abb9 {near2+0}  [VRR/P3b]
-write  +6F900B 6 bytes #b6d88c42abb9 {near2+0}  [VRR/P3c]
-write  +1E7F8A 6 bytes #b6d88c42abb9 {near2+0}  [VRR/P3d]
-write  +63BB61 6 bytes #b6d88c42abb9 {near2+0}  [VRR/P3e]
-write  +2B9A886 6 bytes #b6d88c42abb9 {near2+0}  [VRR/P3f]
-write  +6F9210 6 bytes #b6d88c42abb9 {near2+0}  [VRR/P3g]
-write  +3263C8 6 bytes #b6d88c42abb9 {near2+4}  [VRR/P6]
+write  +31EE3A 6 bytes #b6d88c42abb9 {near4+0}  [VRR/P3a]
+write  +1E893D 6 bytes #b6d88c42abb9 {near4+0}  [VRR/P3b]
+write  +6F900B 6 bytes #b6d88c42abb9 {near4+0}  [VRR/P3c]
+write  +1E7F8A 6 bytes #b6d88c42abb9 {near4+0}  [VRR/P3d]
+write  +63BB61 6 bytes #b6d88c42abb9 {near4+0}  [VRR/P3e]
+write  +2B9A886 6 bytes #b6d88c42abb9 {near4+0}  [VRR/P3f]
+write  +6F9210 6 bytes #b6d88c42abb9 {near4+0}  [VRR/P3g]
+write  +3263C8 6 bytes #b6d88c42abb9 {near4+4}  [VRR/P6]
 write  +1679AB 5 bytes E8 {caveTier}  [VRR/P8a]
 write  +63BA3A 5 bytes E8 {caveTier}  [VRR/P8b]
 write  +63BB1A 5 bytes E8 {caveTier}  [VRR/P8c]
@@ -392,7 +427,7 @@ log    [info][fps] VRR HitStopFix=1: hit-stop timers drain by real time while ar
 write  +1C659C1 6 bytes 90 E8 {hookPeek}  [W3/W3]
 log    [info][fps]   W3   RVA 1C659C1  patched: as written
 log    [info][fps] W3: applied (1 site(s), <n> attempt(s))
-write  +385802 6 bytes #158d96453386 {near2+8}  [R1/R1]
+write  +385802 6 bytes #158d96453386 {near4+8}  [R1/R1]
 write  +385813 2 bytes #ecada22e6ab2  [R1/R1j]
 log    [info][core]   R1   RVA 385802   patched: as written
 log    [info][core]   R1j  RVA 385813   patched: as written
@@ -571,7 +606,7 @@ write  +3A87B27 6 bytes E8 {own function} 90  [FGU/FGU1]
 log    [info][core]   FGU1 RVA 3A87B27  patched: as written
 log    [info][core] FGU: applied (1 site(s), <n> attempt(s))
 log    [info][fps] FgUiWait: ON (game queue waits for the frame-gen composite one Present older)
-write  +1C2EB8E 6 bytes E9 {near3+0} 90  [RWb/RWb]
+write  +1C2EB8E 6 bytes E9 {near5+0} 90  [RWb/RWb]
 log    [info][core] RWb: applied (1 site(s), <n> attempt(s))
 write  +963222 3 bytes #e32f796c208f  [ESM1/ESM1]
 log    [info][core]   ESM1 RVA 963222   patched: as written
@@ -662,17 +697,17 @@ log    [info][core]   OPF4a RVA 13C65ED  patched: as written
 log    [info][core]   OPF4b RVA 129685   patched: as written
 log    [info][stream] OPF: applied (6 site(s), <n> attempt(s))
 log    [info][stream] OPF: ON (6 KIDS object-loop software prefetch caves: 204584/2040A0/1A7B38/1A7BF0->3AF00/13233B0/1A7408)
-write  +890FB 11 bytes E8 {near4+0} 66 0F 1F 44 00 00
+write  +890FB 11 bytes E8 {near6+0} 66 0F 1F 44 00 00
 log    [info][fps] DXB: ClearState installed (CmdListRingClose +0x490D9B: skip redundant ClearState(NULL) before Close)
-write  +111A90 16 bytes #fbf27ffae446 {near4+20}
-write  +324D0A0 16 bytes #fbf27ffae446 {near4+60}
+write  +111A90 16 bytes #fbf27ffae446 {near6+20}
+write  +324D0A0 16 bytes #fbf27ffae446 {near6+60}
 log    [info][fps] DXB: ClearBatch installed (2/2 hooks: SynClearRtvDsvTracked +0x4591DC, SynTokClearRtvDsv05 +0x2EFBDA4)
-write  +8618C 5 bytes E9 {near4+A0}
+write  +8618C 5 bytes E9 {near6+A0}
 log    [info][fps] DXB: CopyBatch installed (SynUpdateBufferCopyA +0x7F6574)
-write  +1179B0 16 bytes #d27c76a10d39 {near4+E0}
+write  +1179B0 16 bytes #d27c76a10d39 {near6+E0}
 log    [info][fps] DXB: RtBatch installed (SynFlushGfxStateForDraw +0x118235 -> +0x1182C1)
-write  +114BFC 8 bytes E9 {near4+100} 0F 1F 00
-write  +91F8E0 8 bytes #673dfce64585 {near4+140}
+write  +114BFC 8 bytes E9 {near6+100} 0F 1F 00
+write  +91F8E0 8 bytes #673dfce64585 {near6+140}
 log    [info][fps] DXB: UavBatch installed (2/2 hooks: SynTokUavBarrier +0x113A0C, SynTokComputeEnd +0x8988A8)
 log    [info][fps] DXB: active mask 0x1F (requested 0x1F: ClearState=1 ClearBatch=1 CopyBatch=1 RtBatch=1 UavBatch=1)
 write  +11B09E 5 bytes E8 {caveSprG}  [SPR/SPg]
@@ -1024,15 +1059,15 @@ log    [info][fps] RPA: RenderParamsAssign 247950 -> 21 range copies (switch ON)
 write  +9CA58 5 bytes E9 {own function}
 log    [info][core] C419: MeshletUpdateEntryFlags 419A8 -> one CAS per changed entry, none when unchanged (MA body, switch ON)
 log    [info][stream] AS: nothing to switch live (no switchable slot added or kept synchronous)
-write  +11B051 5 bytes E8 {near7+0}
+write  +11B051 5 bytes E8 {near9+0}
 log    [info][fps] PCM: graphics-PSO lookup memo installed at PsoGetOrCreateGfx 1196BD (4096 slots), switch ON
-write  +117DC8 5 bytes E8 {near8+0}
-write  +117F18 5 bytes E8 {near8+20}
+write  +117DC8 5 bytes E8 {near10+0}
+write  +117F18 5 bytes E8 {near10+20}
 log    [info][fps] SRT: SRV table reuse installed at 118648 + 118798 (switch ON, stats off every 10 s)
 thread
-write  +118599 5 bytes E8 {near9+0}
-write  +11883E 5 bytes E8 {near9+20}
-write  +654562 5 bytes E8 {near9+40}
+write  +118599 5 bytes E8 {near11+0}
+write  +11883E 5 bytes E8 {near11+20}
+write  +654562 5 bytes E8 {near11+40}
 log    [info][stream] CBU: CBS streaming copy installed at 118F4D + 495AF2 (switch ON)
 log    [info][fps] CBU: CBF staging ring installed (switch ON, DIRECT prologue); rings are made at the first table call after the game queue is known
 log    [info][fps] CBU: table wrapper at 118E19: CBN ON, CBT ON, stats off (every 10 s), record 0 calls after 60 s
@@ -1061,41 +1096,6 @@ log    [info][fps] IATS: 7 wanted kernel32 imports found, 0 pointed into the ASI
 write  +4706B0 16 bytes #5d3801e651e5 {own function}
 write  +470450 8 bytes #1a8bc6896bc1 {own function}
 log    [info][fps] UQ: on (Map 1CD74A, Unmap 1CD949: 1 of 1)
-write  +4E4B52 5 bytes E9 {near11+0}
-write  +4E4BEA 9 bytes E9 {near11+40} 90 90 90 90
-write  +4E519D 9 bytes E9 {near11+80} 90 90 90 90
-write  +4E5234 10 bytes E9 {near11+C0} 90 90 90 90 90
-write  +4E532A 10 bytes E9 {near11+100} 90 90 90 90 90
-write  +4E53AD 10 bytes E9 {near11+140} 90 90 90 90 90
-write  +4E54AD 10 bytes E9 {near11+180} 90 90 90 90 90
-write  +214F0C 6 bytes E9 {near11+1C0} 90
-write  +4E3F4B 5 bytes E9 {near11+200}
-write  +2150B1 9 bytes E9 {near11+240} 90 90 90 90
-write  +2151E0 9 bytes E9 {near11+280} 90 90 90 90
-write  +215857 10 bytes E9 {near11+2C0} 90 90 90 90 90
-write  +2158EB 10 bytes E9 {near11+300} 90 90 90 90 90
-write  +4E466E 9 bytes E9 {near11+340} 90 90 90 90
-write  +4E49F0 9 bytes E9 {near11+380} 90 90 90 90
-write  +4E4A76 5 bytes E9 {near11+3C0}
-write  +1B95297 12 bytes #31b2d45e34b5 {near11+E00}
-write  +4E3FAA 10 bytes E9 {near11+D80} 90 90 90 90 90
-write  +215CB5 12 bytes E9 {near11+800} CC..
-write  +216521 12 bytes E9 {near11+A00} CC..
-write  +215C9E 9 bytes E9 {near11+C00} 90 90 90 90
-write  +21650A 9 bytes E9 {near11+C80} 90 90 90 90
-log    [warn][menu] PADGUARD: pad map guard installed at +215CB5 (#96: a pad missing from the pad map reads as no input for that frame instead of crashing)
-log    [warn][menu] PADGUARD: pad map guard installed at +216521 (#115: a pad missing from the pad state map reads as no input for that frame instead of crashing)
-log    [info][menu] PADGUARD: null-node guard installed at +215C9E (#96 map lookup, #167794: a pad state map node freed by a rehash on another thread reads as no input for that frame instead of crashing)
-log    [info][menu] PADGUARD: null-node guard installed at +21650A (#115 map lookup, #167794: a pad state map node freed by a rehash on another thread reads as no input for that frame instead of crashing)
-log    [warn][menu] PADGUARD: inlined pad map lookup guarded at +4E3FAA (#96, ninth caller: a pad missing from the pad map or a null node is passed over for that frame instead of crashing)
-thread
-log    [info][menu] PADGUARD: installed at 16 of 16 pad list walks (v2.02) - 4E4B52 4E4BEA 4E519D 4E5234 4E532A 4E53AD 4E54AD 214F0C 4E3F4B 2150B1 2151E0 215857 2158EB 4E466E 4E49F0 4E4A76; unwind NOT registered - [General] PadListGuard = 1 (#79/#55: a null link ends that walk for the frame instead of crashing)
-write  +320C32 5 bytes E8 {own function}
-write  +320C3E 5 bytes E8 {own function}
-write  +13E42B4 5 bytes E9 {own function}
-write  +13E4444 5 bytes E9 {own function}
-log    [info][menu] PADMAPLOCK: installed - key map rebuilds +13E42B4 / +13E4444 and the pad walks (calls at +320C32 / +320C3E) share one lock (#51 / #87 / #88: no half-rebuilt pad map)
-thread
 call   AddVectoredExceptionHandler
 thread
 log    [info][core] AICHAINGUARD: installed at +5D60A (v2.02) - [General] AiChainGuard = 1 (#95/#30: a boss AI chain list that runs into unreadable memory ends the copy at the last readable row instead of crashing)
@@ -1151,17 +1151,17 @@ call   core.ctx_set start.stage = 3
 ## memory near the game (caves): number, size, hash
 0 1000 553E045C
 1 1000 DA1DF934
-2 1000 B2BEB203
-3 1000 513163D7
-4 1000 95C673E2
-5 1000 A32722F4
-6 1000 B82E4E8E
-7 1000 629FB0AD
-8 1000 9FD132B7
-9 1000 EC8011F8
-10 1000 24FED63F
-11 1000 6C39DBB6
-12 1000 7C0C1A3D
+2 1000 6C39DBB6
+3 1000 EF1DB889
+4 1000 B2BEB203
+5 1000 513163D7
+6 1000 95C673E2
+7 1000 A32722F4
+8 1000 54796800
+9 1000 629FB0AD
+10 1000 9FD132B7
+11 1000 EC8011F8
+12 1000 24FED63F
 13 1000 629FB0AD
 14 1000 9EA5182C
 15 1000 986A7A1E
@@ -1362,7 +1362,7 @@ vrr_hsK = 3F800000
 vrr_hsOn = 1
 vrr_maxNs = 2FAF080 27BC86A 13DE435
 vrr_minNs = 1FCA055 FE502A 7F2815
-vrr_pNear = near2+0
+vrr_pNear = near4+0
 vrr_scale = 3F800000
 vrr_tier = 3C
 vst_enable = 1

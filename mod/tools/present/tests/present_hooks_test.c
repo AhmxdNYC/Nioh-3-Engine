@@ -327,6 +327,73 @@ static void NewChainOldAddress(void) {
     g_fgDrawAt = 0;
     g_fr[h - 1].c.off = 1;
 }
+// XeSS-FG: of the two frames shown per real one, the proxy presents one itself, inside its Present on the game's thread, and its presenter
+// thread the other, both on the same swapchain. Each has to be drawn once (the overlay stood on every second frame only).
+static HRESULT W_Count(Obj* o, UINT* n) { (void)o; *n = (UINT)77; return S_OK; }
+static void BothThreads(void) {
+    const int32_t h = AddNotice(N3PR_ST_DRAW, NULL);
+    int64_t shown, drawn;
+    void* const own = (void*)g_origProxy;
+    g_proxyNested = 1;
+    g_fgDrawAt = 0;
+    g_origProxy = (PrPresentFn)W_ProxyPresent;
+    SLOT(g_vtProxy, 17, W_Count);
+    HkProxyPresent((IDXGISwapChain*)&O_scP, 1, 0);  // the game presents the proxy from now on
+    memset(g_nt.seq, 0, sizeof g_nt.seq);
+    GameEcl(&O_gq, 0, 0);
+    HkProxyPresent((IDXGISwapChain*)&O_scP, 1, 0);
+    CHECK(SEQ("d") && g_nt.queue != &O_fq);  // no presenter yet: on the game's frame, and not again on the way to DXGI
+    shown = g_fgn.presents;
+    drawn = g_fgn.drawn;
+    Presenter(&O_scB);
+    CHECK(SEQ("d") && g_nt.queue == &O_fq);
+    for (int i = 0; i < 3; ++i) {
+        g_nt.queue = NULL;
+        HkProxyPresent((IDXGISwapChain*)&O_scP, 1, 0);
+        CHECK(SEQ("d") && g_nt.queue == &O_fq && g_dx.sc == &O_scB);  // the proxy's own frame, on the swapchain's queue
+        Presenter(&O_scB);
+        CHECK(SEQ("d") && g_nt.queue == &O_fq);
+    }
+    CHECK(g_fgn.presents - shown == 7 && g_fgn.drawn - drawn == 7);
+    CHECK(g_shown.sc == (void*)&O_scP && g_shown.n == 77);  // the proxy's own count of what it put on the screen
+    O_scB.queue = &O_dq;  // another swapchain at that address: the presenter has to see it first
+    HkProxyPresent((IDXGISwapChain*)&O_scP, 1, 0);
+    CHECK(SEQ(""));
+    O_scB.queue = &O_fq;
+    InterlockedExchange64(&g_fgDrawAt, Qpc() - g_freq / 5);  // the presenter has stopped: the game's drawing again, once
+    HkProxyPresent((IDXGISwapChain*)&O_scP, 1, 0);
+    CHECK(SEQ("d") && g_nt.queue != &O_fq);
+    g_proxyNested = 0;
+    g_fgDrawAt = 0;
+    g_proxyTickAt = 0;
+    g_origProxy = (PrPresentFn)own;
+    g_fr[h - 1].c.off = 1;
+}
+
+// ---- DXGI's own function patched by an overlay that comes back to the hook ----
+// mov [rsp+10h],rbx; push rdi; sub rsp,20h; mov eax,1234h; add rsp,20h; pop rdi; ret
+#pragma section(".ptest", read, execute)
+__declspec(allocate(".ptest")) const uint8_t kDxgi[64] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x20, 0xB8, 0x34, 0x12, 0, 0, 0x48, 0x83, 0xC4, 0x20, 0x5F, 0xC3};
+static int g_back;
+static HRESULT STDMETHODCALLTYPE ComesBack(IDXGISwapChain* sc, UINT s, UINT f) { ++g_back; return HkPresent(sc, s, f); }
+static void PatchedDxgi(void) {
+    void* const orig = (void*)g_origPresent;
+    void* const real = (void*)g_realPresent;
+    uint8_t* const fn = (uint8_t*)(uintptr_t)kDxgi;
+    const int64_t d = (const uint8_t*)(void*)ComesBack - (fn + 5);
+    const int32_t rel = (int32_t)d;
+    const uint32_t drops = (uint32_t)g_loopDrop;
+    DWORD old;
+    CHECK(CleanMake(fn) == fn);  // not patched: itself
+    VirtualProtect(fn, 64, PAGE_EXECUTE_READWRITE, &old);
+    fn[0] = 0xE9;
+    memcpy(fn + 1, &rel, 4);
+    g_origPresent = g_realPresent = (PrPresentFn)(void*)fn;
+    for (int i = 1; i <= 3; ++i) CHECK(Go(&O_scA, 1, 0) == 0x1234 && g_back == i * (PR_LOOP_DEPTH - 1));  // DXGI's function did run, every time
+    CHECK((uint32_t)g_loopDrop == drops);
+    g_origPresent = (PrPresentFn)orig;
+    g_realPresent = (PrPresentFn)real;
+}
 static void Search(void) {  // a pattern this program does not have, asked for 40 times in 10 s of loading
     uint8_t* const* const was = g_gamePtr;
     const int32_t n = g_searches;
@@ -530,6 +597,8 @@ int main(void) {
     Search();
     Late();
     OnePatcher();
+    BothThreads();
+    PatchedDxgi();
     Quit();
     Fault();
     printf(g_wrong ? "present_hooks_test: %d wrong\n" : "present_hooks_test: all right\n", g_wrong);

@@ -25,7 +25,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import run_savelib_harness as made_up  # noqa: E402
 
-OUT = HERE.parent / "build" / "fault"
+# thousands of small flushed writes: on a busy hard disk one run alone takes minutes. SAVES_FAULT_DIR names an empty folder on a faster disk.
+OUT = pathlib.Path(os.environ["SAVES_FAULT_DIR"]) / "fault" if os.environ.get("SAVES_FAULT_DIR") else HERE.parent / "build" / "fault"
 EXE = OUT / "fault_harness.exe"
 bad = []
 LOGS = {}  # folder of a case -> what the save code logged in it

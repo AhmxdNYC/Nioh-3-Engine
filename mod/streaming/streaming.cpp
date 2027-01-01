@@ -30,11 +30,13 @@
 #include "st_gamerva.h"
 #include "ioctx_make.h"
 #include "bootio.h"
+#include "latelog.h"
 #include "loadend.h"
 #include "loadmem.h"
 #include "loadphases.h"
 #include "loadstats.h"
 #include "openfiles.h"
+#include "pageload.h"
 #include "proporder.h"
 #include "readhook.h"
 #include "readprobe.h"
@@ -110,6 +112,7 @@ void WaitForCode(const ioctx::Ctx& io, stboot::WorkerCap& cap) {
     }
     boot();
     SayReady();
+    if (ready && (!g_flag || *g_flag)) pageload::Boot(io);  // [Patches] PageLoad: seconds before the game creates its graphics device
     if (pending) bootio::BootGiveUp(io, cfg);
     if (ready) Sleep(200);  // let the unpacker finish whatever it does after the last byte
     Log(ready ? "code is decrypted (%lu ms after start)" : "code did not reach the expected state within %lu ms - starting anyway, each site is still verified",
@@ -159,8 +162,8 @@ bool StartHooks(const ioctx::Ctx& io) {
         li.knownBuild = io.knownBuild;
         loadmem::Start(li);
     }
-    proporder::Start(io);    // [Patches] NearFirst, [Profiler] PropLog (0 by default)
-    openfiles::Start(io);    // [Profiler] OpenFileLog, [Patches] OpenFileLimit (0 by default)
+    proporder::Start(io);    // [Patches] NearFirst, [Profiler] PropLog (0 by default), LateLog
+    openfiles::Start(io);    // [Profiler] OpenFileLog, [Patches] OpenFileLimit (0 by default), LateLog
     // Inflate patches its own call sites before LoadStats, which then leaves them alone (with LoadStats on they go through its
     // timing hook).
     zinfl::Start(io, loadstats::Wants(io) ? &loadstats::InflateTimer : nullptr);
@@ -186,8 +189,10 @@ DWORD WINAPI Worker(void*) {
     const ioctx::Ctx io = ioctx::Make(&Log, g_ini, g_base, known);
     stboot::WorkerCap cap;
     WaitForCode(io, cap);
-    if (!openfiles::Wants(io)) gamerva::QuietFile("openfiles.cpp");  // off: a missing address is no report line
-    if (!proporder::Wants(io)) gamerva::QuietFile("proporder.cpp");
+    if (!openfiles::Asked(io)) gamerva::QuietFile("openfiles.cpp");  // off: a missing address is no report line
+    if (!proporder::Asked(io)) gamerva::QuietFile("proporder.cpp");
+    gamerva::QuietFile("propsteps_sites.h");  // log only: without these places there are no "PropSteps:" lines, and nobody needs to know
+    if (!pageload::Wants(io)) gamerva::QuietFile("pageload.cpp");
     if (!loadend::Wants(io)) gamerva::QuietFile("loadend.cpp");
     if (!loadphases::Wants(io)) gamerva::QuietFile("loadphases.cpp");
     gamerva::Verify();  // before EngineFix patches: every address is found in the game's own code
@@ -196,6 +201,10 @@ DWORD WINAPI Worker(void*) {
         loadphases::Start(io);  // [Profiler] LoadPhases (0 by default)
         loadend::Start(io);     // [Patches] ShortLoadEnd (0 by default)
     }
+    if (latelog::OldGame(io))
+        Log("this game version is older than 3.00.01: PageLoad, NearFirst and OpenFileLimit do nothing here, whatever they are set to, and there are "
+            "no lines about late models. The game loads them its own way.");
+    pageload::Start(io);  // the "Pages:" line: reads only
     WaitForEngineFix(io, cap);
     if (g_flag && !*g_flag) {
         Log("turned off in Mod Forge before the start - no hooks installed");

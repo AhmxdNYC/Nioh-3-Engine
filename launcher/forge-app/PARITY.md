@@ -240,6 +240,12 @@ rest. File names with a line are the Windows code (`launcher/shrine`, lines of c
   Test: SavesPageTests (files compared before and after, a No changes nothing; the question names the slots a restore removes, also 60 of them), FileDialogTests.
 - [x] W Slots of the in-game save library; switch to one
   Test: SavesPageTests.
+- [x] Keep the current save under a name; start a new, empty save; rename and delete named saves, never the one in use (new)
+  Test: SavesPageTests; SaveLibraryTests and SaveNewTests in forge-core-tests; mod/saves/tests/test_forge_library.py (the game's own code takes what Mod Forge made).
+- [x] Import a zip made with Export .zip; a save of another Steam account is said first (new)
+  Test: SavesPageTests; SaveImportTests in forge-core-tests (broken, foreign and dangerous zips).
+- [x] Saves stands under Hotkeys in the sidebar of the Mods page (new)
+  Test: SavesPageTests, ShellTests (sound).
 - [x] W Restore and switch are refused while the game runs; a snapshot can still be taken
   Test: SavesPageTests (also when the game starts while the question is open). Deleting a snapshot stays allowed, like today.
 - [x] While a copy runs that is shown and the other actions wait (new)

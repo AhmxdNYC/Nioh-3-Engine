@@ -2118,6 +2118,12 @@ game   menu tick
 game   proxy present P
 game   D3D12 wait GQ
 game   D3D12 signal GQ
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats FQ n1 game0
+game   ef cbvstage FQ
+game   D3D12 submit FQ [OV]
+game   D3D12 signal FQ
 game   filter sync 1 flags 0 role 0
 game   DXGI present B sync 1 flags 0 -> 00000000
 main   -> 00000000
@@ -2137,6 +2143,12 @@ game   menu tick
 game   proxy present P
 game   D3D12 wait GQ
 game   D3D12 signal GQ
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats FQ n1 game0
+game   ef cbvstage FQ
+game   D3D12 submit FQ [OV]
+game   D3D12 signal FQ
 game   filter sync 1 flags 0 role 0
 game   DXGI present B sync 1 flags 0 -> 00000000
 main   -> 00000000
@@ -2156,6 +2168,12 @@ game   menu tick
 game   proxy present P
 game   D3D12 wait GQ
 game   D3D12 signal GQ
+game   diag event 4 1920x1080
+game   overlay draw
+game   ef tilestats FQ n1 game0
+game   ef cbvstage FQ
+game   D3D12 submit FQ [OV]
+game   D3D12 signal FQ
 game   filter sync 1 flags 0 role 0
 game   DXGI present B sync 1 flags 0 -> 00000000
 main   -> 00000000

@@ -45,6 +45,8 @@ static const char k_real[] = "format = 1\ntitle = Sword trial 4\nweapon = Sword\
     "[step]\nname = Swallow's Wing: Water\ninput = 1\nwait = 211\ndelay = 187\nhold = 195\nstance = mid\nmove = 0x630E\nskill = 0x0EC1\n";
 #define GOLDEN "N3CT1-2D2yOWXidBrovCVoZwOe6TeWApI5byeHpou3SYw0kIZhGWBP7y2Z18eRBCpft0iMHoBT5nFPFbum3mn62a1rXuEq5C3YtsL821aHrICMB8oJeWfJILK6tOmoCNRA087S8c9zn20ONK3"
 
+#define GOLDEN_BY "N3CT1-2ILRMUTyLnGwj9Ig0PaRZY0c9HWHqtguuAcDvdXTzav0SyHw2DRuWjZkPAQGxyEhmfXC5e1za3MNj5PDnl5IGv6vIRELSJow3oLEgFiQsCvlgFvPDCn8Gc91WIY81xf9RRnHiL0At8i8DI45"  // the same one with "Kai" as its author, by 3.0.0
+
 static CtStep Any(int weapon) {  // a real move of that weapon with likely times; ids that belong to it beside it
     CtStep s = {};
     const AoWeapon* w = &k_ao_weapons[weapon];
@@ -77,6 +79,12 @@ static void Back() {
     CtAuthor("  Hana <3 \x01\n and a very long name", t.by); CHECK(!strcmp(t.by, "Hana <3  and a very lon"));
     CHECK(Read(Code(t), &r) == CC_OK && Same(t, r)); CtTrial f = Parsed(File(r)); CHECK(Same(f, t) && f.got);  // the author stays in the file ...
     CHECK(Code(f) == Code(t));                                                 // ... and in the next code of it
+    // a golden code with an author: written and read as ever. The message around a code names the trial, not who made it
+    CtAuthor("Kai", t.by); CHECK(Code(t) == GOLDEN_BY && Read(std::string(GOLDEN_BY), &r) == CC_OK && Same(t, r) && !strcmp(r.by, "Kai"));
+    for (const char* by : {"Kai", ""}) {
+        static CtCode w; char say[100]; CtAuthor(by, t.by); w.t = t; const std::string code = Code(t); CHECK(codesvc::kCodes.copy(1, CtCodeWalk, &w, say, sizeof say)); const std::wstring m = fakeclip::g_clip; printf("%ls\n", m.c_str());
+        CHECK(m == L"Nioh 3 Combo Trials: \"Sword trial 4\"\r\nTo use it, copy this whole message, then in the game's mod menu open Combo Trials > Play a trial and choose Paste.\r\n\r\n" + std::wstring(code.begin(), code.end()) && Read(m, &r) == CC_OK && Same(t, r));
+    }
     CtAuthor(" \t ", t.by); CHECK(!t.by[0]);
     CHECK(Parsed(std::string("; by = ") + std::string(60, 'x') + "\n" + k_real).by[0] == 0);  // a comment of somebody else's
     CHECK(!strcmp(CtStyle(&t), "Samurai") && !strcmp(CtSkillOf(&t, 0), "Night Rain") && !strcmp(CtSkillOf(&t, 2), "Swallow's Wing: Water") && !CtSkillOf(&t, 3));

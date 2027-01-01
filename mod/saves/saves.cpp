@@ -70,7 +70,7 @@ void Step(pollsrc::Source src) {
     if (g_picker.Drives(src, GetTickCount64())) {
         savefiles::Poll();
         closeMenu = savefiles::TakeMenuCloseRequest();
-        SetPageKey(savespage::Wanted() ? 1 : 0);
+        SetPageKey(1);  // the tab is always there; away from the title the page says where to go
         savespage::UpdateNotes();
     }
     savespage::Unlock();

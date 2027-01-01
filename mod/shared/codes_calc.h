@@ -15,6 +15,8 @@
 #define CC_SLOTS (1 << 16)
 #define CC_KINDS 32
 #define CC_PRIME 8192
+#define CC_ITEM 40                         // characters of a thing's name in a message
+#define CC_MESSAGE (N3CODE_TEXT + 512)     // room for a code with the words around it
 enum { CC_OK = 1, CC_NOCODE = -1, CC_CUT = -2, CC_BROKEN = -3, CC_NEWER = -4 };
 static_assert(CC_BODY + 16 <= N3CODE_TEXT, "a code and its end");
 
@@ -26,6 +28,7 @@ typedef struct {
     int32_t w[2][CC_IN];
     int16_t stretch[4096];
     uint32_t ctx[CC_IN]; int set;          // of the value coming now
+    int values; char first[64];            // how many the walk has given; the first one, when it is a text: the name of the thing
 } CcX;
 static inline int CcSquash(int d) {        // whole numbers only: the same on every machine
     static const int t[33] = {1, 2, 3, 6, 10, 16, 27, 45, 73, 120, 194, 310, 488, 747, 1101, 1546, 2047, 2549, 2994, 3348, 3607, 3785, 3901, 3975, 4022, 4050, 4068, 4079, 4085, 4089, 4092, 4093, 4094};
@@ -167,16 +170,19 @@ static inline int32_t CcAdd(CcBook* b, const N3CodeKind* k) {
 static inline const CcKind* CcKindAt(const CcBook* b, int32_t kind) { return kind > 0 && kind <= b->n ? &b->k[kind - 1] : nullptr; }
 
 static inline int32_t CcoNum(N3Coder* c, uint32_t f, int32_t v, int32_t bits, uint32_t a, uint32_t b) {
+    ++((CcX*)c->own)->values;
     if (bits < 1 || bits > 16 || (!c->reading && (v < 0 || v >> bits))) { c->bad = 1; return 0; }
     return CcNum((CcX*)c->own, f, v, bits, a, b);
 }
 static inline uint32_t CcoWord(N3Coder* c, uint32_t f, uint32_t v, uint32_t like, uint32_t a) {
+    ++((CcX*)c->own)->values;
     if (!c->reading && v > 0xFFFF) { c->bad = 1; return 0; }
     return CcWord((CcX*)c->own, f, v, like, a);
 }
 static inline uint32_t CcoText(N3Coder* c, char* s, int32_t cap) {
     if (cap < 1) { c->bad = 1; return 0; }
     const uint32_t h = CcText((CcX*)c->own, s, cap);
+    if (!((CcX*)c->own)->values++) snprintf(((CcX*)c->own)->first, sizeof ((CcX*)c->own)->first, "%s", s);
     if (((CcX*)c->own)->bad) c->bad = 1;
     return h;
 }
@@ -255,6 +261,52 @@ static inline int CcOther(const CcBook* b, const wchar_t* text, const CcKind* mi
     for (int i = 0; i < b->n; ++i) if (&b->k[i] != mine && b->k[i].own && b->k[i].own(text)) { *k = &b->k[i]; return 1; }
     return 0;
 }
+// ---- the message around a code: what it is and what to do with it, then the code as it is. launcher/forge-core/ShareCode.cs makes the same ones, sign by sign; both tests have them.
+// Names come from strangers: letters, digits and a few signs, so nothing in one is a link, a mention, a path or a line break.
+static inline void CcPlain(const char* s, char* out, int most, const char* also) {  // most: characters, out has one more
+    int n = 0, real = 0;
+    for (; *s && n < most; ++s) {
+        const char c = CcDigit(*s) >= 0 || strchr("-+'(),!&", *s) || strchr(also, *s) ? *s : ' ';
+        if (c == ' ' && (!n || out[n - 1] == ' ')) continue;
+        real |= CcDigit(c) >= 0;
+        out[n++] = c;
+    }
+    while (n && out[n - 1] == ' ') --n;
+    out[real ? n : 0] = 0;
+}
+static inline int CcWords(const CcBook* b, const char* m, size_t head) {  // 1 = no reader, old or new, takes the first head characters of m for a code
+    wchar_t w[512];
+    if (head >= 512) return 0;
+    for (size_t i = 0; i < head; ++i) {
+        char five[5] = {};
+        if (CcDigit(m[i]) < 0) continue;
+        for (int n = 0, k = (int)i; m[k] && n < 5; ++k) if (CcDigit(m[k]) >= 0) five[n++] = m[k];
+        if (five[0] == 'N' && five[1] == '3' && five[2] >= 'A' && five[2] <= 'Z' && five[3] >= 'A' && five[3] <= 'Z' && five[4] >= '0' && five[4] <= '9') return 0;
+    }
+    for (size_t i = 0; i < head; ++i) w[i] = (wchar_t)m[i];
+    w[head] = 0;
+    for (int i = 0; i < b->n; ++i) if (b->k[i].own && b->k[i].own(w)) return 0;
+    return 1;
+}
+static inline int CcLong(const char* m) { int n = 0; for (; *m; ++m) n += *m == '\n' ? 2 : 1; return n; }  // as the clipboard has it
+// item: the thing's own name, "" = none. Too long for one chat message with all of the words: fewer of them, at last none. Returns its length.
+static inline int CcMessage(const CcBook* b, const CcKind* k, const char* item, const char* code, char* out, int cap) {
+    static const char forge[] = "Mod Forge > ";
+    char name[CC_ITEM + 1], it[CC_ITEM + 1], where[97];
+    CcPlain(k->name, name, CC_ITEM, ""); CcPlain(item, it, CC_ITEM, ""); CcPlain(k->where, where, 96, ">");
+    const int app = !strncmp(where, forge, sizeof forge - 1);  // pasted there: all in one line, its box took only the first one before 3.0.3
+    const int fits = (int)strlen(code) <= N3CODE_MESSAGE;      // else the words do not make it worse
+    for (int how = 0; how < 4 && name[0]; ++how) {             // all, no "To use it", no name, neither
+        const int named = how < 2 && it[0], use = !(how & 1) && where[0];
+        if ((how < 2 && !it[0]) || (!(how & 1) && !where[0])) continue;
+        int n = snprintf(out, (size_t)cap, "Nioh 3 %s%s%s%s%s", name, named ? ": \"" : "", named ? it : "", named ? "\"" : "", app ? ". " : "\n");
+        if (use && n < cap) n += snprintf(out + n, (size_t)(cap - n), "To use it, copy this whole message, then in %s open %s%s.%s", app ? "Mod Forge" : "the game's mod menu", app ? where + sizeof forge - 1 : where, app ? "" : " and choose Paste", app ? " " : "\n");
+        const int head = n;
+        if (n < cap) n += snprintf(out + n, (size_t)(cap - n), "%s%s", app ? "" : "\n", code);
+        if (n < cap && (!fits || CcLong(out) <= N3CODE_MESSAGE) && CcWords(b, out, (size_t)head)) return n;
+    }
+    return snprintf(out, (size_t)cap, "%s", code);
+}
 // What to tell the player. Returns 1 when it is a code of another kind
 static inline int CcSay(const CcBook* b, const CcKind* mine, int r, const wchar_t* text, char* out, size_t n) {
     const CcKind* o = nullptr;
@@ -262,8 +314,8 @@ static inline int CcSay(const CcBook* b, const CcKind* mine, int r, const wchar_
     if (other == 1) snprintf(out, n, "This is %s %s code. Paste it under %s.", strchr("AEIOU", o->name[0]) ? "an" : "a", o->name, o->where);
     else if (other) snprintf(out, n, "This code is for a mod you do not have, that is off, or that is too old for it.");
     else if (r == CC_NOCODE) snprintf(out, n, "There is no code for %s on the clipboard. Copy one first.", mine->name);
-    else if (r == CC_CUT) snprintf(out, n, "This code is cut off. Copy all of it, from N3%s to the end.", mine->id);
+    else if (r == CC_CUT) snprintf(out, n, "This code is cut off. Copy the whole message again.");
     else if (r == CC_NEWER) snprintf(out, n, "This code is from a newer version of %s. Update your mods.", mine->name);
-    else snprintf(out, n, "This code is damaged. Copy it again, all of it.");
+    else snprintf(out, n, "This code is damaged. Copy the whole message again.");
     return other != 0;
 }

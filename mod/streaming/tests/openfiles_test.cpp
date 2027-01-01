@@ -100,20 +100,33 @@ int main() {
         CHECK(run(g, Tab(256, 80), 64, kSettleTicks - 1) == Verdict::kWait);
         CHECK(g.Tick(Tab(256, 80), 64) == Verdict::kOn && g.othersPeak == 16);
         CHECK(g.Tick(Tab(256, 200), 128) == Verdict::kKeep);
-        CHECK(g.Tick(Tab(256, 245), 128) == Verdict::kBack);
+        CHECK(g.Tick(Tab(256, 250), 64) == Verdict::kBack);
         CHECK(g.Tick(Tab(256, 20), 10) == Verdict::kStay && !g.on);
     }
-    {  // exactly enough / one short
+    {  // exactly enough / one short: then one less, never more than fits
         Gate g, h;
         g.want = h.want = 128;
         CHECK(run(g, Tab(128 + 16 + kMargin, 80), 64, 1000) == Verdict::kOn);
-        CHECK(run(h, Tab(128 + 16 + kMargin - 1, 80), 64, 1000) == Verdict::kStay);
+        CHECK(g.limit == 128);
+        CHECK(run(h, Tab(128 + 16 + kMargin - 1, 80), 64, 1000) == Verdict::kOn && h.limit == 127);
+    }
+    {  // the player's numbers: 57 others, 256 places. 192 and 256 do not fit, 167 does
+        for (const uint32_t want : {192u, 256u}) {
+            Gate g;
+            g.want = want;
+            CHECK(run(g, Tab(256, 57), 0, 1000) == Verdict::kOn && g.limit == 167);
+            CHECK(g.Tick(Tab(256, 224), 167) == Verdict::kKeep);
+            CHECK(g.Tick(Tab(256, 245), 167) == Verdict::kLower && g.limit == 256u - 78 - kMargin);  // 78 others now
+            CHECK(g.Tick(Tab(256, 245), 100) == Verdict::kLower && g.limit == 79);
+            CHECK(g.Tick(Tab(256, 250), 64) == Verdict::kBack);
+        }
+        CHECK(Fit(128, Tab(160, 60), 64) == 0 && Fit(128, Tab(161, 60), 64) == 65 && Fit(128, Tables(), 0) == 0);
     }
     {  // the most the others ever used counts, not the last value; the smaller of the two tables counts
         Gate g;
         g.want = 128;
         g.Tick(Tab(256, 200), 64);
-        CHECK(run(g, Tab(256, 70), 64, 1000) == Verdict::kStay && g.othersPeak == 136);
+        CHECK(run(g, Tab(256, 70), 64, 1000) == Verdict::kOn && g.othersPeak == 136 && g.limit == 256u - 136 - kMargin);
         Gate h;
         h.want = 128;
         Tables t = Tab(1024, 70);

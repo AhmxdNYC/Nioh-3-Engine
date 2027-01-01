@@ -41,6 +41,30 @@ static inline int32_t PrLoopStep(int32_t depth) {  // depth counts this call (1 
     return depth < PR_LOOP_DEPTH ? 0 : depth == PR_LOOP_DEPTH ? 1 : 2;
 }
 
+// Length of the whole instructions at a function's start that are at least `need` bytes together and may run at another address
+// (nothing relative to RIP), 0 = one of them is not known here.
+static inline uint32_t PrMovableLen(const uint8_t* b, uint32_t cap, uint32_t need) {
+    uint32_t n = 0;
+    while (n < need) {
+        const uint32_t left = cap - n, rex = left && (b[n] & 0xF0) == 0x40;
+        const uint8_t* const p = b + n + rex;
+        uint32_t len = 0;
+        if (left < 8) return 0;
+        if (p[0] == 0x90 || (p[0] >= 0x50 && p[0] <= 0x57)) len = 1;                                              // nop, push
+        else if (p[0] == 0x89 || p[0] == 0x8B || p[0] == 0x8D || p[0] == 0x33 || p[0] == 0x2B) {                  // mov, lea, xor, sub
+            const uint32_t mod = p[1] >> 6, rm = p[1] & 7;
+            if (mod == 0 && rm == 5) return 0;                                                                    // [rip + x]
+            if (mod != 3 && rm == 4 && (p[2] & 7) == 5 && !mod) return 0;
+            len = 2 + (mod != 3 && rm == 4) + (mod == 1 ? 1 : mod == 2 ? 4 : 0);
+        } else if (p[0] == 0x83 && p[1] >= 0xC0) len = 3;                                                         // sub / add r, imm8
+        else if (p[0] == 0x81 && p[1] >= 0xC0) len = 6;                                                           // ... imm32
+        if (!len) return 0;
+        n += rex + len;
+        if (n > cap) return 0;
+    }
+    return n;
+}
+
 // ---- when to install the hooks ----
 // Known build: once the engine's frame counter has moved by 30, else after 300 s. Unknown build (the counter is not known): 10 s
 // after d3d12.dll and dxgi.dll are both loaded, waiting at most 120 s for them.

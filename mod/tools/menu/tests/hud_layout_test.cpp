@@ -61,7 +61,7 @@ static std::string g_iniA;
 static int IniGet(const char* k) { return (int)GetPrivateProfileIntA("DpsMeter", k, -7, g_iniA.c_str()); }
 static int32_t FnGet(int32_t i) { return g_v[i]; }
 static int32_t FnSet(const int32_t* v, int32_t n) { ++g_sets; memcpy(g_v, v, sizeof(int32_t) * (size_t)n); return 1; }
-static std::string Clip() { std::string s; for (const wchar_t* w = fakeclip::g_clip; *w; ++w) s += (char)*w; return s; }
+static std::string Clip() { std::string s; for (const wchar_t* w = fakeclip::Code(); *w; ++w) s += (char)*w; return s; }
 #define GOLDEN "N3HU1-0c3hp1C5X1c4WG994M8Io9zLEHzBQtM4o4k0Vwz6"
 
 int main() {
@@ -78,8 +78,9 @@ int main() {
     // a friend's screen, as a code
     WritePrivateProfileStringA("DpsMeter", "X", "120", g_iniA.c_str()); WritePrivateProfileStringA("DpsMeter", "Y", "40", g_iniA.c_str()); WritePrivateProfileStringA("DpsMeter", "Size", "150", g_iniA.c_str());
     g_v[0] = 0; g_v[1] = 20; padviz::g_on = 1; padviz::g_size100 = 150; padviz::g_opacity100 = 60; inputhist::g_side = 1; osd::g_o.pos = 3; osd::g_o.offUser = true; osd::g_o.offX = 192; osd::g_o.offY = 108; osd::g_o.scale = 1.5f;
-    CHECK(Press(kRwCopy)); const std::string code = Clip(); CHECK(code.rfind("N3HU1-", 0) == 0 && code.size() < 120 && Has("Code copied")); printf("5 parts: %d characters %s\n", (int)code.size(), code.c_str());
-    CHECK(code == GOLDEN);
+    CHECK(Press(kRwCopy)); const std::string code = Clip(); CHECK(code.rfind("N3HU1-", 0) == 0 && code.size() < 120 && Has("Copied. Paste it to a friend.")); printf("5 parts: %d characters %s\n", (int)code.size(), code.c_str());
+    CHECK(code == GOLDEN); printf("%ls\n", fakeclip::g_clip);
+    CHECK(std::wstring(fakeclip::g_clip) == L"Nioh 3 HUD layout\r\nTo use it, copy this whole message, then in the game's mod menu open HUD layout and choose Paste.\r\n\r\n" + std::wstring(code.begin(), code.end()));
     // mine: nothing changes before "Use", then all of it, then all of it back
     const auto mine = [] { DeleteFileA(g_iniA.c_str()); WritePrivateProfileStringA("DpsMeter", "X", "700", g_iniA.c_str()); WritePrivateProfileStringA("DpsMeter", "Other", "5", g_iniA.c_str()); g_v[0] = 1; g_v[1] = 990;
         padviz::g_on = 0; padviz::g_size100 = 100; padviz::g_opacity100 = 80; inputhist::g_side = 0; osd::g_o = {}; g_sets = 0; menu::g_dirty = false; };

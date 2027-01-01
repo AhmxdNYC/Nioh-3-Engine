@@ -90,7 +90,7 @@ static inline int CtCodeDone(CtCode* w, char* why, size_t n) {
     w->t.got = 1;
     const int k = CtWrite(&w->t, w->text, sizeof w->text);
     if (k && CtParse(w->text, (size_t)k, &w->t, &e)) return 1;
-    snprintf(why, n, "This code is damaged. Copy it again, all of it.");
+    snprintf(why, n, "This code is damaged. Copy the whole message again.");
     return 0;
 }
 

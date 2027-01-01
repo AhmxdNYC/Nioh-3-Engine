@@ -16,6 +16,9 @@ struct Def {
 };
 constexpr Def kDefs[] = {
     {0x47593, kCode, "F3 41 0F 10 80 88 00 00 00 F3 0F 5C 42 18 F3 41 0F 10 88 80 00 00 00 F3 41 0F 10 90 84 00 00 00 F3 0F 5C 52 14 F3 0F 5C 4A 10", 0, 0x0, 0, 0, 0, ""},  // proporder.cpp
+    {0x49B3E, kCode, "C7 47 0C 28 00 00 00 E9", 0, 0x0, 0, 0, 0, ""},  // proporder.cpp, propsteps_sites.h
+    {0x49B88, kCode, "C7 47 0C 29 00 00 00 E9", 0, 0x0, 0, 0, 0, ""},  // proporder.cpp, propsteps_sites.h
+    {0x49D05, kCode, "C7 47 0C 2A 00 00 00 EB 0F 66 89 77 54 40 86 B7 88 00 00 00 83 4F 0C FF", 0, 0x0, 0, 0, 0, ""},  // proporder.cpp, propsteps_sites.h
     {0xD3958, kCode, "4C 8B 41 18 45 33 C9 49 8B C8 49 8B 40 08 EB 04 48 8B 40 10 44 38 48 19 75 0D 39 50 20 72 F1 4C 8B C0 48 8B", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
     {0xD9714, kCode, "EB 02 8B 00 49 8D 8E 98 00 00 00 41 89 47 50 E8", 4, 0x0, 0, 0, 0, ""},  // proporder.cpp
     {0xD9E6C, kCode, "75 03 41 8B 06 89 41 50 48 8D 8E 98 00 00 00 E8", 5, 0x0, 0, 0, 0, ""},  // proporder.cpp
@@ -23,6 +26,8 @@ constexpr Def kDefs[] = {
     {0x119AE1, kCode, "E8 ?? ?? ?? ?? 48 89 45 D8 48 8B D8", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
     {0x119D86, kCode, "E8 ?? ?? ?? ?? 48 89 45 D8 48 8B F8 48 85 C0 0F 84 ?? ?? ?? ?? 48 8B 0E 48 8D 45 D0", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
     {0x13335C, kCode, "40 53 48 83 EC 20 48 8B D9 48 8D 51 20 48 8D 4C 24 38 E8 ?? ?? ?? ?? 4C 8B 13 49 8B", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
+    {0x1FEC03, kCode, "48 8B 91 38 02 00 00 48 8B F1 48 8B 4D 00", 0, 0x0, 0, 0, 0, ""},  // proporder.cpp, propsteps_sites.h
+    {0x1FEE45, kCode, "4C 8B A1 00 02 00 00 33 D2 4C 8B F1 4D 85 E4 75 ?? 48 39 91 10 02 00 00", 0, 0x0, 0, 0, 0, ""},  // proporder.cpp, propsteps_sites.h
     {0x1FEE68, kCode, "FF 15 ?? ?? ?? ?? E9 ?? ?? ?? ?? 41 BD 01 00 00 00 44 88 A9", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
     {0x1FF18C, kCode, "FF 15 ?? ?? ?? ?? 41 80 BE 4C 02 00", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
     {0x1FF371, kCode, "FF 15 ?? ?? ?? ?? E9 ?? ?? ?? ?? 4C 89 A4 24 30 11 00 00 41", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
@@ -80,8 +85,10 @@ constexpr Def kDefs[] = {
     {0x198357C, kCode, "E8 ?? ?? ?? ?? 85 C0 0F 8E ?? ?? ?? ?? 48 8B 57 60 4C 8B 4F", 0, 0x0, 0, 0, 0, ""},  // readprobe.cpp
     {0x1FD9CA3, kCode, "FF 15 ?? ?? ?? ?? 48 8B CE 8B D8 FF 15 ?? ?? ?? ?? 85 DB 74", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp, prefetch.cpp, read_sites.h, readfix.cpp, readhook.cpp, readprobe.cpp
     {0x223C32F, kCode, "E8 ?? ?? ?? ?? 84 C0 74 0A F3 0F 10 05 ?? ?? ?? ?? EB 08 F3 0F 10 05 ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 48 8B", 0, 0x0, 0, 0, 0, ""},  // loadend.cpp
+    {0x2269A6F, kCode, "C7 83 78 03 00 00 08 00 00 00 6B C8", 0, 0x0, 0, 0, 0, ""},  // pageload.cpp
     {0x2EFE1F2, kCode, "E8 ?? ?? ?? ?? 48 8B D8 48 85 C0 0F 84 ?? ?? ?? ?? 41 B8 08", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
     {0x2EFE47C, kCode, "E8 ?? ?? ?? ?? 48 8B F8 48 85 C0 0F 84 ?? ?? ?? ?? 41 B8 80", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp
+    {0x2F1136C, kCode, "45 33 C0 4C 8B C9 48 85 D2 74 08 41", 0, 0x0, 0, 0, 0, ""},  // pageload.cpp
     {0x2F77A6C, kCode, "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 4C 89 48 20 57 41 54 41 55 41 56 41 57 48 83 EC 30 4C 8B E2 48", 0, 0x0, 0, 0, 0, ""},  // readprobe.cpp
     {0x324BD61, kCode, "E8 ?? ?? ?? ?? 84 C0 74 24 8B 44 24", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp, streaming.cpp, zinflate.cpp, zinflate.h
     {0x324C372, kCode, "E8 ?? ?? ?? ?? 4C 39 74 24 50 75 2D 0F B7 44 73", 0, 0x0, 0, 0, 0, ""},  // loadstats.cpp, streaming.cpp, zinflate.cpp, zinflate.h
@@ -101,6 +108,7 @@ constexpr Def kDefs[] = {
     {0x45B9E40, kGlobal, "48 8B 05 ?? ?? ?? ?? 8B DA 8B F1 49 8B F8 48 8B 0D ?? ?? ?? ?? 48 8B 10 48 8B 09 8B 52 64 E8 ?? ?? ?? ?? 45 33 F6 48 85 C0 74 0D F7 40 40 00 10 00 00 0F 85 ?? ?? ?? ?? 44 8A 47 4A", 0, 0x8FD27, 3, 7, 0, ""},  // loadstats.cpp
     {0x45B9E58, kGlobal, "4C 8B 3D ?? ?? ?? ?? 48 8B F9 0F 29", 0, 0x43D09, 3, 7, 0, ""},  // loadstats.cpp
     {0x45BA21C, kGlobal, "89 05 ?? ?? ?? ?? 83 63 08 00 48 8B 4C 24 30 48", 0, 0x223C48A, 2, 6, 0, ""},  // loadphases.cpp
+    {0x45BA588, kGlobal, "48 8B 0D ?? ?? ?? ?? 45 8B C5 48 8B D3 E8 ?? ??", 0, 0x30415, 3, 7, 0, ""},  // pageload.cpp
     {0x45BA780, kGlobal, "48 8B C4 48 89 58 08 48 89 68 10 48 89 70 18 48 89 78 20 41 54 41 56 41 57 48 83 EC 40 48 8B 05 ?? ?? ?? ?? 48 8B D9 44 8A F2 4C 8B B8 08 01 00 00", 29, 0x491B4C, 3, 7, 0, ""},  // openfiles.cpp
     {0x45C84A4, kGlobal, "0F 10 15 ?? ?? ?? ?? 0F 2F 15 ?? ?? ?? ?? 77 0B E8 ?? ?? ??", 0, 0x3B356F, 3, 7, 0, ""},  // loadstats.cpp
     {0x45C84A8, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 8B 80 90 07 00 00 C3 CC 48 89 5C 24 08 57 48 83", 0, 0x15C6F4, 3, 7, 0, ""},  // loadstats.cpp
@@ -109,7 +117,7 @@ constexpr Def kDefs[] = {
     {0x47098A0, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 0C 8B 00 83 E8 02 83 F8 02", 0, 0x27EA74, 3, 7, 0, ""},  // loadstats.cpp
     {0x4709B50, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 04 8B 40 30 C3 C3 CC CC CC", 0, 0x85800, 3, 7, 0, ""},  // loadend.cpp, loadphases.cpp
     {0x4757470, kGlobal, "48 8B 05 ?? ?? ?? ?? 48 85 C0 74 0C 8B 00 83 E8 05 83 F8 01", 0, 0x27EA4C, 3, 7, 0, ""},  // loadphases.cpp, loadstats.cpp
-    {0x4759910, kGlobal, "48 8B 15 ?? ?? ?? ?? 33 C0 48 85 D2 74 06 8B 82 E0 06 00 00", 0, 0x451A8, 3, 7, 0, ""},  // bootio.cpp, loadend.cpp, loadphases.cpp, loadstats.cpp, loadwin.h, openfiles.cpp, prefetch
+    {0x4759910, kGlobal, "48 8B 15 ?? ?? ?? ?? 33 C0 48 85 D2 74 06 8B 82 E0 06 00 00", 0, 0x451A8, 3, 7, 0, ""},  // bootio.cpp, loadend.cpp, loadphases.cpp, loadstats.cpp, loadwin.h, openfiles.cpp, pageload
     {0x4B50348, kGlobal, "48 8B 0D ?? ?? ?? ?? C1 EB 04 48 85 C9 74 09 48 8B 89 A0 96 3F 00 EB 03 49 8B CE 48 8B 01 4C 8D", 0, 0x4F9E9, 3, 7, 0, ""},  // loadmem.cpp
     {0x4B723B4, kGlobal, "48 8D 05 ?? ?? ?? ?? 48 83 C4 28 C3 48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 41 8A F0 8A DA", 0, 0x56AB4C, 3, 7, 228, ""},  // bootio.cpp
     {0x4B723B8, kGlobal, "0F 10 0D ?? ?? ?? ?? 0F 28 05 ?? ?? ?? ?? F2 0F 11 4D D0 4C", 0, 0x1192A83, 3, 7, 120, ""},  // bootio.cpp
@@ -206,6 +214,10 @@ constexpr Use kUses[] = {
     {"openfiles.cpp", 0x2E0858},
     {"openfiles.cpp", 0x45BA780},
     {"openfiles.cpp", 0x4759910},
+    {"pageload.cpp", 0x2269A6F},
+    {"pageload.cpp", 0x2F1136C},
+    {"pageload.cpp", 0x45BA588},
+    {"pageload.cpp", 0x4759910},
     {"prefetch.cpp", 0x311D17},
     {"prefetch.cpp", 0x312DD2},
     {"prefetch.cpp", 0x31305A},
@@ -224,10 +236,20 @@ constexpr Use kUses[] = {
     {"prefetch.cpp", 0x38E26C8},
     {"prefetch.cpp", 0x4759910},
     {"proporder.cpp", 0x47593},
+    {"proporder.cpp", 0x49B3E},
+    {"proporder.cpp", 0x49B88},
+    {"proporder.cpp", 0x49D05},
     {"proporder.cpp", 0xD9714},
     {"proporder.cpp", 0xD9E6C},
+    {"proporder.cpp", 0x1FEC03},
+    {"proporder.cpp", 0x1FEE45},
     {"proporder.cpp", 0x1FF503},
     {"proporder.cpp", 0x4759910},
+    {"propsteps_sites.h", 0x49B3E},
+    {"propsteps_sites.h", 0x49B88},
+    {"propsteps_sites.h", 0x49D05},
+    {"propsteps_sites.h", 0x1FEC03},
+    {"propsteps_sites.h", 0x1FEE45},
     {"read_sites.h", 0x311D17},
     {"read_sites.h", 0x312DD2},
     {"read_sites.h", 0x31305A},

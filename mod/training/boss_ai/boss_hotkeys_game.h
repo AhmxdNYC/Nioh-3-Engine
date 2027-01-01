@@ -144,7 +144,12 @@ static void BhkTick(int live) {
                 rep_t = now ? now : 1; rep_back = back;
                 BhkSay("%s: repeat %s: %s, %lu.%lu s ago. Press again now = the one before", who, back ? "the one before" : "ON", d, ago / 1000, ago % 1000 / 100);
             } else if (step) { rep_t = 0; BhkSay("%s: no earlier move recorded, still repeating this one", who); }
-            else BhkSay("%s: no attack seen yet, let the boss attack first", who);
+            else {  // nothing of his own to repeat, but a move or combo picked in the menu runs: the key ends that (12-31)
+                int off = 0;
+                for (int s = 0; s < N3T_SLOTS; ++s) if (SlotAlive(s) && g_slot_act[s] && g_slot_chr[s] && Nioh3Training_GetMoveRepeat(g_slot_chr[s])) off += Nioh3Training_SetMoveRepeat(g_slot_chr[s], 0, 0) > 0;
+                if (off) BhkSay("%s: repeat of the move or combo from the menu OFF", who);
+                else BhkSay("%s: no attack seen yet, let the boss attack first", who);
+            }
         }
     }
     if (rq & (1 << BHK_STILL)) {

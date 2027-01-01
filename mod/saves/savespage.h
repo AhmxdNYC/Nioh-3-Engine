@@ -13,8 +13,6 @@ const N3PageProvider* Provider();
 void Lock();
 bool TryLock();
 void Unlock();
-// Under the lock: the tab belongs on the strip (idle title, or an operation runs).
-bool Wanted();
 // Under the lock, each step of the title watch: the lines every page of the menu shows while an operation runs.
 void UpdateNotes();
 // The title is about to reload: the page closes and asks the host to close the menu.

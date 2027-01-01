@@ -39,7 +39,8 @@ namespace Shrine {
         public const string Title = "Share crash and bug data?", Yes = "Share crash and bug data", No = "No thanks";
         public const string Why = "It helps us fix crashes, performance, the gameplay mods and Mod Forge.";
         public const string PublicList = "github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/issues";
-        const string Section = "Report", Key = "ShareData", AskedKey = "ShareAsked";
+        static string[] Switch { get { return SettingsCatalog.Uses("shareSwitch")[0]; } }  // { "Section", "Key" }, named by the Reports tool
+        static string[] Asked { get { return SettingsCatalog.Uses("shareAsked")[0]; } }
 
         internal static ForgeQuestion Card {
             get {
@@ -53,7 +54,7 @@ namespace Shrine {
         }
 
         // Only a plain 1 is a yes, read as Windows reads it for the game: the first line with the key counts, a comment behind the value does not go away.
-        static bool Is1(string root, string key) {
+        static bool Is1(string root, string[] setting) {
             string path = ReportSender.ReportsIni(root);
             if (path == null) return false;
             try {
@@ -61,30 +62,32 @@ namespace Shrine {
                 bool ours = false;
                 foreach (string raw in AtomicIo.DecodeBytes(File.ReadAllBytes(path), out encoding).Split('\n')) {
                     string line = raw.Trim();
-                    if (line.StartsWith("[")) { ours = string.Equals(line.TrimStart('[').Split(']')[0].Trim(), Section, StringComparison.OrdinalIgnoreCase); continue; }
+                    if (line.StartsWith("[")) { ours = string.Equals(line.TrimStart('[').Split(']')[0].Trim(), setting[0], StringComparison.OrdinalIgnoreCase); continue; }
                     int at = line.IndexOf('=');
-                    if (ours && at > 0 && line[0] != ';' && string.Equals(line.Substring(0, at).Trim(), key, StringComparison.OrdinalIgnoreCase)) return line.Substring(at + 1).Trim() == "1";
+                    if (ours && at > 0 && line[0] != ';' && string.Equals(line.Substring(0, at).Trim(), setting[1], StringComparison.OrdinalIgnoreCase)) return line.Substring(at + 1).Trim() == "1";
                 }
             } catch (IOException) { }
             catch (UnauthorizedAccessException) { }
             return false;
         }
 
-        public static bool On(string root) { return Is1(root, Key); }
+        public static bool On(string root) { return Is1(root, Switch); }
 
         // Without the Reports tool nothing is ever sent by itself: nothing to ask about.
-        public static bool Due(string root) { return ReportSender.ReportsIni(root) != null && !Is1(root, AskedKey) && !On(root); }
+        public static bool Due(string root) { return ReportSender.ReportsIni(root) != null && !Is1(root, Asked) && !On(root); }
 
         // As it appears. false: do not show it (asked meanwhile, or the file cannot keep that it was).
-        public static bool Ask(string root) { return Due(root) && Write(root, AskedKey, "1") && Is1(root, AskedKey); }
+        public static bool Ask(string root) { return Due(root) && Write(root, new IniEdit { Section = Asked[0], Key = Asked[1], Value = "1" }) && Is1(root, Asked); }
 
-        public static bool Set(string root, bool on) { return Write(root, Key, on ? "1" : "0", AskedKey, "1") && On(root) == on; }
+        // An update closed Mod Forge over the open question: that was no answer, so the next start asks again.
+        internal static void NotAnswered(string root) { if (!On(root)) Write(root, new IniEdit { Section = Asked[0], Key = Asked[1], Value = "0" }); }
 
-        static bool Write(string root, params string[] pairs) {
+        public static bool Set(string root, bool on) { return Write(root, new IniEdit { Section = Switch[0], Key = Switch[1], Value = on ? "1" : "0" },
+                new IniEdit { Section = Asked[0], Key = Asked[1], Value = "1" }) && On(root) == on; }
+
+        static bool Write(string root, params IniEdit[] edits) {
             string path = ReportSender.ReportsIni(root);
             if (path == null) return false;
-            var edits = new List<IniEdit>();
-            for (int i = 0; i < pairs.Length; i += 2) edits.Add(new IniEdit { Section = Section, Key = pairs[i], Value = pairs[i + 1] });
             try { IniFile.WriteAtomic(root, path, edits); return true; }
             catch (IOException) { return false; }
             catch (UnauthorizedAccessException) { return false; }

@@ -70,10 +70,7 @@ int main() {
     // 100 m away, asked for at 0 s, is not passed by a near one asked for after 20 s
     CHECK(Priority(5, 10000, 0) <= Priority(5, 0, 20) && Priority(5, 10000, 0) > Priority(5, 0, 19));
 
-    // ---- what became of a request ----
-    CHECK(FateOf(true, true, 3, 5000) == Fate::kPending && FateOf(true, true, 0, 100) == Fate::kPending && FateOf(true, true, 0, 300) == Fate::kGone);
-    CHECK(FateOf(true, true, 5, 10) == Fate::kLoaded && FateOf(false, true, 5, 10) == Fate::kGone && FateOf(true, false, 5, 10) == Fate::kGone);
-    CHECK(FateOf(true, true, 3, 120001) == Fate::kGone);
+    // ---- time from the request to the loaded object ----
     Waits w;
     w.Add(1000);
     w.Add(3000);

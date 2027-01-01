@@ -28,6 +28,7 @@ typedef struct {
     int32_t in_proxy;      // inside a proxy's Present
     int32_t proxy_call;    // the stages run for a proxy's Present
     int32_t proxy_ticked;  // ... and did run
+    int32_t proxy_undrawn; // ... without DRAW: the presenter draws
     int32_t proxy_waited;  // the first Wait in it was seen
     int32_t told;          // the thread was logged
 } PrSiteTls;

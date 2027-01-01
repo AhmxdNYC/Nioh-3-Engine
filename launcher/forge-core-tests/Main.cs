@@ -11,6 +11,7 @@ namespace Shrine {
             ActivityLog.RateLimitOn = false;
             if (args.Length == 4 && args[0] == "--uninstall") return UninstallMadeUpGame(args[1], args[2], args[3]);  // release/tests/test_uninstall.py
             if (args.Length == 4 && args[0] == "--crash") return Crash(args[1], args[2], args[3]);  // CrashTests starts itself again
+            if (args.Length == 4 && args[0] == "--named-save") return MakeNamedSave(args[1], args[2], args[3]);  // mod/saves/tests/test_forge_library.py
             if (args.Length == 2 && args[0] == "--end-game") return EndRealGame(int.Parse(args[1]));
             string temp = Path.Combine(Path.GetTempPath(), "forge-core-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(temp);

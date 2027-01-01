@@ -98,6 +98,7 @@ namespace Shrine {
         public string Hint { get; set; }
         public string Yes { get; set; }
         public int MaxLength { get; set; }
+        public bool Lines { get; set; }  // a pasted text may have several lines; else only the first one is taken
         public Func<string, string> Check { get; set; }  // what is wrong with a text, or null; may be null itself
 
         public ForgeTextQuestion() {

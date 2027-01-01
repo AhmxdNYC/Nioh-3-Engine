@@ -38,7 +38,7 @@ void EnterFirstTab() {
 
 // test8: reopening the menu returns to where the player left it (tab, sub-tab, page, row; the scroll follows the row).
 // The first open of a game session, RememberPosition=0, or a remembered tab that is gone now (Combat & Gameplay outside
-// Training, Saves away from the title screen, a hidden tab) -> the first tab of the strip. Before this the open shortcut
+// Training, a hidden tab) -> the first tab of the strip. Before this the open shortcut
 // jumped to the Training / Boss Matches page whenever Nioh3Training reported a mode (always the practice page).
 struct MenuSpot {
     bool valid = false;

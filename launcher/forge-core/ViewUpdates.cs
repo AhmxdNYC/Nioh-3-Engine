@@ -18,6 +18,8 @@ namespace Shrine {
         int[] gamePids = new int[0];   // the game that is in the way of an update
         Action resume;
 
+        internal Action Closing;         // before this window closes for an update
+
         readonly Action<Action> worker;  // runs slow work beside the window's thread
 
         // A program that is not Mod Forge's own file (SelfUpdate.CanReplace) opens the web page of the release instead.
@@ -264,7 +266,7 @@ namespace Shrine {
             Record(action, detail);
             if (UpdaterRun.RunsFromGameFolder(exe, root)) {
                 Record("MOD_UPDATE_RELAUNCH", "Mod Forge closes while Nioh3Updater.exe runs, then reopens");
-                if (UpdaterRun.StartForRelaunch(root, exe)) window.Close();
+                if (UpdaterRun.StartForRelaunch(root, exe)) Leave();
                 return;
             }
             UpdaterRun.RunAndWait(root, outcome => window.Post(delegate { UpdaterEnded(root, outcome, latest); }));
@@ -317,11 +319,17 @@ namespace Shrine {
                 string wrong = SelfUpdate.Begin(exe, root, settings, true);
                 window.Post(delegate {
                     downloading = false;
-                    if (wrong == null) { window.Close(); return; }
+                    if (wrong == null) { Leave(); return; }
                     staged = null;  // the next click downloads it again
                     Failed(wrong);
                 });
             });
+        }
+
+        // For an update, which waits until this program has ended.
+        public void Leave() {
+            if (Closing != null) Closing();
+            window.Close();
         }
 
         // This window works: an update that opened it is complete, or it failed and this is the version from before.

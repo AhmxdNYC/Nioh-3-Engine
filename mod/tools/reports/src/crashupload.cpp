@@ -635,6 +635,8 @@ int g_sideLN[kSideLogs];
 SRWLOCK g_sideLock = SRWLOCK_INIT;
 char g_blame[4][120];  // crashblame "WHO:" lines, first in "last"
 int g_blameN = 0;
+char g_facts[6][120];  // SetFacts: after the WHO and MEM lines, where a flood of log lines cannot push them out (GH #373)
+int g_factN = 0;
 
 // GitHub #72 (#98557): a game-side access violation needs the memory around it to tell "freed" from "decommitted" from "re-pointed".
 // "MEM" lines (in "last", after WHO; the site caps a line at 120): the fault address's region state, then 12 qwords (two lines of 6,
@@ -801,6 +803,12 @@ size_t BuildRecord(const char* reason, const EXCEPTION_RECORD* er, const CONTEXT
         if (lastW++) j.raw(",");
         j.f("{\"mod\":\"%s\",\"event\":\"log\",\"fields\":{\"line\":", site_format::kSuite);
         j.str(g_mem[i], 118);
+        j.raw("}}");
+    }
+    for (int i = 0; i < g_factN && lastW < 32; ++i) {
+        if (lastW++) j.raw(",");
+        j.f("{\"mod\":\"%s\",\"event\":\"log\",\"fields\":{\"line\":", site_format::kSuite);
+        j.str(g_facts[i], 118);
         j.raw("}}");
     }
     int sideRoom = 0;  // 2.0.28: keep room for the side mods' newest lines
@@ -1178,6 +1186,10 @@ void Start(const StartInfo& info) {
     Logf("CRASHUPLOAD: armed (share data %d, upload %d, url %s, bypass %s, id %.8s..., send scan in %d ms)", g_share ? 1 : 0, g_upload ? 1 : 0, u, g_bypass[0] ? "set" : "none", g_id, g_delayMs);
 }
 
+void SetFacts(const char* const* lines, int n) {
+    g_factN = 0;
+    for (int i = 0; i < n && g_factN < 6; ++i) snprintf(g_facts[g_factN++], sizeof g_facts[0], "%s", lines[i]);
+}
 void OnCrash(const char* reason, const _EXCEPTION_RECORD* er, const _CONTEXT* ctx, const RingLine* logRing, int ringLines, unsigned sendBudgetMs) {
     if (!g_started) return;
     __try {

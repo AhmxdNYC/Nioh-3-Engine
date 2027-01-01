@@ -524,7 +524,7 @@ namespace Shrine {
                 wait = false;
                 Check(later.Count == 1, "and only once");
                 while (later.Count > 0) later.Dequeue()();
-                Check(!page.Busy && page.Snapshots.Count == 1 && page.Snapshots[0].Name == "Before the boss" && page.NewName == "" && host.Said.StartsWith("Saved snapshot"), "it is in the list");
+                Check(!page.Busy && page.Snapshots.Count == 1 && page.Snapshots[0].Name == "Before the boss" && page.NewName == "" && host.Said.StartsWith("Saved backup"), "it is in the list");
 
                 var row = page.Snapshots[0];
                 var list = page.Snapshots;
@@ -556,19 +556,19 @@ namespace Shrine {
                 File.SetLastWriteTimeUtc(Path.Combine(second, "SAVEDATA.BIN"), DateTime.UtcNow.AddHours(1));
                 host.Answer = new ForgeAnswer { Yes = false };
                 row.Restore();
-                Check(host.Asked.Text.Contains("This removes Character Save Slot 2, which is newer than this backup. Your current saves are backed up first.") && Directory.Exists(second), "the question names the slot that goes: " + host.Asked.Text);
+                Check(host.Asked.Text.Contains("This removes Character Save Slot 2, which is newer than this copy. Your current save is backed up first.") && Directory.Exists(second), "the question names the slot that goes: " + host.Asked.Text);
                 Directory.CreateDirectory(auto);
                 File.WriteAllText(Path.Combine(auto, "SAVEDATA.BIN"), "older");
                 File.SetLastWriteTimeUtc(Path.Combine(auto, "SAVEDATA.BIN"), DateTime.UtcNow.AddYears(-1));
                 row.Restore();
-                Check(host.Asked.Text.Contains("This removes Game Auto-Backup (00) and Character Save Slot 2, which are not in this backup."), "all of them, and not as newer when one is not: " + host.Asked.Text);
+                Check(host.Asked.Text.Contains("This removes Game Auto-Backup (00) and Character Save Slot 2, which are not in this copy."), "all of them, and not as newer when one is not: " + host.Asked.Text);
                 Directory.Delete(second, true);
                 Directory.Delete(auto, true);
                 host.Answer = new ForgeAnswer { Yes = true };
 
                 host.SaveTo = Path.Combine(temp, "backup.zip");
                 page.Snapshots.First(s => s.Name == "Before the boss").Export();
-                Check(File.Exists(host.SaveTo) && host.Said == "Exported save snapshot to backup.zip.", "a backup is exported");
+                Check(File.Exists(host.SaveTo) && host.Said == "Exported the backup to backup.zip.", "a backup is exported");
                 page.Snapshots.First(s => s.Name == "Before the boss").Delete();
                 Check(host.Asked.Tone == Tone.Danger && page.Snapshots.Count == 1 && File.Exists(file), "a backup is deleted, the save is not touched");
                 Check(page.NoLibraryText != null && !page.CanOpenLibrary, "no in-game library yet");
@@ -583,7 +583,7 @@ namespace Shrine {
             var row = page.LibrarySlots.Single();
             Check(row.Name == "Archer" && !row.Active && row.CanSwitch && page.CanOpenLibrary && page.NoLibraryText == null, "a slot of the in-game library is listed");
             row.Switch();
-            Check(File.ReadAllText(file) == "archer" && page.LibrarySlots.Single().Active && f.Host.Asked.Yes == "Switch slot", "Switch puts it in the save folder, and it is the active one: " + f.Host.Said);
+            Check(File.ReadAllText(file) == "archer" && page.LibrarySlots.Single().Active && f.Host.Asked.Yes == "Switch", "Switch puts it in the save folder, and it is the active one: " + f.Host.Said);
         }
 
         static void FoldersPageTests(string temp) {

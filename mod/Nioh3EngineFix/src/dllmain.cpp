@@ -246,6 +246,7 @@ efboot::End Worker() {
     bw.waitSec = cfg.decryptWaitSec;
     bootwait::Run(bw, game.base, game.known);
     ctx.asBoot = &bootwait::AsyncSlots();
+    efguards::StartPads(ctx);  // before anything that takes time: the game already uses its pads
 
     N3PluginsWait plugins(efctx::Core(), "EngineFix");  // they check the game's own code while they start
     while (plugins.Pending()) Sleep(5);

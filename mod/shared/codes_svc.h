@@ -22,13 +22,33 @@ inline int32_t ReadIn(int32_t kind, const wchar_t* t, N3CodeWalk w, void* d, cha
 }
 inline int32_t Read(int32_t kind, const wchar_t* t, N3CodeWalk w, void* d, char* why, int32_t n) { Hold h; return ReadIn(kind, t, w, d, why, n); }
 inline int32_t ClipGet(wchar_t* out, int32_t cap) { if (!out || cap < 1) return 0; for (int i = 0; i < 5; ++i, Sleep(5)) { if (N3CODES_CLIP::GetRaw(out, cap)) return 1; if (!N3CODES_CLIP::HasText()) break; } return 0; }
-inline int32_t ClipPut(const char* s) { if (!s) return 0; for (int i = 0; i < 10; ++i, Sleep(5)) if (N3CODES_CLIP::Put(s)) return 1; return 0; }  // another program has it for a moment
+inline int32_t ClipRaw(const char* s) { if (!s) return 0; for (int i = 0; i < 10; ++i, Sleep(5)) if (N3CODES_CLIP::Put(s)) return 1; return 0; }  // another program has it for a moment
+inline int32_t ClipLines(const char* m) {  // with the line breaks of Windows
+    char t[CC_MESSAGE + 16]; int n = 0;
+    for (; *m && n < CC_MESSAGE + 14; ++m) { if (*m == '\n') t[n++] = '\r'; t[n++] = *m; }
+    t[n] = 0;
+    return ClipRaw(t);
+}
+inline bool Own(const CcKind& k, const char* s) { wchar_t w[CC_MESSAGE]; int n = 0; for (; s[n] && n < CC_MESSAGE - 1; ++n) w[n] = (wchar_t)(unsigned char)s[n]; w[n] = 0; return k.own && k.own(w); }
+inline int32_t ClipPut(const char* s) {  // a code of a kind with a format of its own gets the words too; any other text stays as it is
+    if (!s) return 0;
+    char m[CC_MESSAGE] = "";
+    if (!s[strcspn(s, " \r\n\t")] && strlen(s) < N3CODE_TEXT) {
+        Hold h;
+        for (int i = 0; i < g_book.n && !m[0]; ++i) if (Own(g_book.k[i], s)) { CcMessage(&g_book, &g_book.k[i], "", s, m, sizeof m); if (!Own(g_book.k[i], m)) m[0] = 0; }
+    }
+    return m[0] ? ClipLines(m) : ClipRaw(s);
+}
 inline int32_t Copy(int32_t kind, N3CodeWalk w, void* d, char* say, int32_t n) {
-    char code[N3CODE_TEXT];
-    const int len = Write(kind, w, d, code, sizeof code);
+    char code[N3CODE_TEXT], m[CC_MESSAGE]; int len;
+    {
+        Hold h;
+        len = CcWrite(&g_book, kind, w, d, code, sizeof code);
+        if (len) CcMessage(&g_book, CcKindAt(&g_book, kind), g_book.x.first, code, m, sizeof m);
+    }
     if (!len) return Fail(say, n, "This is too long for a code.");
-    if (!ClipPut(code)) return Fail(say, n, "The clipboard is in use by another program. Try again.");
-    if (say && n > 0) snprintf(say, (size_t)n, "Code copied, %d characters%s.", len, len > N3CODE_MESSAGE ? ", too long for one Discord message" : "");
+    if (!ClipLines(m)) return Fail(say, n, "The clipboard is in use by another program. Try again.");
+    Fail(say, n, CcLong(m) > N3CODE_MESSAGE ? "Copied, but it is too long for one Discord message." : "Copied. Paste it to a friend.");
     return len;
 }
 inline int32_t Paste(int32_t kind, N3CodeWalk w, void* d, char* say, int32_t n) { Hold h; if (!ClipGet(g_pasted, N3CODE_PASTE)) g_pasted[0] = 0; return ReadIn(kind, g_pasted, w, d, say, n); }

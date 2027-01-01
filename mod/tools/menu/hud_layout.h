@@ -158,8 +158,8 @@ void Act(N3Pk* k, int, int id, uint32_t action) {
 }
 const char* Help(N3Pk*, int, int id) {
     switch (id) {
-        case kRwCopy: return "The place, size and on / off state of every part below, as one short text on the clipboard. Places are relative to the screen: it fits another resolution.";
-        case kRwPaste: return "Takes the code you copied. You see what it changes first, then you use it or not.";
+        case kRwCopy: return "The place, size and on / off state of every part below, as one short message on the clipboard. Places are relative to the screen: it fits another resolution.";
+        case kRwPaste: return "First copy the whole message you got (Ctrl + C). You see what it changes first, then you use it or not.";
         case kRwUndo: return "Everything the pasted layout changed goes back to where it was.";
         case kRwUse: return "Moves and sizes the parts listed here. You can undo it on the page before.";
         case kRwCancel: return "Your layout stays as it is.";

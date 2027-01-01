@@ -407,8 +407,8 @@ int main(int argc, char** argv) {
         QueryPerformanceFrequency(&fq2);
         g_qpcSec = 1.0 / (double)fq2.QuadPart;
         g_log = &Log;
-        const uint64_t now = Qpc(), tick11 = (uint64_t)(11.0 / g_qpcSec);
-        g_stLastQpc.store(now - tick11);
+        const uint64_t now = Qpc(), tickPast = (uint64_t)((kStatsSec + 1) / g_qpcSec);
+        g_stLastQpc.store(now - tickPast);
         g_stLogChunks.store(g_stChunks.load());
         int l0 = g_logLines;
         g_stChunks.fetch_add(kStatsMinChunks - 1);
@@ -417,7 +417,7 @@ int main(int argc, char** argv) {
         g_stChunks.fetch_add(1);
         g_stTicks.fetch_add((uint64_t)(0.5 / g_qpcSec));
         StatsMaybeLog(now);
-        CHECK(g_logLines == l0 + 1, "stats: 11 s and kStatsMinChunks chunks -> one line");
+        CHECK(g_logLines == l0 + 1, "stats: over kStatsSec and kStatsMinChunks chunks -> one line");
         g_stChunks.fetch_add(kStatsMinChunks * 4);
         StatsMaybeLog(now + 1);
         CHECK(g_logLines == l0 + 1, "stats: a second line inside kStatsSec must not come");
