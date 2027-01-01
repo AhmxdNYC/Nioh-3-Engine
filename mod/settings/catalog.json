@@ -9290,6 +9290,12 @@
       ],
       "installId": [
         "Report.InstallId"
+      ],
+      "shareSwitch": [
+        "Report.ShareData"
+      ],
+      "shareAsked": [
+        "Report.ShareAsked"
       ]
     },
     "reportAreas": {

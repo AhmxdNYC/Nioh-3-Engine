@@ -8,8 +8,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['launcher/**', 'mod/**/manifest.ini', 'mod/settings/catalog.json', 'release/*.py', 'release/VERSION', 'release/forge-linux/**', '.github/workflows/linux-forge-native.yml']
-  pull_request:  # every one, without paths: GitHub looks only at the first files of a long list, and a release changes thousands
+  pull_request:  # every one, without paths: GitHub looks only at the first files of a long list. The job "needed" looks at all of them, in seconds
 permissions:
   contents: read
 concurrency:
@@ -20,7 +19,28 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
   DOTNET_NOLOGO: '1'
 jobs:
+  needed:
+    # An update of single mods does not wait for Mod Forge: only what it is built from or tested with starts the rest. Started by hand: always.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ github.event_name == 'workflow_dispatch' && 'yes' || steps.look.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2  # of a pull request: the merge, and the branch it goes into (HEAD^1)
+          persist-credentials: false
+      - name: Does this change reach Mod Forge?
+        id: look
+        if: ${{ github.event_name != 'workflow_dispatch' }}
+        env:
+          BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
+        run: |
+          [ "$BASE" = 'HEAD^1' ] || git fetch --quiet --depth=1 origin "$BASE" || true
+          python3 launcher/forge-app/tests/check_needed.py "$BASE" | tee -a "$GITHUB_STEP_SUMMARY"
   build:
+    needs: needed
+    if: ${{ needs.needed.outputs.run != 'no' }}  # no answer: run it
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     outputs:

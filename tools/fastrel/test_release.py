@@ -8,6 +8,8 @@ import importlib.util
 import io
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -616,6 +618,43 @@ class Pipeline(unittest.TestCase):
         with self.assertRaises(SystemExit) as e:
             rl.main(self.args("--base", "HEAD", "--work", tempfile.mkdtemp()))
         self.assertIn("previous release tag", str(e.exception))
+
+    def test_a_release_that_is_not_in_the_history(self):
+        """the public repo has one commit per release, and this history does not have it"""
+        box = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, box, True)
+        run = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *a], cwd=box, check=True,
+                                        capture_output=True, text=True).stdout.strip()
+
+        def commit(name):
+            (box / name).write_text(name)
+            run("add", "-A")
+            run("commit", "-q", "-m", name)
+            return run("rev-parse", "HEAD")
+        run("init", "-q", "-b", "main")
+        commit("first")
+        run("tag", "v1.0.0")
+        made_from = commit("second")
+        run("checkout", "-q", "--orphan", "public")
+        run("commit", "-q", "-m", "the release")
+        run("tag", "v1.0.1")
+        run("checkout", "-q", "main")
+        commit("third")
+        for name, value in (("ROOT", box), ("SOURCES", box / ".git/released_sources.json")):
+            self.enterContext(mock.patch.object(fr, name, value))
+        self.assertEqual(fr.source_of("v1.0.0"), "v1.0.0")
+        self.assertEqual(fr.source_of("public"), "public")  # only a release tag has a recorded commit
+        self.assertEqual(fr.default_base(), "v1.0.0")
+        with self.assertRaises(SystemExit) as e:
+            fr.source_of("v1.0.1")
+        self.assertIn("has no commit for it", str(e.exception))
+        fr.record_source("v1.0.1", made_from)
+        self.assertEqual(fr.changed_files(fr.source_of("v1.0.1")), ["third"])
+        self.assertEqual(fr.default_base(), "v1.0.1")
+        fr.record_source("v1.0.1", run("rev-parse", "public"))
+        with self.assertRaises(SystemExit) as e:
+            fr.source_of("v1.0.1")
+        self.assertIn("is not in it either", str(e.exception))
 
     def test_bench_never_publishes(self):
         with self.assertRaises(SystemExit) as e:
