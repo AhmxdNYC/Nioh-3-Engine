@@ -24,4 +24,7 @@ m.check(m.rows and m.rows[0].get("label") == "Show on screen", "the first row is
 m.check(all(r.get("key") != "StyleMeter" for r in m.rows), "no on/off row: the Mods page is the only switch")
 combo = {r["key"]: (r["section"], r["type"], r["forcombo"], r["default"]) for r in m.combo_rows}
 m.check(combo == {"ResultCard": ("StyleMeter", "list", "BossRush", "1"), "SoulCorePts": ("StyleMeter", "slider", "SoulCores", "40")}, "the settings of its combos are on the Mod Combos page")
+key = m.one(m.hotkeys, "key", "HotKey")
+m.check((key.get("section"), key.get("default"), key.get("shift")) == ("StyleMeter", "L", "StyleMeter.HotKeyShift"), "Shift + L turns the meter on and off")
+m.check(m.mod.get("livetoggle") == "1", "the shortcut needs the meter loaded while it is off")
 m.done()

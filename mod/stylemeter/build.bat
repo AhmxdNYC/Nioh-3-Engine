@@ -59,6 +59,9 @@ py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG "%~dp0tests\styl
 rem [StyleMeter] KeyScanFast (style_keyscan.h)
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG "%~dp0tests\style_keyscan_test.c" -o "%~dp0build\style_keyscan_test.exe" || (echo ERROR: style_keyscan_test did not build & exit /b 1)
 "%~dp0build\style_keyscan_test.exe" || (echo ERROR: style_keyscan_test failed & exit /b 1)
+rem the on / off shortcut (style_switch.h)
+py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG -Wall "%~dp0tests\style_switch_test.c" -o "%~dp0build\style_switch_test.exe" || (echo ERROR: style_switch_test did not build & exit /b 1)
+"%~dp0build\style_switch_test.exe" || (echo ERROR: style_switch_test failed & exit /b 1)
 rem a fight that starts again (combat.round) leaves nothing of the last round in the meter
 py -I "%~dp0tests\style_fresh_wiring_test.py" || (echo ERROR: style_fresh_wiring_test failed & exit /b 1)
 py -m ziglang cc -target x86_64-windows-gnu -mcx16 -O0 -UNDEBUG "%~dp0tests\style_fresh_test.c" -o "%~dp0build\style_fresh_test.exe" || (echo ERROR: style_fresh_test did not build & exit /b 1)

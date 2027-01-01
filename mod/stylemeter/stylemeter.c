@@ -6,7 +6,7 @@
 //  - its own Core tick: the Ki-break grapple watch, the soul core use counter, the Arts Proficiency tracker, the settings poll.
 //  - player readers: common/player_read.h (the same code the Frame Meter compiles; neither needs the other).
 //  - settings: its own Mods\StyleMeter\Nioh3StyleMeter.ini (common/own_ini.h).
-//  - on / off: [Mods] StyleMeter (Mods page / Mod Forge) only; Core's live flag.
+//  - on / off: [Mods] StyleMeter (Mods page / Mod Forge / the shortcut Shift + L, which writes the same switch) only; Core's live flag.
 // A missing BossRematch export keeps scoring and skips the result card (one log line).
 #define N3_STYLEMETER_DLL
 #define N3T_API static
@@ -212,6 +212,10 @@ static void SmSoulTick(void) {  // every frame, game thread: a crouched throw la
 
 #include "../common/stone_penance_read.h"  // human 2026-12-18: Stone of Penance card label (read only)
 #include "../style_meter/style_meter_game.h"
+#include "../common/input_link.h"
+#include "../shared/abi/overlay_abi.h"
+#include "../shared/abi/menustate_abi.h"
+#include "../style_meter/style_switch.h"  // Shift + L: the Mods page's switch
 #include "../shared/abi/hudparts_abi.h"
 static const N3HudField k_hud[] = {  // the menu's HUD layout; the same keys and limits as in manifest.ini
     {"Show on screen", "ShowMeter", N3HUD_ONOFF, 0, 1, 1, 0}, {"Size", "StyleMeterScale", N3HUD_PERCENT, 25, 400, 100, 0}, {"Left-right", "StyleMeterX", N3HUD_PLACE, 0, 1100, 200, 0},
@@ -335,6 +339,7 @@ __declspec(dllexport) int Nioh3Mod_Init(const Nioh3CoreApi* api) {
         Log("STYLE METER: loaded dormant ([Mods] StyleMeter=0), idle until turned on in the Mods page");
     }
     SmNeedUpdate();
+    SmSwStart();
     return 7;
 }
 

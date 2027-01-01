@@ -97,6 +97,8 @@ Handhelds and APUs (ROG Ally, Steam Deck) share memory with the processor; this 
   saves the press).
 - Less waiting: "Skip start logos" (no company logos at the start, about 10 seconds sooner at the title) and "Shorter defeat screen" (retry about
   1.5 seconds sooner, not online) stand below it. Both off by default, both apply at the next start of the game.
+- Style Meter: **Shift + L** turns it on or off, also when it was off at the start of the game. It is the same switch as on the Mods page; the key
+  is on the Hotkeys page.
 - Attack names: **Shift + O**, or "Show attack names" on the Attack Names tab, lists your attacks by name as you do them (gold = martial
   art, purple = Transformed Art, white = basic move). It is part of the game picture, so recordings show it. Size, place, lines and time
   are on the same tab; the key is `[AttackNames] HotKey` in `Nioh3AttackNames.ini`. By Zack7214, move names by Bonhomme.
