@@ -3,6 +3,21 @@
 Code: `mod/saves/savelib.cpp` (operations), `savetree.cpp` (files), `savelock_calc.h` (whose lock is it). Test: `mod/saves/tests/run_fault_test.py`.
 Setup, import and backup each run on their own worker thread (`StartOp`), never on a thread of the game.
 
+## Two programs, one library
+
+The game's Saves page (title screen only; with a character loaded it shows one line) and the Saves page of Mod Forge (game closed only) use
+the same library. Mod Forge's part: `launcher/forge-core/SaveLibrary.cs` (keep, start new, rename, delete), `SaveSnapshots.cs` (backups, switch),
+`SaveImport.cs` (zip). Test that one takes what the other made: `mod/saves/tests/test_forge_library.py`.
+
+- Same layout, same names (`ValidSlotName`), same `operation.lock`, at most 64 slots. `manifest.json` from Mod Forge also has `"whole": true`: it
+  holds all of the save, also `Savedata_backup`. The game's code ignores that key.
+- Without a library Mod Forge builds it beside its place and moves it there when the first slot is in it. An empty one is never left: the game
+  makes its own first copy only while there is none.
+- "Start a new save" keeps the current one as a slot, checks it, and then moves all characters away, also the game's copies in
+  `Savedata_backup`. `SYSTEMSAVEDATA00` (settings) stays. `new-save.json` remembers the headers of the old characters: if one of them is back,
+  Steam Cloud did it, and the page says so.
+- Steam Cloud cannot be seen or stopped from outside. The player is told to turn it off before a new save.
+
 ## A file someone else has open
 
 A virus scanner or an indexer opens new files for a moment. While any file inside a folder is open, Windows refuses to rename that folder

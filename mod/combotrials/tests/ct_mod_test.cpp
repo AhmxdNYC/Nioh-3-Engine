@@ -967,7 +967,7 @@ static void Codes() {  // Copy code and Paste code from the page to the clipboar
     static N3PkLine lines[300]; static N3PkSink sink = {lines, 0, 300}; auto look = [] { sink.n = 0; CtpRows(&g_ctpKit, CTPG_ROOT, &sink); };
     const std::string was = File(1);
     SetIni("Author", "  Kai "); g_clip[0] = 0; g_clipBusy = 3; Order(CTO_COPY, "Sword 1.txt");                  // another program has the clipboard for a moment
-    CHECK(Within(3000, [&] { look(); return Toast("Code copied, "); }) && !wcsncmp(g_clip, L"N3CT1-", 6) && wcslen(g_clip) < 200 && !Toast("ghost"));
+    CHECK(Within(3000, [&] { look(); return Toast("Copied. Paste it to a friend."); }) && wcsstr(g_clip, L"\r\n\r\nN3CT1-") && !wcsstr(g_clip, L"Kai") && wcslen(g_clip) < 350 && !Toast("ghost"));
     CHECK(File(1) == was);                                                                         // copying changes no file
     static CtTrial t; CHECK(CodeRead(g_clip, &t) && !strcmp(t.by, "Kai") && t.n == 2 && t.s[1].act == 0x63AC && t.s[1].wait == 900);
     // pasted while the same one is there: a number, and the old file stays

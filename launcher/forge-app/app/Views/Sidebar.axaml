@@ -32,6 +32,7 @@
               <ItemsControl ItemsSource="{Binding Mods.Filters}"/>
               <Border Height="1" Background="{StaticResource treeLine}" Margin="1,11,1,5"/>
               <ContentControl Content="{Binding Shell.HotkeysEntry}" Focusable="False" HorizontalContentAlignment="Stretch"/>
+              <ContentControl Content="{Binding Shell.SavesEntry}" Focusable="False" HorizontalContentAlignment="Stretch"/>
               <Button Name="Categories" Theme="{StaticResource NavButton}" Click="FlipCategories" AutomationProperties.Name="Categories"
                       ToolTip.Tip="Show the mods of one category, or drag a mod onto a category to move it there">
                 <Grid ColumnDefinitions="Auto,*,Auto">

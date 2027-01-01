@@ -52,7 +52,7 @@ inline bool Hidden(const std::string& hidden, const std::string& label, const st
 }
 
 // labels[0..n) in default order -> idx[0..ret) in the player's order. Saved labels that no longer exist are skipped;
-// tabs missing from the saved order (a new mod, Saves on the title screen) keep their default place right after the
+// tabs missing from the saved order (a new mod) keep their default place right after the
 // tab that precedes them by default, so a saved order never hides or scrambles tabs it did not know about.
 inline int Arrange(const std::string* labels, int n, const std::string& order, const std::string& hidden, const std::string& locked, bool keepHidden, int* idx) {
     std::vector<int> res;

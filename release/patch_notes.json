@@ -1,6 +1,27 @@
 {
  "releases": [
   {
+   "tag": "v3.0.3",
+   "date": "2027-01-01",
+   "summary": "Save library in Mod Forge, faster shrine travel, small fixes",
+   "bullets": [
+    "Mod Forge, Saves page: keep your save under a name, start a new empty save, rename and delete saves, and import backups you exported. Your current save is always kept first",
+    "Saves is also on Mod Forge's start page now, right under Hotkeys",
+    "The Saves tab in the mod menu is always there now. With a character loaded it tells you to go back to the title screen",
+    "Fast travel to a shrine is faster: about 1.5 seconds on our test PC",
+    "The game could close by itself about 15 seconds into a slow start. The fix for its controller list now goes in first",
+    "Mod Forge: if an update closed it while it asked about sharing crash and bug data, it counted that as No. Now it asks again",
+    "Training, Shift + 2: it also stops a move or combo that you picked in the menu",
+    "FPS counter: XeSS's generated frames are counted now",
+    "When the game fails to start, the log and the report say at which step. If the graphics card refuses memory for 'Use fast GPU memory', the mod asks again the game's own way",
+    "Houses and props that appear late: the log now shows what was late and at which step, so we can find the cause. Nothing to turn on",
+    "Weather: reports contain its settings",
+    "Share codes: a copied code now comes with a few plain words that say what it is and how to use it. Copy and paste the whole message; old codes still work",
+    "Outfit codes say plainly that there are no outfit files in them, and Mod Forge names the outfits you don't have"
+   ],
+   "reports": []
+  },
+  {
    "tag": "v3.0.2",
    "date": "2027-01-01",
    "summary": "Combat Flow: cancels are off until you turn them on",

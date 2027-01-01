@@ -93,17 +93,17 @@ int wmain(int argc, wchar_t** argv) {
         CHECK(g_tick != nullptr && (g_filter != nullptr) == g_partners);
         CHECK(g_tickGate == &g_on);
         Frames(200);
-        CHECK(CtxGet(N3CTX_SAVES_PAGE, 0) == 0);  // no idle title: no tab
+        CHECK(CtxGet(N3CTX_SAVES_PAGE, 0) == 1);  // the tab is there without an idle title too
         uint64_t ses = 0;
         N3PageSnapshot s{};
         CHECK(g_page->attach(5, &ses) == N3PG_OK && Look(ses, s) == N3PG_OK);
         CHECK(g_page->post(ses, s.generation, N3PG_OPEN) == N3PG_OK && Look(ses, s) == N3PG_OK);
-        CHECK((s.flags & N3PG_F_OPEN) && !strcmp(s.rows[0].text, "Save files") && !strncmp(s.rows[1].text, "Return to the title screen", 26));
+        CHECK((s.flags & N3PG_F_OPEN) && !strcmp(s.rows[0].text, "Save files") && !strncmp(s.rows[1].text, "Not possible on this game version", 33) && !s.rows[1].selected);  // this exe is not the game
         for (int i = 0; i < 3; ++i) {  // off and on again: gone, then back
             g_on = 0; enable(0); Frames(5);
             CHECK(Look(ses, s) == N3PG_UNAVAILABLE && CtxGet(N3CTX_SAVES_PAGE, 0) == 0);
             g_on = 1; enable(1); Frames(5);
-            CHECK(Look(ses, s) == N3PG_OK && !(s.flags & N3PG_F_OPEN));
+            CHECK(Look(ses, s) == N3PG_OK && !(s.flags & N3PG_F_OPEN) && CtxGet(N3CTX_SAVES_PAGE, 0) == 1);
             CHECK(g_page->post(ses, s.generation, N3PG_OPEN) == N3PG_OK);
         }
         CHECK(g_page->detach(ses) == N3PG_OK);

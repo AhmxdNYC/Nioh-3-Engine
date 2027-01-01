@@ -322,14 +322,6 @@
     "write:GL1/*"
    ]
   },
-  "Patches.GpuUploadHeap": {
-   "own": [
-    "write:+3BF0E18"
-   ],
-   "dependants": {
-    "order": "both hook the same import slot: one write less there"
-   }
-  },
   "Patches.HV": {
    "own": [
     "group:HV",

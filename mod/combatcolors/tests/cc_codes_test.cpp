@@ -51,14 +51,14 @@ static void Page() {
     WritePrivateProfileStringA("Shockwave", "Preset", "6", g_cc_ini); WritePrivateProfileStringA("KiPulse", "Preset", "5000", g_cc_ini); WritePrivateProfileStringA("KiPulse", "Lasts", "9999", g_cc_ini);
     Do(CCSI_USE); Settle(); CHECK(g_ccs_n == 2 && !strcmp(g_ccs[1].name, "My look") && g_ccs[1].v[At("Shockwave", "Preset")] == 6 && g_ccs[1].v[At("KiPulse", "Preset")] == 0 && g_ccs[1].v[At("KiPulse", "Lasts")] == 300 && strstr(K->toast, "saved as My look") && Ini("Shockwave", "Preset") == 0);
     // copied, of another kind, pasted, cancelled, saved, saved and used
-    Do(CCSI_COPY); CHECK(strstr(K->toast, "Code copied, ") && !wcsncmp(fakeclip::g_clip, L"N3CC1-", 6)); n3pk_pop(K); const std::wstring c = fakeclip::g_clip;
+    Do(CCSI_COPY); CHECK(strstr(K->toast, "Copied. Paste it to a friend.") && wcsstr(fakeclip::g_clip, L"Nioh 3 Combat Colors: \"Red and gold\"\r\nTo use it, copy this whole message, then in the game's mod menu open Combat Colors > Saved Looks & Share Codes and choose Paste.\r\n\r\nN3CC1-") == fakeclip::g_clip); n3pk_pop(K); const std::wstring c = fakeclip::g_clip; printf("%ls\n", c.c_str());
     const N3CodeKind br = {(uint32_t)sizeof br, 1, "BR", "Boss Rush", "Bosses > Boss Rush", NULL, NULL}; codesvc::Add(&br);
     fakeclip::Set(L"N3BR1-00ab"); Do(CCSI_PASTE); CHECK(n3pk_page(K) == CCSP_ROOT && !strcmp(K->toast, "This is a Boss Rush code. Paste it under Bosses > Boss Rush."));
     fakeclip::Set(c.c_str()); Do(CCSI_PASTE); CHECK(n3pk_page(K) == CCSP_NEW && Shows("Pasted Look: Red and gold") && Shows("numbered copy")); Do(CCSI_CANCEL); CHECK(g_ccs_n == 2 && n3pk_page(K) == CCSP_ROOT);
     Do(CCSI_PASTE); Do(CCSI_SAVE); CHECK(g_ccs_n == 3 && !strcmp(g_ccs[2].name, "Red and gold (2)"));
     { CcsLook q = Sample(); strcpy(q.name, "Blue"); q.v[At("KiColor", "Preset")] = 6; char say[99]; CHECK(codesvc::kCodes.copy(g_ccs_codes.kind, CcsWalk, &q, say, sizeof say)); }
     Do(CCSI_PASTE); CHECK(Shows("Arts Color\tRed > Blue")); Do(CCSI_SAVEUSE); Settle(); CHECK(g_ccs_n == 4 && n3pk_page(K) == CCSP_ROOT && Ini("KiColor", "Preset") == 6 && !strcmp(K->toast, "Applied Blue."));
-    Do(CCSI_COPYNOW); CHECK(strstr(K->toast, "Code copied")); Do(CCSI_KEEP); CHECK(g_ccs_n == 5 && !strcmp(g_ccs[4].name, "My look (2)"));
+    Do(CCSI_COPYNOW); CHECK(strstr(K->toast, "Copied.")); Do(CCSI_KEEP); CHECK(g_ccs_n == 5 && !strcmp(g_ccs[4].name, "My look (2)"));
     // renamed, deleted, read again
     Do(CCSI_LOOK + 1); Do(CCSI_RENAME); Do(CCSI_LETTER, N3PG_RIGHT); Do(CCSI_LETTER); Do(CCSI_NAMED); CHECK(!strcmp(g_ccs[1].name, "My lookb") && n3pk_page(K) == CCSP_ONE); Do(CCSI_DELETE); CHECK(g_ccs_n == 5 && Shows("Confirm Delete?")); Do(CCSI_DELETE); CHECK(g_ccs_n == 4 && n3pk_page(K) == CCSP_ROOT); Settle();
     const CcsLook two = g_ccs[2]; memset(g_ccs, 0, sizeof g_ccs); g_ccs_n = 0; memset(g_ccs_rest, 0, sizeof g_ccs_rest); CcsLoadThread(0); CHECK(g_ccs_n == 4 && !strcmp(g_ccs[2].name, "Blue") && !CcsDiff(&g_ccs[2], &two) && !strcmp(g_ccs_rest, "N3CC9-00 newer\nrubbish\n"));

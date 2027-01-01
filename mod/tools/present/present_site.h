@@ -342,7 +342,8 @@ static void GameStages(IDXGISwapChain* sc, PrCallInfo* pc, int64_t now) {
         InterlockedExchange64(&g_proxyTickAt, now);
     }
     PrStage(&f, N3PR_ST_BEFORE_DRAW);
-    if (PrDrawsGame(t_site.proxy_call, g_fgDrawAt, now, g_freq) && Draw(&g_game, &f)) pc->flags |= N3PR_FF_DRAWN;
+    if (!PrDrawsGame(t_site.proxy_call, g_fgDrawAt, now, g_freq)) t_site.proxy_undrawn = 1;
+    else if (Draw(&g_game, &f)) pc->flags |= N3PR_FF_DRAWN;
     if (pq) pq->lpVtbl->Release(pq);
 }
 
@@ -442,6 +443,34 @@ static void FgFrame(IDXGISwapChain* sc, PrCallInfo* pc, int64_t now) {
     InterlockedIncrement64(&g_fgn.drawn);
 }
 
+// A frame that the proxy presents itself, on the game's thread, on the swapchain the presenter draws on (XeSS-FG: every second one). It is
+// drawn on the presenter's context, whose queue the swapchain presents on; nothing is built here, and the presenter's clock
+// (g_fgDrawAt) is left alone: when the presenter stops, the game's own drawing takes over as before.
+static void InlineFrame(IDXGISwapChain* sc, PrCallInfo* pc, int64_t now) {
+    HRESULT base_hr, dev_hr;
+    ID3D12CommandQueue* named_q;
+    IDXGISwapChain* named;
+    N3PrFrame f;
+    InterlockedIncrement64(&g_fgn.presents);
+    if (g_fgDead || !g_fg.ok || g_fgKey != sc) {
+        InterlockedIncrement64(&g_fgn.no_context);
+        return;
+    }
+    named = ChainWithQueue(sc, &named_q, &base_hr, &dev_hr);
+    if (!FgSame(sc, named, named_q, NULL)) {
+        InterlockedIncrement64(&g_fgn.no_context);
+        return;
+    }
+    f = FrameOf(&g_fg, now, pc->flags);
+    f.call = pc->call;
+    pc->flags = f.flags;
+    pc->context = f.context;
+    if (Draw(&g_fg, &f)) {
+        pc->flags |= N3PR_FF_DRAWN;
+        InterlockedIncrement64(&g_fgn.drawn);
+    } else InterlockedIncrement64(&g_fgn.not_drawn);
+}
+
 // ---- one call ----
 // One thread at a time runs stages. Others just present, except the presenter while the game's thread ticks: every displayed frame
 // has to be drawn, or the drawing flickers (#174105), so it waits a little.
@@ -484,6 +513,7 @@ static void BeforePresent(IDXGISwapChain* sc, UINT flags, PrCallInfo* pc) {
     if (!PrPlan(&in)) return;
     in.in_proxy = t_site.in_proxy;
     in.proxy_ticked = t_site.proxy_ticked;
+    in.proxy_undrawn = t_site.proxy_undrawn;
     in.freq = g_freq;
     in.now = Qpc();
     in.role = PrNoteCall(sc, in.now, in.in_proxy ? N3PR_SRC_BOTTOM_NESTED : N3PR_SRC_BOTTOM);
@@ -492,7 +522,7 @@ static void BeforePresent(IDXGISwapChain* sc, UINT flags, PrCallInfo* pc) {
     pc->call = (uint64_t)InterlockedIncrement64(&g_calls);
     pc->flags = in.role;
     in.proxy_tick = g_proxyTickAt;
-    if (!FrameLock(PrPlan(&in) & PR_PLAN_FG_DRAW, in.now)) return;
+    if (!FrameLock(PrPlan(&in) & (PR_PLAN_FG_DRAW | PR_PLAN_INLINE_DRAW), in.now)) return;
     __try {
         int32_t plan;
         if (in.role && !g_proxyVt && PrSecs(in.now - g_probeAt, g_freq) >= 0.25) {  // the game's thread may never come here again
@@ -503,12 +533,14 @@ static void BeforePresent(IDXGISwapChain* sc, UINT flags, PrCallInfo* pc) {
         plan = PrPlan(&in);
         if (plan & PR_PLAN_STAGES) GameStages(sc, pc, in.now);
         else if (plan & PR_PLAN_FG_DRAW) FgFrame(sc, pc, in.now);
+        else if (plan & PR_PLAN_INLINE_DRAW) InlineFrame(sc, pc, in.now);
     } __except (Guard(GetExceptionInformation(), &ft)) { SiteFault(&ft, sc); }
     ReleaseSRWLockExclusive(&g_frameLock);
 }
 static void BeforeProxyPresent(IDXGISwapChain* sc, uint32_t role, PrCallInfo* pc) {
     PrFault ft = {0};
     t_site.proxy_ticked = 0;
+    t_site.proxy_undrawn = 0;
     if (g_siteOff) return;
     pc->call = (uint64_t)InterlockedIncrement64(&g_calls);
     pc->flags = role | N3PR_FF_PROXY;
@@ -536,15 +568,38 @@ static void AfterPresent(IDXGISwapChain* sc, const PrCallInfo* pc, HRESULT hr) {
 
 // ---- the hooks ----
 // step: PrLoopEnter's answer. 1 = the caller makes the direct call, 0 = the call is dropped (S_OK).
-static int32_t CutLoop(int32_t kind, int32_t step, const char* name, const void* orig, const void* real) {
+static void* CleanEntry(void* fn) {  // asked only inside a loop; made once per function (Present, Present1, SetColorSpace1)
+    static struct { void* volatile fn; void* volatile entry; } had[4];
+    static SRWLOCK lock = SRWLOCK_INIT;
+    void* r = fn;
+    AcquireSRWLockExclusive(&lock);
+    for (int32_t i = 0; i < 4; ++i) {
+        if (had[i].fn && had[i].fn != fn) continue;
+        if (!had[i].fn) {
+            had[i].entry = CleanMake(fn);
+            had[i].fn = fn;
+            SLOG("PRESENT: %s is %s", WHERE(fn), had[i].entry == fn ? "called as it is (no clean start could be made)" : "called past the other overlay's patch from now on");
+        }
+        r = had[i].entry;
+        break;
+    }
+    ReleaseSRWLockExclusive(&lock);
+    return r;
+}
+// *real becomes DXGI's function without the other overlay's patch when it can be had (CleanEntry): the picture stays when nothing but
+// dropped calls came back from DXGI's own, patched one.
+static int32_t CutLoop(int32_t kind, int32_t step, const char* name, const void* orig, void** real_io) {
     static volatile LONG said[2][2];
+    const void* const real = *real_io;
     const int32_t drop = step == N3PR_LOOP_DROP;
     if (!InterlockedExchange(&said[kind][drop], 1)) {
         if (drop) SLOG("PRESENT: %s still loops after the direct DXGI call (DXGI itself is patched by another overlay, %s): the nested call is dropped", name, WHERE(real));
         else SLOG("PRESENT: %s keeps coming back on one thread (another overlay's hook, %s): DXGI is called directly%s", name, WHERE(orig),
                   real ? "" : " - its address is not known, the call is skipped");
     }
-    return !drop && real;
+    if (drop || !real) return 0;
+    *real_io = CleanEntry(*real_io);
+    return 1;
 }
 // The one path of every Present and Present1: arguments and results pass unchanged; one more call only when DXGI refused what a
 // filter rewrote.
@@ -555,8 +610,9 @@ static HRESULT OnPresent(IDXGISwapChain* sc, UINT sync, UINT flags, const DXGI_P
     HRESULT hr = S_OK;
     ++t_site.depth;
     if (step) {
-        if (CutLoop(N3PR_LOOP_PRESENT, step, one ? "Present1" : "Present", orig, one ? (const void*)g_realPresent1 : (const void*)g_realPresent))
-            hr = one ? g_realPresent1((IDXGISwapChain1*)sc, sync, flags, p) : g_realPresent(sc, sync, flags);
+        void* real = one ? (void*)g_realPresent1 : (void*)g_realPresent;
+        if (CutLoop(N3PR_LOOP_PRESENT, step, one ? "Present1" : "Present", orig, &real))
+            hr = one ? ((PrPresent1Fn)real)((IDXGISwapChain1*)sc, sync, flags, p) : ((PrPresentFn)real)(sc, sync, flags);
     } else {
         N3PrCallBuf buf, *tr = NULL;
         PrCallInfo pc = {0};
@@ -625,9 +681,12 @@ static HRESULT ProxyPresent(IDXGISwapChain* sc, UINT sync, UINT flags) {
     PrSiteTls* const t = &t_site;
     PrCallInfo pc = {0};
     uint32_t role;
+    UINT shown = 0;
     HRESULT hr;
     role = PrNoteCall(sc, Qpc(), t->in_proxy || t->depth ? N3PR_SRC_PROXY_AGAIN : N3PR_SRC_PROXY);
     if (t->in_proxy) return g_origProxy(sc, sync, flags);  // re-entered: the outer call owns this frame
+    // Asked before the call: the game may give the swapchain back inside it. FidelityFX, XeSS-FG and Streamline all pass it on to DXGI's.
+    if (SUCCEEDED(sc->lpVtbl->GetLastPresentCount(sc, &shown))) PrNoteShown(sc, shown);
     BeforeProxyPresent(sc, role, &pc);
     t->in_proxy = 1;
     t->proxy_waited = 0;
@@ -653,7 +712,8 @@ static HRESULT STDMETHODCALLTYPE HkColorSpace(IDXGISwapChain3* sc, DXGI_COLOR_SP
     const int32_t step = PrLoopEnter(N3PR_LOOP_COLORSPACE);
     HRESULT hr = S_OK;
     if (step) {
-        if (CutLoop(N3PR_LOOP_COLORSPACE, step, "SetColorSpace1", (const void*)g_origColor, (const void*)g_realColor)) hr = g_realColor(sc, cs);
+        void* real = (void*)g_realColor;
+        if (CutLoop(N3PR_LOOP_COLORSPACE, step, "SetColorSpace1", (const void*)g_origColor, &real)) hr = ((PrColorFn)real)(sc, cs);
     } else {
         PrTraceNote(N3PR_M_COLORSPACE, N3PR_S_ENTER, sc, (const void*)g_origColor, 0, 0, (uint64_t)cs);
         hr = g_origColor(sc, cs);

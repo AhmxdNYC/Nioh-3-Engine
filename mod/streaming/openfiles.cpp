@@ -9,6 +9,7 @@
 #include "../shared/codepatch.h"
 #include "../shared/gamerva.h"
 #include "../shared/pattern_skip.h"
+#include "latelog.h"
 #include "loadwin.h"
 #include "openfiles.h"
 #include "openfiles_calc.h"
@@ -27,8 +28,9 @@ constexpr DWORD kSampleMs = 50, kTableMs = 250, kLineMs = 30000;
 
 void (*g_log)(const char*, ...) = nullptr;
 uintptr_t g_base = 0;
-Shared* g_s = nullptr;
+Shared* volatile g_s = nullptr;
 uint32_t g_want = 0;
+bool g_always = false;  // the line every 30 s, not only when requests were refused
 
 using loadwin::Rd;
 
@@ -75,14 +77,18 @@ DWORD WINAPI Sampler(void*) {
             if (t.ok && Used(t) > win.peakUsed) win.peakUsed = Used(t);
             switch (gate.Tick(t, open)) {
                 case Verdict::kOn:
-                    g_s->limit = gate.want;
-                    g_log("OpenFiles: limit raised to %u (file tables hold %d, others used up to %d)", gate.want, Size(t), gate.othersPeak);
+                case Verdict::kLower:
+                    g_s->limit = gate.limit;
+                    g_log("OpenFiles: limit now %u (%u asked for; the file tables hold %d, others used up to %d)", gate.limit, gate.want, Size(t),
+                          gate.othersPeak);
                     break;
                 case Verdict::kBack:
                     g_s->limit = kStockCap;
                     g_want = 0;
-                    g_log("OpenFiles: limit back to 64 for this session (file tables %s: %d of %d used)", t.ok ? "are filling up" : "not readable",
-                          Used(t), Size(t));
+                    if (t.ok)
+                        g_log("OpenFiles: limit back to 64 for this session (the file tables are filling up: %d of %d used)", Used(t), Size(t));
+                    else
+                        g_log("OpenFiles: the game has closed its file tables (normal when it quits), limit back to 64");
                     break;
                 case Verdict::kStay:
                     if (g_want) {
@@ -99,7 +105,8 @@ DWORD WINAPI Sampler(void*) {
         }
         if (win.ms < kLineMs) continue;
         const int64_t o = g_s->opens, r = g_s->refused;
-        g_log("OpenFiles: %d open now, peak %d, limit %u; %.1f of %.0f s at the limit; %.0f opens/s, %.0f refused/s; tables %s: %d files (%d used), "
+        if (g_always || r != refused0 || win.atCapMs)
+            g_log("OpenFiles: %d open now, peak %d, limit %u; %.1f of %.0f s at the limit; %.0f opens/s, %.0f refused/s; tables %s: %d files (%d used), "
               "%d handles (%d used), peak used %d",
               open, win.peakOpen, g_s->limit, win.atCapMs / 1000.0, win.ms / 1000.0, PerSecond(o - opens0, win.ms), PerSecond(r - refused0, win.ms),
               t.ok ? "ok" : "not readable", t.files, t.filesUsed, t.handles, t.handlesUsed, win.peakUsed);
@@ -110,6 +117,7 @@ DWORD WINAPI Sampler(void*) {
 }
 
 bool LogWanted(const ioctx::Ctx& io) { return GetPrivateProfileIntW(L"Profiler", L"OpenFileLog", 0, io.iniPath) == 1; }
+bool LightWanted(const ioctx::Ctx& io) { return latelog::On(io); }
 uint32_t LimitWanted(const ioctx::Ctx& io) { return WantedLimit((int)stini::PatchIniInt(L"OpenFileLimit", 0, io.iniPath)); }
 
 void Refuse(const char* why) {
@@ -119,18 +127,26 @@ void Refuse(const char* why) {
 
 }  // namespace
 
-bool Wants(const ioctx::Ctx& io) { return io.iniPath && (LogWanted(io) || LimitWanted(io)); }
+bool AtLimit() {
+    uint32_t cap = 0;
+    int32_t open = 0;
+    const uintptr_t owner = g_s ? (uintptr_t)g_s->owner : 0;
+    return Rd(owner + 0x84, cap) && Rd(owner + 0x88, open) && cap && open >= (int)(cap == kStockCap ? g_s->limit : cap);
+}
+bool Asked(const ioctx::Ctx& io) { return io.iniPath && (LogWanted(io) || LimitWanted(io)); }
+bool Wants(const ioctx::Ctx& io) { return Asked(io) || LightWanted(io); }
 
 void Start(const ioctx::Ctx& io) {
     if (!Wants(io)) return;
     g_log = io.log;
     g_base = io.base;
     g_want = LimitWanted(io);
+    g_always = Asked(io) || latelog::Full();
     uint32_t miss = 0;
     int nMiss = 0;
     if (!gamerva::SitesOk(io.knownBuild, "openfiles.cpp", &miss, &nMiss)) {
-        g_log("OpenFiles: not installed - %s", gamerva::SitesWhy(io.knownBuild, miss, nMiss));
-        PSkip_UnknownBuild("Streaming", "OpenFiles", "OpenFileLimit");
+        if (!latelog::OldGame(io)) g_log("OpenFiles: not installed - %s", gamerva::SitesWhy(io.knownBuild, miss, nMiss));
+        if (Asked(io)) PSkip_UnknownBuild("Streaming", "OpenFiles", "OpenFileLimit");
         return;
     }
     uint8_t* at = (uint8_t*)(io.base + Grva(kCheckAt));
@@ -152,7 +168,7 @@ void Start(const ioctx::Ctx& io) {
     if (!codepatch::FrozenWriteBytes(at, jmp, sizeof jmp)) return Refuse("the game's code could not be written");
     if (HANDLE h = CreateThread(nullptr, 0, &Sampler, nullptr, 0, nullptr)) CloseHandle(h);
     if (g_want) g_log("OpenFiles: measuring, the limit goes to %u if the game's file tables have the room", g_want);
-    else g_log("OpenFiles: measuring only, the limit stays at the game's 64");
+    else g_log("OpenFiles: measuring only, the limit stays at the game's 64%s", g_always ? "" : "; a line only when requests were refused");
 }
 
 }  // namespace openfiles

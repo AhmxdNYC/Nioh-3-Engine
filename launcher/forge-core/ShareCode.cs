@@ -262,6 +262,54 @@ namespace Shrine {
             return walk(x) && !x.Bad ? Read.Ok : Read.Broken;
         }
 
+        // ---- the message around a code: what it is and what to do with it, then the code as it is. The same ones as CcMessage in mod/shared/codes_calc.h, sign by sign; both tests
+        // have them. Names come from strangers: letters, digits and a few signs, so nothing in one is a link, a mention, a path or a line break.
+        public const int ItemMax = 40, NamesShown = 3;
+        public static string Plain(string s, int most, string also) {
+            var made = new StringBuilder();
+            foreach (char sign in s ?? "") {
+                if (made.Length == most) break;
+                char c = Sign(sign) || "-+'(),!&".IndexOf(sign) >= 0 || also.IndexOf(sign) >= 0 ? sign : ' ';
+                if (c == ' ' && (made.Length == 0 || made[made.Length - 1] == ' ')) continue;
+                made.Append(c);
+            }
+            string t = made.ToString().TrimEnd(' ');
+            return t.Any(Sign) ? t : "";
+        }
+        static readonly System.Text.RegularExpressions.Regex AnyCode = new System.Text.RegularExpressions.Regex("N3[A-Z]{2}[0-9]");
+        static bool Words(string message, int head) {  // no reader, old or new, takes the first `head` characters for a code
+            int signs = message.Take(head).Count(Sign);
+            var m = AnyCode.Match(new string(message.Where(Sign).ToArray()));
+            return !m.Success || m.Index >= signs;
+        }
+        public static int Long(string message) { return message.Length + message.Count(c => c == '\n'); }  // as the clipboard has it
+
+        // names: the things' own names, or none. what: instead of the kind's name. note: a sentence that always stays, also when the message gets too long by it. Without a note
+        // there are fewer words, at last none, when all of them make it too long for one chat message.
+        public static string Message(ShareKind kind, string code, IEnumerable<string> names, string what, string note) {
+            const string forge = "Mod Forge > ";
+            string name = Plain(what ?? kind.Name, ItemMax, ""), where = Plain(kind.Where, 96, ">");
+            bool app = where.StartsWith(forge, StringComparison.Ordinal);  // pasted there: all in one line, its box took only the first one before 3.0.3
+            if (app) where = where.Substring(forge.Length);
+            var all = (names ?? new string[0]).Select(n => Plain(n, ItemMax, "")).ToList();
+            var items = all.Where(n => n.Length > 0).Take(NamesShown).ToList();
+            string more = all.Count > items.Count ? " and " + (all.Count - items.Count) + " more" : "", end = app ? " " : "\n";
+            string item = items.Count == 0 ? "" : ": " + string.Join(", ", items.Select(n => "\"" + n + "\"").ToArray()) + more;
+            string use = where.Length == 0 ? "" : "To use it, copy this whole message, then in " + (app ? "Mod Forge" : "the game's mod menu") + " open " + where + (app ? "" : " and choose Paste") + "." + end;
+            bool fits = code.Length <= MessageMax;                         // else the words do not make it worse
+            if (name.Length == 0) return code;
+            string last = null;
+            for (int how = 0; how < 4; how++) {                            // all, no "To use it", no name, neither
+                if ((how < 2 && item.Length == 0) || ((how & 1) == 0 && use.Length == 0)) continue;
+                string head = "Nioh 3 " + name + (how < 2 ? item : "") + (app ? ". " : "\n") + (string.IsNullOrEmpty(note) ? "" : note + end) + ((how & 1) == 0 ? use : "");
+                string made = head + (app ? "" : "\n") + code;
+                if (!Words(made, head.Length)) continue;
+                if (!fits || Long(made) <= MessageMax) return made;
+                last = made;
+            }
+            return string.IsNullOrEmpty(note) || last == null ? code : last;
+        }
+
         // What to tell the player when it is not a code of this kind.
         public static string Say(ShareKind kind, Read r, string text) {
             if (r == Read.NoCode) {
@@ -269,9 +317,9 @@ namespace Shrine {
                     if (o.Id != kind.Id && HasHead(text ?? "", o.Id)) return "This is a " + o.Name + " code. Paste it " + (o.Where.StartsWith("Mod Forge", StringComparison.Ordinal) ? "here: " : "in the game: ") + o.Where + ".";
                 return "There is no code for " + kind.Name + " in this text. Copy one first.";
             }
-            if (r == Read.Cut) return "This code is cut off. Copy all of it, from N3" + kind.Id + " to the end.";
+            if (r == Read.Cut) return "This code is cut off. Copy the whole message again.";
             if (r == Read.Newer) return "This code is from a newer version of " + kind.Name + ". Update Mod Forge.";
-            return "This code is damaged. Copy it again, all of it.";
+            return "This code is damaged. Copy the whole message again.";
         }
         static bool HasHead(string text, string id) {
             for (int i = text.IndexOf("N3" + id, StringComparison.Ordinal); i >= 0; i = text.IndexOf("N3" + id, i + 1, StringComparison.Ordinal))

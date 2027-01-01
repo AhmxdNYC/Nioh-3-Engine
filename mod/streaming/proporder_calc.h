@@ -47,14 +47,6 @@ struct Waits {
     }
     double AvgS() const { return n ? (double)sumMs / n / 1000.0 : 0.0; }
 };
-// What became of a request, from the object's state byte (+10Dh: 3 = asked for, 5 = loaded, 0 = none). The state is set just after our
-// code ran, so a 0 only counts once the request is a little older.
-enum class Fate { kPending, kLoaded, kGone };
-inline Fate FateOf(bool readable, bool sameObject, uint8_t state, uint32_t ageMs) {
-    if (!readable || !sameObject || ageMs > 120000) return Fate::kGone;
-    if (state == 5) return Fate::kLoaded;
-    return state == 3 || ageMs < 250 ? Fate::kPending : Fate::kGone;
-}
 
 // ---- the two places that write the number ---------------------------------------------------------------------------------------
 // Both are followed by a call, so every volatile register but rcx (the list's lock, set again below) is free there.

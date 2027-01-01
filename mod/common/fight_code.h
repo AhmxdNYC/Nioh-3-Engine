@@ -134,8 +134,8 @@ inline bool Text(const Set& s, int item, const char* mark, char* out, size_t n, 
     return true;
 }
 inline const char* Help(int item) {
-    if (item == kCopy) return "All Fight options as one short text on the clipboard, to send in a chat. Not in it: Keep my items and gear, Boss infinite health.";
-    if (item == kPaste) return "Takes the code you copied. You see what it changes first, then you use it or not.";
+    if (item == kCopy) return "All Fight options as one short message on the clipboard, to send in a chat. Not in it: Keep my items and gear, Boss infinite health.";
+    if (item == kPaste) return "First copy the whole message you got (Ctrl + C). You see what it changes first, then you use it or not.";
     if (item == kUndo) return "What the pasted code changed goes back to how you had it.";
     if (item == kUse) return "Changes what is listed here, for Boss Practice and Boss Rush. You can undo it on this page.";
     if (item == kCancel) return "Your Fight options stay as they are.";

@@ -255,6 +255,8 @@ int wmain(int argc, wchar_t** argv) {
         g_ctx.Rsp = (DWORD64)(uintptr_t)text;
         memcpy(&g_ctx.Rcx, text, 8);
     }
+    const char* const facts[] = {"start_step: step 6 of 9 failed", "alloc_fail: CreateHeap 700.0 MB"};
+    crashupload::SetFacts(facts, 2);
     crashupload::OnCrash("unhandled exception 0xC0000005 ACCESS_VIOLATION", &g_er, nullContext ? nullptr : &g_ctx, ring, 6, 0);
     CHECK(crashupload::PendingCount() == before + 1);
     // newest record
@@ -297,6 +299,7 @@ int wmain(int argc, wchar_t** argv) {
     CHECK((t.find("SoulCoreForms") != std::string::npos) == !noTable);
     CHECK((t.find("MoveBlock") != std::string::npos) == !noTable);
     CHECK((t.find("0xABCD") != std::string::npos) == !noTable);
+    CHECK(t.find("start_step: step 6 of 9 failed") != std::string::npos && t.find("alloc_fail: CreateHeap 700.0 MB") != std::string::npos);
     CHECK(t.find("MEM fault 0x0: free") != std::string::npos);  // #72: fault region state
     if (!nullContext && !stress) CHECK(t.find("MEM rbx+30: c0ffee 8888 txt txt bbbb cccc") != std::string::npos);
     CHECK(t.find("MEM rsi") == std::string::npos);

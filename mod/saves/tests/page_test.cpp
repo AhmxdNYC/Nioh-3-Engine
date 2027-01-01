@@ -104,10 +104,23 @@ int main(int argc, char** argv) {
     // leaving the tab forgets a first press
     h.Key(0); h.Post(N3PG_CLOSE); h.Post(N3PG_RESUME); fCalls.clear(); h.Key(0);
     CHECK(fCalls.empty());
-    // no idle title: one line, nothing can be pressed
+    // no idle title (a character is loaded): one line, no help, nothing can be pressed
     fAllowed = false; h.Open(); fCalls.clear(); h.Copy();
-    CHECK(!strncmp(h.Line(1).text, "Return to the title screen", 26) && !h.Line(1).selected);
-    h.Key(0); CHECK(fCalls.empty());
+    CHECK(!strcmp(h.Line(1).text, "Go back to the title screen to manage your saves.\t") && h.s.row_count == 3 && !strcmp(h.Line(2).text, " \t"));
+    for (uint32_t i = 0; i < h.s.row_count; ++i) CHECK(!h.Line(i).selected);
+    CHECK(!strcmp(h.V2().footer, "\n") || !h.V2().footer[0]);
+    for (int i = 0; i < 9; ++i) { h.Key(0); h.Key(0); h.Key(1); h.Down(1); }
+    CHECK(fCalls.empty());
+    // the title comes while the page is open: the list is read again, once
+    fAllowed = true; h.Copy(); h.Copy();
+    CHECK(fCalls.size() == 1 && fCalls[0] == "refresh" && h.s.row_count > 5);
+    // a first press at the title is no first press in the world
+    fCalls.clear(); h.Key(0); fAllowed = false; h.Copy(); h.Key(0); CHECK(fCalls.empty());
+    fAllowed = true; h.Copy(); fCalls.clear(); h.Key(0); CHECK(fCalls.empty()); fAllowed = false; h.Copy();
+    // no title will ever do: why
+    fBlocked = "Not possible"; h.Copy(); CHECK(!strcmp(h.Line(1).text, "Not possible\t")); fBlocked = nullptr;
+    // an operation that runs keeps its Cancel
+    fPending = true; h.Copy(); CHECK(!strncmp(h.Line(1).text, "Cancel queued save", 18) && h.Line(1).selected); fPending = false;
     fAllowed = true;
     // more saves than one snapshot holds: every one can be reached
     fSlots.clear();
@@ -154,10 +167,6 @@ int main(int argc, char** argv) {
     on = 0; savespage::Off(); CHECK(h.p->menu_notes(l, 4, sizeof l[0], &n) == N3PG_UNAVAILABLE && n == 0);
     on = 1; fPending = false;
     CHECK(Notes() == N3PG_OK && n == 0);
-    // when the tab belongs on the strip
-    fAllowed = false; fPending = false; CHECK(!savespage::Wanted());
-    fPending = true; CHECK(savespage::Wanted());
-    fPending = false; fAllowed = true; CHECK(savespage::Wanted());
     if (g_bad) { printf("FAILED: %d\n", g_bad); return 1; }
     printf("ALL PASSED: the page equals the record, %d more checks\n", g_checks);
     return 0;

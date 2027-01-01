@@ -4198,11 +4198,23 @@
     [
      "sent_log",
      "uint32_t(*)(char*,uint32_t)"
+    ],
+    [
+     "share_asked",
+     "int32_t(*)(void)"
+    ],
+    [
+     "share_ask",
+     "int32_t(*)(void)"
+    ],
+    [
+     "reports_open",
+     "void(*)(void)"
     ]
    ]
   },
   "versions": {
-   "N3_REPORTS_VERSION": 2
+   "N3_REPORTS_VERSION": 3
   }
  },
  "mod/shared/abi/reset_abi.h": {

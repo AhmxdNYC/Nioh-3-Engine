@@ -29,6 +29,7 @@ namespace Shrine {
             Check(() => ShareCode.Parse(kind, "look:\r\n`" + MenuGolden + "` nice", r.Walk) == ShareCode.Read.Ok && r.Name == t.Name && r.N == 3 && r.V.SequenceEqual(t.V) && r.W == t.W, "share codes: Mod Forge reads the menu's code out of a chat text");
             Check(() => ShareCode.Parse(kind, MenuGolden.Substring(0, MenuGolden.Length - 1), r.Walk) == ShareCode.Read.Cut && ShareCode.Parse(kind, "hello", r.Walk) == ShareCode.Read.NoCode
                 && ShareCode.Parse(kind, MenuGolden.Replace("AA2", "AA3"), r.Walk) == ShareCode.Read.Newer && ShareCode.Parse(kind, null, r.Walk) == ShareCode.Read.NoCode, "share codes: cut off, none and newer are told apart");
+            MessageTests(kind);
             var rnd = new Random(5);
             int same = 0, allowed = 0, stopped = 0;
             for (int i = 0; i < 40; i++) {
@@ -47,6 +48,30 @@ namespace Shrine {
                 try { OutfitCode.Read(new string(letters), out why); } catch (Exception) { stopped++; }
             }
             Check(stopped == 0, "share codes: noise is refused, or gives allowed values only (" + allowed + " of 300 were readable)");
+        }
+
+        // The message around a code. The first lines are those of mod/tools/menu/tests/codes_test.cpp: the menu makes the same ones, sign by sign.
+        static void MessageTests(ShareKind kind) {
+            const string use = "To use it, copy this whole message, then in the game's mod menu open Alpha > Codes and choose Paste.\n";
+            Func<string, string, string, string> made = (name, where, item) => ShareCode.Message(new ShareKind { Id = "AA", Name = name, Where = where }, MenuGolden, new[] { item }, null, null);
+            Func<string, string, bool> same = (a, b) => { if (a != b) Note("  " + a); return a == b; };
+            Check(() => same(made("Alpha", "Alpha > Codes", "Thing 7"), "Nioh 3 Alpha: \"Thing 7\"\nTo use it, copy this whole message, then in the game's mod menu open Alpha > Codes and choose Paste.\n\nN3AA2-0H198f09BCcAI01TWTf")
+                && same(ShareCode.Message(new ShareKind { Id = "AA", Name = "Alpha", Where = "Alpha > Codes" }, MenuGolden, null, null, null), "Nioh 3 Alpha\n" + use + "\n" + MenuGolden)
+                && same(made("Alpha", "", "Thing 7"), "Nioh 3 Alpha: \"Thing 7\"\n\n" + MenuGolden)
+                && same(made("Beta", "Mod Forge > Mods > Beta", "Thing 7"), "Nioh 3 Beta: \"Thing 7\". To use it, copy this whole message, then in Mod Forge open Mods > Beta. N3AA2-0H198f09BCcAI01TWTf"), "a code's message: the same as the in-game menu's");
+            Check(() => same(made("Alpha", "", "@everyone\n> see http://x.gg/y, **\"now\"** <@12>"), "Nioh 3 Alpha: \"everyone see http x gg y, now 12\"\n\n" + MenuGolden)
+                && same(made("Alpha", "", "a name that goes on and on and on and on and on"), "Nioh 3 Alpha: \"a name that goes on and on and on and on\"\n\n" + MenuGolden), "a code's message: no link, mention, quote or line break out of a name, and it has an end");
+            Check(() => new[] { "N3AA1-0abc", "N-3 A(A)2", "x N 3 C T 1", "N3ZZ9" }.All(evil => same(made("Alpha", "Alpha > Codes", evil), "Nioh 3 Alpha\n" + use + "\n" + MenuGolden)) && made("N3BR1", "", "") == MenuGolden, "a code's message: a name that looks like a code is left out");
+            Check(() => same(ShareCode.Message(new ShareKind { Id = "AA", Name = "Alpha", Where = "" }, MenuGolden, new[] { "A", "...", "B", "C", "D" }, null, null), "Nioh 3 Alpha: \"A\", \"B\", \"C\" and 2 more\n\n" + MenuGolden), "a code's message: a few names and how many more");
+            Check(() => Enumerable.Range(1700, 400).All(n => {
+                string c = "N3AA2-" + new string('x', n - 6), m = ShareCode.Message(new ShareKind { Id = "AA", Name = "Alpha", Where = "Alpha > Codes" }, c, new[] { "Thing 7" }, null, null);
+                return m.EndsWith(c, StringComparison.Ordinal) && (n > ShareCode.MessageMax || ShareCode.Long(m) <= ShareCode.MessageMax) && (n > 1950 || m.Contains("Thing 7")) && (n <= ShareCode.MessageMax || m.Contains("To use it"));
+            }), "a code's message: fits into one chat message as long as the code does");
+            Check(() => ShareCode.Message(new ShareKind { Id = "AA", Name = "Alpha", Where = "Alpha > Codes" }, "N3AA2-" + new string('x', 1990), new[] { "Thing 7" }, null, "Note.").StartsWith("Nioh 3 Alpha\nNote.\n\nN3AA2-", StringComparison.Ordinal), "a code's message: a note is never left out");
+            var r = new Thing();
+            string all = made("Alpha", "Alpha > Codes", "Thing 7"), rush = "Nioh 3 Boss Rush: \"My run\"\n\nN3BR1-0eBiGWCz8G6ib5si7wOBuY0v3MDaACddXUkIgVmne4";
+            Check(() => new[] { all, all.Replace("\n", "\r\n"), "> " + all.Replace("\n", "\n> "), "```\n" + all + "\n```", "Kai - Today at 5:31 PM\r\nhey, this N3 mod:\r\n" + all + "\r\nhave fun! 3 of 3", MenuGolden, rush + "\n" + all, all + "\n" + rush, all.Replace("\n", " ") }
+                .All(t => ShareCode.Parse(kind, t, r.Walk) == ShareCode.Read.Ok && r.Name == "Thing 7"), "a code's message is read whole, quoted, in a code block, with chat around it, and beside a code of another kind");
         }
 
         static void CodeOutfit(string game, string slug, string name, bool on, long at, uint[] files, string features) {
@@ -119,13 +144,13 @@ namespace Shrine {
             Note(host.Asked == null ? "  no question: " + host.Said : "  " + host.Asked.Text.Replace("\n", "\n  "));
             Check(() => host.TextAsked.Check("x") != null && host.TextAsked.Check(code) == null && host.TextAsked.MaxLength == ShareCode.PasteMax, "a text that is no code is told while it is typed");
             Check(() => host.Asked.Text.Contains("- Crimson Kimono") && host.Asked.Text.Contains("Sleeves: Short") && host.Asked.Text.Contains("another version") && host.Asked.Text.Contains("hides feet; shows neck")
-                && host.Asked.Text.Contains("Not installed, left out:\n- C Mods Heron") && host.Asked.Yes == "Use the 2 I have" && host.Asked.OptionOn && host.Asked.OptionText == "Turn my other outfits off", "the preview: what goes on, options, another version, and what is missing by name");
+                && host.Asked.Text.Contains("Not installed, left out:\n- C Mods Heron") && host.Asked.Text.Contains("The code has no outfit files in it.") && host.Asked.Yes == "Use the 2 I have" && host.Asked.OptionOn && host.Asked.OptionText == "Turn my other outfits off", "the preview: what goes on, options, another version, and what is missing by name");
             Check(() => state() == before && !OutfitsBefore.Exists(here), "looking changes nothing");
 
             host.Answer = new ForgeAnswer { Yes = true, Option = true };
             ItemOf(menu(), "Paste outfits code...").Run();
             Check(() => state() == "mine- red+Short robe-2+*", "used: only what is installed is on, in the code's order, with its options and body parts; my other outfit is off");
-            Check(() => File.Exists(OutfitOverlay.FileOf(here, "package/root.rdb".Replace('/', Path.DirectorySeparatorChar))) && host.Said.Contains("1 not installed"), "the outfits are built into the game's files once, and the message says what is missing");
+            Check(() => File.Exists(OutfitOverlay.FileOf(here, "package/root.rdb".Replace('/', Path.DirectorySeparatorChar))) && host.Said.Contains("1 not installed: C Mods Heron. The code has no outfit files in it."), "the outfits are built into the game's files once, and the message says what is missing");
             ItemOf(menu(), "Undo pasted outfits...").Run();
             Check(() => state() == before && !OutfitsBefore.Exists(here) && host.Said.Contains("back"), "undo: everything as before");
             host.Answer = new ForgeAnswer { Yes = true, Option = false };
@@ -149,17 +174,27 @@ namespace Shrine {
             session.Open(none, true);
             host.Asked = null;
             page.PasteOutfits();
-            Check(() => host.Asked.Title == "None of these outfits is installed" && host.Asked.Text.Contains("Snow Monk Robe") && !OutfitsBefore.Exists(none), "none of them installed: they are listed, nothing else happens");
+            Check(() => host.Asked.Title == "None of these outfits is installed" && host.Asked.Text.Contains("Snow Monk Robe") && host.Asked.Text.Contains("no outfit files") && host.Asked.Text.Contains("Install the missing ones yourself") && !OutfitsBefore.Exists(none), "none of them installed: they are listed, nothing else happens");
 
             session.Open(there, true);
             page.CopyOutfits();
-            Check(() => host.Copied != null && host.Copied.StartsWith("N3OU1-", StringComparison.Ordinal) && host.Said.Contains(host.Copied.Length + " characters"), "copy puts the code on the clipboard and says how long it is");
+            Note("  " + host.Copied);
+            Note("  " + host.Said);
+            Check(() => host.Copied == "Nioh 3 outfit setup: \"Crimson Kimono\", \"C Mods Heron\", \"Snow Monk Robe\". This only says which outfits and which settings. There are no outfit files in it: you need the outfits installed already. "
+                + "To use it, copy this whole message, then in Mod Forge open Mods > Modded Outfits > Paste outfits code. " + OutfitCode.Read(host.Copied, out why).Write(out why), "copy puts a message in one line on the clipboard: names, no files, how to use it, the code");
+            Check(() => OutfitCode.Read(host.Copied, out why).Outfits.Count == 3 && OutfitCode.Read("> " + host.Copied + "\r\n> thanks", out why) != null && host.Said.StartsWith("Copied. Paste it to a friend.", StringComparison.Ordinal) && host.Said.Contains("no outfit files"), "the whole message is read again, and the player is told that it has no files in it");
+            var single = new OutfitCode();
+            single.Outfits.Add(new SharedOutfit { Name = "Red_Samurai v1.2.zip", Print = 5 });
+            string one = single.Message(single.Write(out why));
+            Note("  " + one);
+            Check(() => one.StartsWith("Nioh 3 outfit setup: \"Red Samurai v1 2\". This only says which outfit and which settings. There are no outfit files in it: you need the outfit installed already. ", StringComparison.Ordinal), "one outfit: named without what kind of file it was");
 
             // too long: said, never cut
             var many = new OutfitCode();
             for (int i = 0; i < OutfitCode.Most; i++) many.Outfits.Add(new SharedOutfit { Name = "Outfit number " + i, Print = (uint)(i * 2654435761L), Slots = 31, Sex = 2 });
             string full = many.Write(out why);
             Note("  outfits code, 60 outfits: " + (full ?? why).Length + " characters");
+            Check(() => many.Message(full).Contains("\"Outfit number 2\" and 57 more. ") || many.Message(full).StartsWith("Nioh 3 outfit setup. This only says", StringComparison.Ordinal), "60 outfits: a few names, or none when it gets too long, and never without the sentence about the files");
             Check(() => full != null && OutfitCode.Read(full, out why).Outfits.Count == 60, "60 outfits fit");
             many.Outfits.Add(new SharedOutfit { Name = "One more" });
             Check(() => many.Write(out why) == null && why == "Too many outfits for a code: 61 are on, 60 fit.", "more are not cut, one line says so");

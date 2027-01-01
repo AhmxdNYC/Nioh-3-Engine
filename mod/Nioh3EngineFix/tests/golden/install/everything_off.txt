@@ -15,6 +15,7 @@ thread
 log    [info][core] Nioh3.exe at <img+0>: TimeDateStamp 6B223E95 SizeOfImage 567B000 -> known build (3.00.02)
 log    [info][load] PSO: nothing in EngineFix needs PSO creation (no GP2 / SkipFx / FGS3 / FrameCap tracking, VRS capture, PJ or particle twins)
 call   core.ctx_set start.worker_cap = 0
+thread
 call   core.ctx_set loader.ready.EngineFix = 1
 phase  wait round
 phase  wait round
@@ -23,6 +24,8 @@ call   core.ctx_set start.worker_cap = 0
 call   core.ctx_set start.stage = 2
 log    [info][core] code is decrypted (260 ms after start)
 log    [info][core] game RVAs (rvas.json, 216 entries): 216 resolved by pattern on this build (0 with a hook on them, 0 imports by name), 0 missing, 0 without a pattern (known build only) [0 ms]
+log    [info][menu] PADGUARD: off ([General] PadListGuard = 0) - the pad list walks are stock
+log    [info][menu] PADMAPLOCK: off ([General] PadMapLock = 0) - key map rebuilds and pad walks run unlocked (stock)
 log    [info][core] resolving sites:
 log    [info][core]   P3a  OK at RVA 31EE3A
 log    [info][core]   P3b  OK at RVA 1E893D
@@ -127,8 +130,6 @@ log    [warn][fps] GPUOPT: Barriers=0: command-list hooks NOT installed (no per-
 log    [info][load] LoadOnlyCpuFixes = 0 (off, GF/W6/RWb follow their own keys); user GF 0 W6 0 RWb 0
 call   core.ctx_set start.loader_cap = 10
 call   core.ctx_set start.stage = 3
-log    [info][menu] PADGUARD: off ([General] PadListGuard = 0) - the pad list walks are stock
-log    [info][menu] PADMAPLOCK: off ([General] PadMapLock = 0) - key map rebuilds and pad walks run unlocked (stock)
 log    [info][core] AICHAINGUARD: off ([General] AiChainGuard = 0) - the boss AI chain copy is stock
 log    [info][core] CHARHELP: off ([Perf] CharHelpWait = 0) - character phase-6 join 90CA90 sleeps as stock
 log    [info][crash] MOTIONGUARD: off ([General] MotionGuard = 0) - the game's motion reads are stock

@@ -972,6 +972,23 @@ bool WriteCrash(const Req& q) {
     return false;
 }
 
+// The states about the start (perf/startwatch.cpp) go into the record too: start_* while the game may still be starting, alloc_* always.
+void StartFacts() {
+    static char text[6][kKeyLen + kValLen + 8];  // the crash path: no allocation
+    const char* line[6];
+    int n = 0;
+    LONG used = g_stateUsed;
+    if (used > kStateSlots) used = kStateSlots;
+    for (LONG i = 0; i < used && n < 6; ++i) {
+        const StateSlot& s = g_state[i];
+        if (strncmp(s.key, "alloc_", 6) != 0 && (strncmp(s.key, "start_", 6) != 0 || GetTickCount() - g_startTick > 180000)) continue;
+        snprintf(text[n], sizeof text[n], "%s: %s", s.key, s.val);
+        line[n] = text[n];
+        ++n;
+    }
+    crashupload::SetFacts(line, n);
+}
+
 DWORD WINAPI Writer(LPVOID) {  // fresh stack: survives a stack overflow in the faulting thread
     for (;;) {
         if (WaitForSingleObject(g_evGo, INFINITE) != WAIT_OBJECT_0) return 0;
@@ -1003,6 +1020,7 @@ DWORD WINAPI Writer(LPVOID) {  // fresh stack: survives a stack overflow in the 
                 snprintf(ureason, sizeof ureason, "%.*s (AV the game caught %lu ms before)", (int)(sizeof ureason - 48), g_req.reason,
                          (unsigned long)(GetTickCount() - s_up.tick));
             }
+            StartFacts();
             crashupload::OnCrash(ureason, uer, uctx, ring, kLogLines, 4000);
         }
         InterlockedIncrement(&g_wrote);

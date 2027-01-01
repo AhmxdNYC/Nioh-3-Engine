@@ -32,7 +32,7 @@ import mod_catalog
 import shrine_lib as lib
 import report_index as rindex
 
-FORGE_VERSION = "3.0.0"            # = ForgeAppVersion in launcher/forge-core/UpdateCheck.cs
+FORGE_VERSION = "3.0.3"            # = ForgeAppVersion in launcher/forge-core/UpdateCheck.cs
 VIA = "modforge-linux"
 DEFAULT_BASE = "https://nioh3-mod-feedback.vercel.app"
 TEXT_CAP = 1000

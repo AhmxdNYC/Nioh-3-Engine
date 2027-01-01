@@ -14,6 +14,7 @@ check("Nioh3Training_SetRepeatChain(" in blk, "Shift + 2 arms through SetRepeatC
 check("now - rep_t < 2000" in blk and "rep_back + 1" in blk, "a second press within 2 s steps back one chain")
 check("SetRepeatLast(g_slot_chr[s], 0)" in blk, "a later press turns the repeat OFF (clears the combo too)")
 check("Press again now = the one before" in blk, "toast says what was armed and how to step back")
+check(blk.index("Nioh3Training_SetMoveRepeat(g_slot_chr[s], 0, 0)") < blk.index("no attack seen yet"), "with a menu move or combo running and no attack of his own yet, the key ends it")
 check("MchHead(&g_ml[s].ch, act" in ml and "MchBreak(&g_ml[s].ch)" in ml, "recorder feeds the chain history")
 check(re.search(r"LASTMOVE: chr %u armed %s \(his %s chain at", ml) is not None, "log line 'LASTMOVE: armed <ids> (his last chain at hh:mm:ss)'")
 check("if (Nioh3Training_GetRepeatLast(chr)) MvRepArm(chr, 0, 0, 0);" in ml, "re-arm ends the old repeat / combo first")

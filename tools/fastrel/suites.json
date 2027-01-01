@@ -2,7 +2,7 @@
  "_comment": "fastrel.py suites. module = runs when that module is affected (after its build); always = every run; in_build_of = already run by that module's build.bat gate when it is built; watch = also runs when a changed path starts with one of these; menu = also runs when the in-game menu changed, wherever its folder is (mod/Nioh3EngineFix/tests/menu_src.ini); pattern = a dump pattern test (SKIP detection); when=launcher = only when launcher/shrine changed or --full; protects = one plain sentence, required, shown by tools/arch (arch.py checks); group = its heading there when the id does not say it (tools/arch/archlib/checks.py); needs_file = SKIP when that build output is absent; all_built = runs every module's DLL together: after every build of this run, and modules never built in this checkout are built for it.",
  "one_mod": {
   "_comment": "fastrel.py one_mod(): only one mod changed. why = this suite is left out then, in words a player understands, except when the changed mod is in reads: its folder, has:FILE (it has that file), says:TEXT (its manifest has that text), changed:FILE (that file of it changed). A suite that is not here runs. args = it runs with these added: {folder} = the mod, {cases} = its mod mix cases. No check of the links between mods may be here (tools/fastrel/tests/test_one_mod.py).",
-  "forge:core_tests": {"reads": ["bossrush", "stylemeter", "Nioh3Training", "combotrials", "carnage", "Nioh3CamKiProbe", "skiploadprompt", "Nioh3EngineFix", "diagnostics", "fpsshader", "framepacing", "streaming", "says:[Feature]", "says:[Hotkey]", "changed:Nioh3*.ini"], "why": "Mod Forge's code did not change, and the changed manifest has a quick check of its own"},
+  "forge:core_tests": {"reads": ["bossrush", "stylemeter", "Nioh3Training", "combotrials", "carnage", "attacknames", "Nioh3CamKiProbe", "skiploadprompt", "Nioh3EngineFix", "diagnostics", "fpsshader", "framepacing", "streaming", "says:[Feature]", "says:[Hotkey]", "changed:Nioh3*.ini"], "why": "Mod Forge's code did not change, and the changed manifest has a quick check of its own"},
   "forge-linux:test_shrine": {"reads": ["combotrials", "Nioh3EngineFix", "says:[Feature]", "says:[Hotkey]", "changed:Nioh3*.ini"], "why": "Mod Forge's code did not change, and the changed manifest has a quick check of its own"},
   "forge:theme": {"reads": [], "why": "Mod Forge's code did not change"},
   "updater:unit": {"reads": [], "why": "the updater's code did not change"},
@@ -463,6 +463,21 @@
    ],
    "always": true,
    "est": 2
+  },
+  {
+   "id": "forge:check_needed",
+   "protects": "GitHub's check of Mod Forge runs for every change that reaches it, and not for a change inside a mod.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "launcher/forge-app/tests/test_check_needed.py"
+   ],
+   "watch": [
+    "launcher/",
+    ".github/workflows/",
+    "release/gen_modules.py"
+   ],
+   "est": 15
   },
   {
    "id": "forge:one_manifest",
@@ -2484,6 +2499,22 @@
    ],
    "module": "saves",
    "est": 480
+  },
+  {
+   "id": "saves:test_forge_library",
+   "protects": "A named save made by Mod Forge works in the game's own Saves page, and the other way round.",
+   "cmd": [
+    "{py}",
+    "-I",
+    "mod/saves/tests/test_forge_library.py"
+   ],
+   "watch": [
+    "mod/saves/",
+    "launcher/forge-core/",
+    "launcher/forge-core-tests/"
+   ],
+   "timeout": 600,
+   "est": 60
   },
   {
    "id": "saves:run_savelib_harness",

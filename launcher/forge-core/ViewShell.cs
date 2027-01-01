@@ -52,7 +52,7 @@ namespace Shrine {
             Page = ForgeLink.Mods;
             Pages = new[] {
                 new NavItem { Id = ForgeLink.Mods, Name = "Mods", Icon = "Layers" }, new NavItem { Id = ForgeLink.Settings, Name = "Settings", Icon = "Sliders", Help = "Every setting of every mod" },
-                new NavItem { Id = ForgeLink.Hotkeys, Name = "Hotkeys", Icon = "Keys", Help = "Keys and controller buttons" }, new NavItem { Id = ForgeLink.Saves, Name = "Saves", Icon = "Save", Help = "Your save files and backups" },
+                new NavItem { Id = ForgeLink.Hotkeys, Name = "Hotkeys", Icon = "Keys", Help = "Keys and controller buttons" }, new NavItem { Id = ForgeLink.Saves, Name = "Saves", Icon = "Save", Help = "Named saves and backups" },
                 new NavItem { Id = ForgeLink.Folders, Name = "Folders", Icon = "Folder", Help = "Open the folders and files the mods use" },
                 new NavItem { Id = ForgeLink.Tools, Name = "Tools", Icon = "Tools", Help = "Updates, presets, health check, support files" }
             };
@@ -120,7 +120,16 @@ namespace Shrine {
             ActivityLog.Record(root, "SHARE_QUESTION", "shown");
             var card = ShareChoice.Card;
             card.OpenLink = link => window.Open(new ForgeLink { Page = ForgeLink.Web, Target = "https://" + link });
+            bool open = true, left = false;
+            Updates.Closing = delegate {
+                if (!open) return;
+                left = true;
+                ShareChoice.NotAnswered(root);
+                ActivityLog.Record(root, "SHARE_QUESTION", "closed by an update before an answer: asked again at the next start");
+            };
             window.Ask(card, delegate(ForgeAnswer answer) {
+                open = false;
+                if (left) return;
                 bool saved = ShareChoice.Set(root, answer.Yes);
                 ActivityLog.Record(root, "SHARE_QUESTION", (answer.Yes ? "yes" : "no") + (saved ? "" : ", but it could not be written: it stays off"));
                 Tools.DrawSwitches();
@@ -206,7 +215,8 @@ namespace Shrine {
         public IList<NavItem> Pages { get; private set; }
         // Settings and Hotkeys have a search of their own. On the other pages the one for mods is there: typing leads to the list.
         public bool CanSearchMods { get { return Page == ForgeLink.Mods || Page == ForgeLink.Saves || Page == ForgeLink.Folders || Page == ForgeLink.Tools; } }
-        public NavItem HotkeysEntry { get { return Pages[2]; } }  // the sidebar of the Mods page has it too
+        public NavItem HotkeysEntry { get { return Pages[2]; } }  // the sidebar of the Mods page has these two too
+        public NavItem SavesEntry { get { return Pages[3]; } }
         public NavItem UninstallEntry { get; private set; }       // at the end of the sidebar of every page
 
         public void Go(string page) {

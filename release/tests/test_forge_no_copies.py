@@ -20,6 +20,8 @@ SAMPLE = "launcher/forge-core-tests/sample_colors_manifest.ini"
 # Files that are generated from the mods and are in a commit on purpose, with their check. The strict list of what may ship: a wrong file is seen
 # in its diff. Only between the marks.
 GENERATED = {"release/install_mod.py"}
+# What players read about a version that is out. It may use the words of a manifest, and stays as it is when the manifest changes.
+TOLD = {"release/patch_notes.json"}
 # A test that gives one real manifest to Mod Forge: for what it does with that mod, never for how many rows it has or what they say.
 REAL = {
     ("launcher/forge-core-tests/Checks.cs", "mod/tools/menu"): "the in-game menu is a part of every install",
@@ -100,7 +102,7 @@ class NoCopies(unittest.TestCase):
         files = tracked()
         self.assertGreater(len(files), 100)
         self.assertGreater(len(self.texts), 100)
-        bad = [b for f in files if f != "release/tests/test_forge_no_copies.py" for b in self.ask(f, (ROOT / f).read_text(encoding="utf-8", errors="replace"))]
+        bad = [b for f in files if f != "release/tests/test_forge_no_copies.py" and f not in TOLD for b in self.ask(f, (ROOT / f).read_text(encoding="utf-8", errors="replace"))]
         self.assertEqual(bad, [], "\n" + "\n".join(bad))
 
     def test_the_generated_files_are_in_no_commit(self):

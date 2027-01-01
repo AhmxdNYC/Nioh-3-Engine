@@ -322,6 +322,41 @@ public class ShellTests {
         return ini;
     }
 
+    [AvaloniaFact]
+    public void An_update_that_closes_the_question_is_no_answer() {
+        var (window, forge) = Setup.Open(1000, 640);
+        forge.KeepsGame = true;
+        string ini = WithReports(forge.Game.Folder);
+        forge.Shell.TipAtStart();
+        Setup.Settle();
+        Assert.Single(window.Dialogs.Seen<QuestionCard>());
+        Assert.False(ShareChoice.Due(forge.Game.Folder));
+        forge.Shell.Updates.Leave();
+        Setup.Settle();
+        Assert.True(ShareChoice.Due(forge.Game.Folder));  // the next start asks
+        Assert.False(ShareChoice.On(forge.Game.Folder));
+        Assert.Contains("Url = https://example.invalid", File.ReadAllText(ini));
+        forge.Game.Dispose();
+    }
+
+    [AvaloniaTheory]
+    [InlineData("yes")]
+    [InlineData("no")]
+    public void An_update_keeps_the_answer(string how) {
+        var (window, forge) = Setup.Open(1000, 640);
+        forge.KeepsGame = true;
+        WithReports(forge.Game.Folder);
+        forge.Shell.TipAtStart();
+        Setup.Settle();
+        Hands.Click(window, window.Dialogs.Seen<QuestionCard>().Single().Named<Button>(how == "yes" ? "Yes" : "No"));
+        Setup.Settle();
+        forge.Shell.Updates.Leave();
+        Setup.Settle();
+        Assert.False(ShareChoice.Due(forge.Game.Folder));
+        Assert.Equal(how == "yes", ShareChoice.On(forge.Game.Folder));
+        forge.Game.Dispose();
+    }
+
     [AvaloniaTheory]
     [InlineData("yes")]
     [InlineData("no")]
@@ -724,7 +759,7 @@ public class ShellTests {
         var heard = new System.Collections.Generic.List<ForgeSound>();
         ForgeAudio.Heard = heard.Add;
         try {
-            foreach (string name in new[] { "Hotkeys", "Tools", "Uninstall", "Mods" }) {
+            foreach (string name in new[] { "Hotkeys", "Saves", "Tools", "Uninstall", "Mods" }) {
                 heard.Clear();
                 Hands.Click(window, window.Named<Sidebar>("Side").Seen<Button>().First(b => Avalonia.Automation.AutomationProperties.GetName(b) == name));
                 Assert.Equal(name, forge.Shell.PageTitle.Split(' ')[0]);

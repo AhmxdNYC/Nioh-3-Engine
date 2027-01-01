@@ -21,6 +21,7 @@ static volatile LONG64 g_lastPresent;
 // ---- presenting threads and counts ----
 static struct { void* volatile sc; volatile LONG64 n, last; } g_chain[PR_CHAINS];
 static volatile LONG64 g_nGame, g_nFsr, g_nProxy, g_lastFsr;
+static struct { void* volatile sc; volatile LONG n; } g_shown;  // the game's proxy and its own count of shown frames
 typedef struct { int32_t known; uint32_t role; PrFeed feed; int32_t loop[2]; } PrThread;
 static __declspec(thread) PrThread t_thr;
 
@@ -31,6 +32,10 @@ static void PrNotePresent(int64_t qpc) { InterlockedExchange64(&g_lastPresent, q
 static void PrSiteDelivers(uint32_t stages) { InterlockedExchange(&g_delivers, (LONG)stages); }
 static uint32_t PrDelivered(void) { return (uint32_t)g_delivers; }
 
+static void PrNoteShown(void* sc, uint32_t n) {
+    g_shown.n = (LONG)n;
+    g_shown.sc = sc;
+}
 static void CountChain(void* sc, int64_t now) {
     for (int32_t i = 0; i < PR_CHAINS; ++i)
         if (g_chain[i].sc == sc) {
@@ -171,6 +176,8 @@ static int32_t RatesTick(const N3PrFrame* f) {  // 1 = a window ended
         c.game = g_nGame;
         c.fsr = g_nFsr;
         c.proxy = g_nProxy;
+        c.shown_sc = g_shown.sc;
+        c.shown = (uint32_t)g_shown.n;
         ended = PrWindowStep(&g_win, &c, f->qpc, g_freq, (f->flags & N3PR_FF_TICKS) != 0, f->ticks,
                              g_lastFsr && PrSecs(f->qpc - g_lastFsr, g_freq) < 1.0, &r);
         if (ended) {

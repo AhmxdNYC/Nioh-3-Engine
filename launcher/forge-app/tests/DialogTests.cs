@@ -7,6 +7,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.VisualTree;
 using Forge.App.Dialogs;
 using Forge.App.Views;
@@ -134,6 +135,32 @@ public class DialogTests {
         Hands.Press(window, PhysicalKey.Enter);
         Assert.Equal("Camera", Settled(answer));
         window.Close();
+    }
+
+    /// <summary>Ctrl + V in a text question.</summary>
+    static async Task<string> Pasted(string text, bool lines) {
+        var (window, dialogs) = Open();
+        var answer = dialogs.AskText(new ForgeTextQuestion { Title = "Paste outfits code", Label = "Message", Yes = "Look at it", MaxLength = ShareCode.PasteMax, Lines = lines });
+        Setup.Settle();
+        await window.Clipboard!.SetTextAsync(text);
+        Hands.Press(window, PhysicalKey.V, RawInputModifiers.Control);
+        Hands.Press(window, PhysicalKey.Enter);
+        string got = Settled(answer)!;
+        window.Close();
+        return got;
+    }
+
+    // Mod Forge 3.0.0 - 3.0.2 takes only the first line of what is pasted, so an outfit message has one line; now any message may have more.
+    [AvaloniaFact]
+    public async Task A_pasted_message_arrives_whole() {
+        var outfits = new OutfitCode { Outfits = [new() { Name = "Red samurai", Print = 5 }] };
+        string message = outfits.Message(outfits.Write(out _));
+        Assert.Equal(message, await Pasted(message, false));
+        Assert.Equal(message, await Pasted(message, true));
+        Assert.Equal("hello", await Pasted("hello\r\n" + message, false));
+        string chat = await Pasted("hello\r\n> " + message + "\n> bye", true);
+        Assert.Equal("hello > " + message + " > bye", chat);
+        Assert.NotNull(OutfitCode.Read(chat, out _));
     }
 
     [AvaloniaFact]

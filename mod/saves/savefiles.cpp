@@ -17,7 +17,7 @@ namespace savefiles {
 namespace {
 // #anybuild: the source files whose fixed addresses the title gate reads (gamerva::SitesOk)
 const char* const kAnyBuildSaveFiles[]={"savefiles.cpp","titlegate_core.h",nullptr};
-uint8_t* base=nullptr;bool known=false,enabled=false,probe=false,allowed=false,realRoot=false;
+uint8_t* base=nullptr;bool configured=false,known=false,enabled=false,probe=false,allowed=false,realRoot=false;
 void (*logfn)(const char*,...)=nullptr;Gate gate;uint64_t polled=0;
 std::wstring sandbox,helper,python,saveRoot;char note[200]="Copy-only test: choose a slot, then queue and quit normally.";
 HANDLE child=nullptr;std::wstring cancel;int lastVerdict=-1;uint32_t lastState=~0u;
@@ -89,7 +89,7 @@ void Cancel(){if(native)savelib::RequestCancel();if(cancel.empty())return;HANDLE
  else {if(logfn)logfn("SaveFiles: cancel marker failed (%lu); terminating waiting helper",GetLastError());if(child&&!native)TerminateProcess(child,1);}}
 }
 void Configure(uint8_t* b,bool k,const wchar_t* ini,void (*log)(const char*,...)){
- base=b;known=true;logfn=log;savelib::SetLog(log);enabled=GetPrivateProfileIntW(L"SaveFiles",L"Enabled",1,ini)!=0;
+ base=b;configured=known=true;logfn=log;savelib::SetLog(log);enabled=GetPrivateProfileIntW(L"SaveFiles",L"Enabled",1,ini)!=0;
  realRoot=GetPrivateProfileIntW(L"SaveFiles",L"RealRoot",1,ini)!=0;
  native=GetPrivateProfileIntW(L"SaveFiles",L"Native",1,ini)!=0;
  saveRoot=Value(L"SaveRoot",L"",ini);
@@ -181,6 +181,9 @@ bool Check(const char* action){
  return result;
 }
 bool Allowed(){return Check(nullptr);}
+const char* Blocked(){
+ return !configured?nullptr:!enabled?"Turned off in Nioh3Saves.ini ([SaveFiles] Enabled = 0).":!known?"Not possible on this game version. Use the Saves page of Mod Forge.":nullptr;
+}
 bool ActionAllowed(const char* action){return Check(action);}
 int Progress(char* stage,size_t n){
  const uint64_t t=GetTickCount64();

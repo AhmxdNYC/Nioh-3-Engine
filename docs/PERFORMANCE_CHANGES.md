@@ -2,8 +2,8 @@
 
 This page lists every change we have made to make Nioh 3 faster, also the ones that are off, gone or never worked. For settings and what limits the frame rate read the [Nioh 3 performance guide](NIOH_3_PERFORMANCE.md).
 
-- There are **215 entries**: 83 on (9 of them only for some PCs), 75 off, 9 removed and 48 rejected. An entry can cover a few switches that belong together.
-- **121 were measured in the game** in some way. 40 have only a figure from outside the game, from a group of changes, or an estimate. 54 have no measurement.
+- There are **216 entries**: 84 on (9 of them only for some PCs), 75 off, 9 removed and 48 rejected. An entry can cover a few switches that belong together.
+- **122 were measured in the game** in some way. 40 have only a figure from outside the game, from a group of changes, or an estimate. 54 have no measurement.
 - Most fixes save processor work. They give more frames only when the processor is the limit. On a handheld the graphics chip is, and the gain is mostly heat and power.
 - The big ones: sleeping waits on 4 cores, constants on a PC with a slow link to the card, loading under Proton, frame generation on the Ally, and World shading.
 - Many small ones are on because they give the same result with less work, not because a gain was seen. The list says so.
@@ -283,6 +283,7 @@ Sources: [final-bench/report.md](final-bench/report.md), [BENCHMARKS.md](BENCHMA
 | [File reads on own threads](#aq) | `AQ` | Off | yes | PC: a loss of 4.9 (the note gives no unit) |
 | [More streaming workers](#tsy) | `TSY` | Off | no | Not measured. The code says it would not help |
 | [Reads what the last load read](#pf) | `PF`, `PFThreads` ... | Off | yes | Ally: numbers were noise |
+| [Models and textures load side by side](#pageload) | `PageLoad` | On | yes | PC 2: shrine travel 20.7 to 19.2 s |
 | [Near houses and props first](#nearfirst) | `NearFirst` | Off | no | Not tried in the game |
 | [More than 64 open archives](#openfilelimit) | `OpenFileLimit` | Off | no | Not tried in the game |
 | [Keeps archives open](#filelinger) | `FileLinger` | Off | yes | PC 2: more freezes. Ally: neutral |
@@ -2159,6 +2160,18 @@ Loads wait for the processor more than for the drive. The same load took 10 to 1
 `PF`, `PFThreads`, `PFLeadMB`, `PFTraces`, `PFMatchPct`. **Off.** Ally: numbers were noise.
 
 - Source: [fix-audit.md](fix-audit.md) part B
+
+<a id="pageload"></a>
+
+### Models and textures load side by side
+
+`PageLoad`. **On.** PC 2: shrine travel 20.7 to 19.2 s.
+
+- The game: Models and textures come in pieces of 64 KB. At most 128 memory batches are open at once, and one single piece is on its way to the card.
+- The change: 512 batches and 8 pieces. Same files, same order, same picture.
+- Result: PC 2 (RX 6650 XT, 1080p, 3 starts each way, 2027-01-01): shrine travel faster in every pair. First load 32.8 to 30.6 s, not clear. Houses and props that appear late: no gain. Frame rate and picture the same.
+- Note: Measured on one PC. The log line `Pages:` shows where pieces wait.
+- Source: `mod/streaming/pageload_calc.h`, `Nioh3Streaming.ini`
 
 <a id="nearfirst"></a>
 

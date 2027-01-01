@@ -346,6 +346,12 @@ F: private note `default-on-candidates-20261023.md`
 F: private note `load-request-re-92324.md`
 == PF PFThreads PFLeadMB PFTraces PFMatchPct | Reads what the last load read | off | yes | Ally: numbers were noise
 F: docs/fix-audit.md part B
+== PageLoad | Models and textures load side by side | on | yes | PC 2: shrine travel 20.7 to 19.2 s
+G: Models and textures come in pieces of 64 KB. At most 128 memory batches are open at once, and one single piece is on its way to the card.
+C: 512 batches and 8 pieces. Same files, same order, same picture.
+R: PC 2 (RX 6650 XT, 1080p, 3 starts each way, 2027-01-01): shrine travel faster in every pair. First load 32.8 to 30.6 s, not clear. Houses and props that appear late: no gain. Frame rate and picture the same.
+W: Measured on one PC. The log line `Pages:` shows where pieces wait.
+F: `mod/streaming/pageload_calc.h`, `Nioh3Streaming.ini`
 == NearFirst | Near houses and props first | off | no | Not tried in the game
 F: `Nioh3Streaming.ini`
 == OpenFileLimit | More than 64 open archives | off | no | Not tried in the game

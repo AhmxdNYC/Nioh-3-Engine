@@ -42,7 +42,7 @@ static void FightCodeChecks() {  // the Fight options' code on the page every mo
     for (const auto& r : fightopt::kRows) g_rv[r.rule] = r.def;
     fc::g.asked = true; fc::g.codes = {&codesvc::kCodes, codesvc::Add(&fc::kKind)}; CHECK(fc::g.codes.kind > 0);
     g_rv[N3_BR_LOOT] = 1; g_rv[N3_BR_INF_HEALTH] = 2; g_rv[N3_BR_DAMAGE] = 150; g_rv[N3_BR_BOSS_DAMAGE] = 75; g_rv[N3_BR_BOSS_SPEED] = 120;
-    UiOpen(false); CHECK(Go(kItRushFight) && !UiAct() && g_uiPages.page == uRushFight && Go(fc::kCopy) && !UiAct() && strstr(g_msg, "Code copied, ") && !wcsncmp(fakeclip::g_clip, L"N3FO1-", 6)); g_msg[0] = 0;
+    UiOpen(false); CHECK(Go(kItRushFight) && !UiAct() && g_uiPages.page == uRushFight && Go(fc::kCopy) && !UiAct() && strstr(g_msg, "Copied. ") && !wcsncmp(fakeclip::Code(), L"N3FO1-", 6)); g_msg[0] = 0;
     for (const auto& r : fightopt::kRows) g_rv[r.rule] = r.def;
     CHECK(Go(fc::kPaste) && !UiAct() && !g_msg[0] && g_sel == 0 && List()[0] == fc::kUse && Text("Boss loot: OFF -> ON") && Text("Your damage: 100% -> 150%") && !g_rv[N3_BR_LOOT]);  // the cursor is on "Use"
     Look("fight-code");
@@ -66,7 +66,7 @@ static void SavedChecks() {  // saved runs and their codes, through the page
     CHECK(Go(kItSaved) && !UiAct() && g_uiPages.page == uSaved && InOrder({kItSvKeep, kItSvCopyNow, kItSvPaste, kItSvNone, kItBack}));
     g_msg[0] = 0; Look("saved-none");
     // copied, pasted, looked at, not kept, then kept
-    CHECK(Go(kItSvCopyNow) && !UiAct() && strstr(g_msg, "Code copied, ")); const std::wstring code = fakeclip::g_clip; CHECK(!code.compare(0, 6, L"N3BR1-") && code.size() < 80);
+    CHECK(Go(kItSvCopyNow) && !UiAct() && strstr(g_msg, "Copied. ")); printf("%ls\n", fakeclip::g_clip); const std::wstring code = fakeclip::Code(); CHECK(std::wstring(fakeclip::g_clip) == L"Nioh 3 Boss Rush: \"My run\"\r\nTo use it, copy this whole message, then in the game's mod menu open Boss Rush > A run > Saved runs and codes and choose Paste.\r\n\r\n" + code); CHECK(!code.compare(0, 6, L"N3BR1-") && code.size() < 80);
     printf("three bosses as a code: %d characters\n", (int)code.size());
     fakeclip::Set(L"N3CT1-abc"); CHECK(Go(kItSvPaste) && !UiAct() && g_uiPages.page == uSaved && strstr(g_msg, "mod you do not have"));
     static const N3CodeKind ct = {sizeof ct, 1, "CT", "Combo Trials", "Training > Combo Trials", nullptr, nullptr}; codesvc::Add(&ct); CHECK(!UiAct() && !strcmp(g_msg, "This is a Combo Trials code. Paste it under Training > Combo Trials."));

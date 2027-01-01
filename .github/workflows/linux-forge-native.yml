@@ -8,8 +8,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['launcher/**', 'mod/**/manifest.ini', 'mod/settings/catalog.json', 'release/*.py', 'release/VERSION', 'release/forge-linux/**', '.github/workflows/linux-forge-native.yml']
-  pull_request:  # every one, without paths: GitHub looks only at the first files of a long list, and a release changes thousands
+  pull_request:  # every one, without paths: GitHub looks only at the first files of a long list. The job "needed" looks at all of them, in seconds
 permissions:
   contents: read
 concurrency:
@@ -20,7 +19,28 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
   DOTNET_NOLOGO: '1'
 jobs:
+  needed:
+    # An update of single mods does not wait for Mod Forge: only what it is built from or tested with starts the rest. Started by hand: always.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ github.event_name == 'workflow_dispatch' && 'yes' || steps.look.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2  # of a pull request: the merge, and the branch it goes into (HEAD^1)
+          persist-credentials: false
+      - name: Does this change reach Mod Forge?
+        id: look
+        if: ${{ github.event_name != 'workflow_dispatch' }}
+        env:
+          BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
+        run: |
+          [ "$BASE" = 'HEAD^1' ] || git fetch --quiet --depth=1 origin "$BASE" || true
+          python3 launcher/forge-app/tests/check_needed.py "$BASE" | tee -a "$GITHUB_STEP_SUMMARY"
   build:
+    needs: needed
+    if: ${{ needs.needed.outputs.run != 'no' }}  # no answer: run it
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     outputs:
@@ -81,9 +101,6 @@ jobs:
       - name: Tests of the logic
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: dotnet run --project launcher/forge-core-tests --disable-build-servers
-      - name: Tests of the window
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: bash launcher/forge-app/tests/run.sh
       - name: Keep the pictures of a failed run
         if: failure()
         uses: actions/upload-artifact@v4
@@ -99,6 +116,31 @@ jobs:
           path: ${{ runner.temp }}/forge/Nioh3ModForge-Linux
           if-no-files-found: error
           retention-days: 7
+  window:
+    # Beside "build", not after it: it builds what it tests by itself and needs nothing of the finished program.
+    needs: needed
+    if: ${{ needs.needed.outputs.run != 'no' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Virtual display, mouse and pictures
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth xdotool imagemagick file procps util-linux libfontconfig1 libx11-6 libxext6 libxrandr2 libxi6 libxcursor1 libice6 libsm6
+          # the finished-program tests run in a sandbox of their own (unshare), which newer Ubuntu images forbid by default
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          unshare -rnm -p -f --mount-proc true
+      - name: Tests of the window
+        run: bash launcher/forge-app/tests/run.sh
   clean-distros:
     # The same file starts where nothing of ours, no .NET and no Python is installed: only what any desktop has.
     # Also after a failed test above: both results come from one run.

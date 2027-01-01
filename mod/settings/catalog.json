@@ -3687,6 +3687,26 @@
       },
       {
         "section": "Patches",
+        "key": "PageLoad",
+        "label": "Load models and textures side by side",
+        "default": "1",
+        "kind": "choice",
+        "lo": 0,
+        "hi": 0,
+        "step": 0,
+        "choices": "0|1|2|3",
+        "mode": "NextLaunch",
+        "live": "",
+        "legacy": "",
+        "help": "Lets more pieces of models and textures load at the same time. Fast travel to a shrine is a little faster. Same visuals. 0 = the game's own. Needs game 3.00.01 or newer, does nothing on older ones. Restart needed.",
+        "group": 3,
+        "experimental": true,
+        "optional": false,
+        "owner": "Streaming",
+        "noMenuRow": "internal"
+      },
+      {
+        "section": "Patches",
         "key": "NearFirst",
         "label": "Prioritize nearby props when loading",
         "default": "0",
@@ -3698,7 +3718,7 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "",
-        "help": "Experimental. Loads nearby buildings and props before distant ones. No measured FPS gain yet. Restart needed.",
+        "help": "Experimental. Loads nearby buildings and props before distant ones. No measured FPS gain yet. Needs game 3.00.01 or newer, does nothing on older ones. Restart needed.",
         "group": 3,
         "experimental": true,
         "optional": false,
@@ -3717,7 +3737,7 @@
         "mode": "NextLaunch",
         "live": "",
         "legacy": "",
-        "help": "Experimental. Raises the game limit of 64 simultaneously open archive files (0 = game default) when space permits. Restart needed.",
+        "help": "Experimental. Raises the game limit of 64 simultaneously open archive files (0 = game default), as far as there is room. Needs game 3.00.01 or newer, does nothing on older ones. Restart needed.",
         "group": 3,
         "experimental": true,
         "optional": false,
@@ -5786,6 +5806,26 @@
         "live": "",
         "legacy": "",
         "help": "Diagnostic measurement only. Logs how long each phase of startup and level loading takes. Save and restart to apply.",
+        "group": 9,
+        "experimental": true,
+        "optional": false,
+        "owner": "Streaming",
+        "noMenuRow": "internal"
+      },
+      {
+        "section": "Profiler",
+        "key": "LateLog",
+        "label": "Log why models load late",
+        "default": "1",
+        "kind": "choice",
+        "lo": 0,
+        "hi": 0,
+        "step": 0,
+        "choices": "0|1|2",
+        "mode": "NextLaunch",
+        "live": "",
+        "legacy": "",
+        "help": "Diagnostic measurement only. Writes a few lines every 30 seconds when models or props load late, and which step they waited in. 2 = always. Save and restart to apply.",
         "group": 9,
         "experimental": true,
         "optional": false,
@@ -9290,6 +9330,12 @@
       ],
       "installId": [
         "Report.InstallId"
+      ],
+      "shareSwitch": [
+        "Report.ShareData"
+      ],
+      "shareAsked": [
+        "Report.ShareAsked"
       ]
     },
     "reportAreas": {

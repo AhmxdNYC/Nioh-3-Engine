@@ -5,6 +5,8 @@
 // ways (N3CodeWalk). No service (tool missing or older): the mod shows no code rows and says so once in its log (common/codes_client.h).
 // A PASTED CODE IS UNTRUSTED. The tool checks lengths and the checksum, nobody checks the meaning: the walk sets bad for a value it does not allow, and nothing in a
 // code is a path, a command or an account. Reading changes nothing: show what it is, save it when the player says so.
+// copy() puts a readable message on the clipboard: "Nioh 3 <name>", how to use it (<where>), then the code. When the FIRST value of a walk is a text, it is the name of the
+// thing and is shown there too (plain signs, 40 at most); no mod has to do anything for it. Nothing else of the code is shown, and never who made it.
 // Codes are out there: a walk or a prime that packs differently makes old codes unreadable. Then the kind's version goes up, and the walk still reads the old ones.
 // Any thread; one call at a time (a second one waits a few ms).
 #ifndef N3_CODES_ABI_H
@@ -48,11 +50,11 @@ typedef struct N3CodesApi {
     int32_t (*write)(int32_t kind, N3CodeWalk walk, void* data, char* out, int32_t cap);                      // its length, 0 = too long, or a value is not allowed
     int32_t (*read)(int32_t kind, const wchar_t* text, N3CodeWalk walk, void* data, char* why, int32_t whyN); // 1 = data is filled. 0 = not: why is what to tell the player
     // the same with the clipboard; say = what to tell the player (after a paste only when it failed)
-    int32_t (*copy)(int32_t kind, N3CodeWalk walk, void* data, char* say, int32_t sayN);                      // its length, 0 = nothing was copied
+    int32_t (*copy)(int32_t kind, N3CodeWalk walk, void* data, char* say, int32_t sayN);                      // the code's length, 0 = nothing was copied
     int32_t (*paste)(int32_t kind, N3CodeWalk walk, void* data, char* say, int32_t sayN);
     // for a kind with a format of its own
     int32_t (*clip_get)(wchar_t* out, int32_t cap);  // 1 = there is text
-    int32_t (*clip_put)(const char* text);           // ASCII. 1 = copied
+    int32_t (*clip_put)(const char* text);           // ASCII. 1 = copied. A bare code that a kind's own() knows gets the same words
     int32_t (*explain)(int32_t kind, const wchar_t* text, char* why, int32_t whyN);  // why this text is no code of that kind; 1 = it is one of another kind
     // ---- append below, bump N3_CODES_VERSION ----
 } N3CodesApi;

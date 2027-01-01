@@ -31,9 +31,9 @@ int main() {
     // there and back, over the clipboard, with every version that is out there
     Thing t = Any(), r{};
     const int n = a.copy(one, Walk, &t, why, sizeof why);
-    CHECK(n > 0 && strstr(why, "Code copied, ") && !wcsncmp(fakeclip::g_clip, L"N3AA1-", 6) && (int)wcslen(fakeclip::g_clip) == n);
+    CHECK(n > 0 && !strcmp(why, "Copied. Paste it to a friend.") && !wcsncmp(fakeclip::g_clip, L"Nioh 3 Alpha: \"Thing ", 21) && wcsstr(fakeclip::g_clip, L".\r\n\r\nN3AA1-"));
     CHECK(a.paste(one, Walk, &r, why, sizeof why) == 1 && Same(t, r, false));
-    const std::wstring old = fakeclip::g_clip;
+    const std::wstring old = wcsstr(fakeclip::g_clip, L"N3AA1-"); CHECK((int)old.size() == n);  // the code itself is as it always was, and the last of it
     CHECK(a.write(one, Walk, &t, out, sizeof out) == n && a.write(one, Walk, &t, out, n) == 0 && a.write(one, Walk, &t, out, n + 1) == n);
     k.version = 2; CHECK(a.add(&k) == one); r = {}; CHECK(a.read(one, old.c_str(), Walk, &r, why, sizeof why) == 1 && Same(t, r, false) && !r.w);
     CHECK(a.write(one, Walk, &t, out, sizeof out) && !strncmp(out, "N3AA2-", 6));
@@ -43,6 +43,43 @@ int main() {
     { static const char* const golden = "N3AA2-0H198f09BCcAI01TWTf"; Thing g{}; strcpy(g.name, "Thing 7"); g.n = 3; g.v[0] = 3; g.v[1] = 500; g.w = 0xBEEF; r = {};
       a.write(one, Walk, &g, out, sizeof out); if (strcmp(out, golden)) std::printf("  golden: %s\n", out);
       CHECK(!strcmp(out, golden) && a.read(one, std::wstring(golden, golden + strlen(golden)).c_str(), Walk, &r, why, sizeof why) == 1 && Same(g, r, true)); }
+    // the message around a code. Mod Forge makes the same ones, sign by sign: the same lines are in launcher/forge-core-tests/OutfitCodeTests.cs
+    {
+        static const char code[] = "N3AA2-0H198f09BCcAI01TWTf"; char m[CC_MESSAGE]; CcBook& book = codesvc::g_book; CcKind q = *CcKindAt(&book, one);
+        auto made = [&](const char* name, const char* where, const char* item, const std::string& c) { snprintf(q.name, sizeof q.name, "%s", name); snprintf(q.where, sizeof q.where, "%s", where); const int got = CcMessage(&book, &q, item, c.c_str(), m, sizeof m); CHECK(got == (int)strlen(m)); return std::string(m); };
+        auto is = [&](const std::string& a1, const char* b1) { if (a1 != b1) std::printf("  \"%s\"\n", a1.c_str()); return a1 == b1; };
+        const char* const use = "To use it, copy this whole message, then in the game's mod menu open Alpha > Codes and choose Paste.\n";
+        CHECK(is(made("Alpha", "Alpha > Codes", "Thing 7", code), "Nioh 3 Alpha: \"Thing 7\"\nTo use it, copy this whole message, then in the game's mod menu open Alpha > Codes and choose Paste.\n\nN3AA2-0H198f09BCcAI01TWTf"));
+        CHECK(is(made("Alpha", "Alpha > Codes", "", code), (std::string("Nioh 3 Alpha\n") + use + "\n" + code).c_str()));
+        CHECK(is(made("Alpha", "", "Thing 7", code), (std::string("Nioh 3 Alpha: \"Thing 7\"\n\n") + code).c_str()));
+        CHECK(is(made("Beta", "Mod Forge > Mods > Beta", "Thing 7", code), "Nioh 3 Beta: \"Thing 7\". To use it, copy this whole message, then in Mod Forge open Mods > Beta. N3AA2-0H198f09BCcAI01TWTf"));
+        // names of strangers
+        CHECK(is(made("Alpha", "", "@everyone\n> see http://x.gg/y, **\"now\"** <@12>", code), (std::string("Nioh 3 Alpha: \"everyone see http x gg y, now 12\"\n\n") + code).c_str()));
+        CHECK(is(made("Alpha", "", "a name that goes on and on and on and on and on", code), (std::string("Nioh 3 Alpha: \"a name that goes on and on and on and on\"\n\n") + code).c_str()));
+        CHECK(is(made("Alpha", "", " ... \xE9 -- ", code), (std::string("Nioh 3 Alpha\n\n") + code).c_str()));
+        for (const char* evil : {"N3AA1-0abc", "N-3 A(A)2", "x N 3 C T 1", "N3ZZ9", "W1RJ-HS34"}) { CHECK(is(made("Alpha", "Alpha > Codes", evil, code), (std::string("Nioh 3 Alpha\n") + use + "\n" + code).c_str())); }
+        CHECK(is(made("N3BR1", "", "", code), code));
+        // within one chat message as long as the code allows it
+        for (int len = 1700; len < 2100; ++len) {
+            const std::string c = "N3AA2-" + std::string((size_t)len - 6, 'x'), t2 = made("Alpha", "Alpha > Codes", "Thing 7", c);
+            CHECK(t2.size() >= c.size() && !t2.compare(t2.size() - c.size(), c.size(), c) && (len > N3CODE_MESSAGE || CcLong(t2.c_str()) <= N3CODE_MESSAGE) && (len > 1950 || t2.find("Thing 7") != t2.npos) && (len <= N3CODE_MESSAGE || t2.find("To use it") != t2.npos));
+        }
+    }
+    // the whole message as chat programs and people change it
+    {
+        r = {}; Thing g = Any(); g.w = 0; CHECK(a.copy(one, Walk, &g, why, sizeof why)); const std::wstring m = fakeclip::g_clip, c = m.substr(m.find(L"N3AA2-"));
+        auto reads = [&](const std::wstring& s) { r = {}; why[0] = 0; const int ok = a.read(one, s.c_str(), Walk, &r, why, sizeof why) == 1 && Same(g, r, true); if (!ok) std::printf("  not read (%s): %ls\n", why, s.c_str()); return ok; };
+        std::wstring lf, quoted = L"> "; for (wchar_t x : m) { if (x == L'\r') continue; lf += x; quoted += x; if (x == L'\n') quoted += L"> "; }
+        CHECK(reads(m) && reads(lf) && reads(quoted) && reads(c) && reads(L"```\n" + lf + L"\n```") && reads(L"```" + m + L"```") && reads(L"Kai - Today at 5:31 PM\r\nhey, try this N3 mod thing:\r\n" + m + L"\r\nhave fun! 3 of 3") && reads(L">>> " + lf) && reads(m + L"\n\n" + m));
+        Thing h = Any(); CHECK(a.copy(two, Walk, &h, why, sizeof why)); const std::wstring rush = fakeclip::g_clip;
+        CHECK(reads(rush + L"\r\n\r\n" + m) && reads(m + L"\r\n" + rush));  // two kinds in one text
+        CHECK(a.read(two, (m + L"\n" + rush).c_str(), Walk, &r, why, sizeof why) == 1 && Same(h, r, false));
+        why[0] = 0; CHECK(!a.read(two, m.c_str(), Walk, &r, why, sizeof why) && !strcmp(why, "This is an Alpha code. Paste it under Alpha > Codes."));
+    }
+    // a kind with a format of its own: the same words, and no work for its mod. Other texts stay as they are
+    CHECK(a.clip_put("W1RJ-HS34-6ADR") == 1 && !wcscmp(fakeclip::g_clip, L"Nioh 3 Enemy AI\r\nTo use it, copy this whole message, then in the game's mod menu open Enemy AI > Advanced and choose Paste.\r\n\r\nW1RJ-HS34-6ADR"));
+    for (const char* s : {"hello", "my world: W1RJ-HS34-6ADR", "N3BR1-0abc", ""}) { CHECK(a.clip_put(s) == 1 && !wcscmp(fakeclip::g_clip, std::wstring(s, s + strlen(s)).c_str())); }
+    CHECK(!a.clip_put(nullptr));
     // of another kind: what it is and where to paste it
     auto says = [&](int kind, const wchar_t* s, const char* what) { fakeclip::Set(s); why[0] = 0; const int ok = a.paste(kind, Walk, &r, why, sizeof why); if (!strstr(why, what)) std::printf("  \"%s\"\n", why); return !ok && strstr(why, what) != nullptr; };
     CHECK(says(two, now.c_str(), "This is an Alpha code. Paste it under Alpha > Codes."));

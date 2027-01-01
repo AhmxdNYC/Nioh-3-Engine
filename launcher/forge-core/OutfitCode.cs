@@ -115,6 +115,14 @@ namespace Shrine {
             return code;
         }
 
+        public const string NoFiles = "no outfit files";
+        // The code with words around it for a chat. Names only, and plainly: we do not hand out outfits. A name made from a file's loses what kind of file it was.
+        public string Message(string code) {
+            bool one = Outfits.Count == 1;
+            return ShareCode.Message(Kind, code, Outfits.Select(o => System.Text.RegularExpressions.Regex.Replace(o.Name, @"\.(zip|rar|7z|tar|gz|g1m|g1t|ktid|rdb|rdx|dll|asi|exe|json|ini)\b", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase)), "outfit setup",
+                "This only says which outfit" + (one ? "" : "s") + " and which settings. There are " + NoFiles + " in it: you need the outfit" + (one ? "" : "s") + " installed already.");
+        }
+
         public static OutfitCode Read(string text, out string why) {
             var code = new OutfitCode();
             var r = ShareCode.Parse(Kind, text, code.Walk);

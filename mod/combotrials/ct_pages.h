@@ -183,8 +183,8 @@ static const char* CtpHelp(N3Pk*, int page, int id) {
     if (id == CTID_RECORD) return "Closes the menu. Do your combo; it saves itself after 4 seconds of rest, or with the key. Then it is in the list above.";
     if (id == CTID_SHOW) return "Closes the menu. A see-through ghost of you does the trial in front of you. The first time your own character may do it instead. Any button stops it.";
     if (id == CTID_SHOWME) return "Closes the menu. Your own character does the trial once with the right timing and goes back. Any button stops it.";
-    if (id == CTID_COPY) return "Puts this trial on the clipboard as a short text. Paste it in a chat (Ctrl + V). The ghost is not in it; to share that too, send the files from Mods\\ComboTrials\\trials.";
-    if (id == CTID_PASTE) return "Copy a trial code first (Ctrl + C), it starts with N3CT. You see what it is before it is saved.";
+    if (id == CTID_COPY) return "Puts this trial on the clipboard as a short message. Paste it in a chat (Ctrl + V). The ghost is not in it; to share that too, send the files from Mods\\ComboTrials\\trials.";
+    if (id == CTID_PASTE) return "First copy the whole message you got (Ctrl + C). You see what it is before it is saved.";
     if (id == CTID_KEEP) return "Adds it to your trials and changes none of them. You can save it even if you lack the weapon or a skill; the mod cannot see which skills you have.";
     if (id == CTID_CANCEL) return "Goes back. Nothing is saved.";
     if (id >= CTID_BAD) return "This file is not used. The text on the right says why.";
