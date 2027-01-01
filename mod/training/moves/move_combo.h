@@ -7,6 +7,7 @@
 #include "boss_combos.h"  // BossComboVerdict
 static inline int MvRepStanding(uint32_t chr);  // drill.h: 1 = Stand still holds this boss
 static inline int MvCmbAiHeld(uint32_t chr);    // move_combo_hold.h: 1 = the slot hold (Stand still / Training idle) keeps this boss's AI off
+static inline int MvCmbTakeHold(uint32_t chr);  // training_ki_break.h: the session boss goes from the Idle hold to that slot hold (stands still all the time), 1 = done
 static inline int MvCmbLiftHold(uint32_t chr);  // move_combo_hold.h: lifts that slot hold (his own AI runs), returns slot + 1, 0 = none
 static inline void MvCmbRestoreHold(int slot1); // move_combo_hold.h: Stand still again for that slot (slot + 1)
 // user 2026-12-25 16:01 ("I did the repeat on the 6 hit combo but only the 4 hit last part occurred"): Stand still (Shift + 1 at 16:01:02)

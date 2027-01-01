@@ -66,6 +66,10 @@ static inline int DpsStart(DpsMeter* d, double now) {
     if (d->timerMs > 0) { d->timed = 1; d->testMs = d->timerMs; }
     return 1;
 }
+// What a hit counts for: the game's own number, or more when a setting of yours made the hit stronger (Your damage x100, Practice's damage %).
+// Never less: a boss kept alive by infinite health, or the larger health of a Boss Rush boss, only lowers what is taken from his bar.
+static inline int DpsDealt(int raw, int dmg) { return raw > 0 && dmg > raw ? dmg : raw; }
+static inline float DpsDealtKi(float raw, float amt) { return raw > 0.f && amt > raw ? amt : raw; }
 // One hit the player landed. Returns 1 when it started a new fight.
 static inline int DpsHit(DpsMeter* d, double now, int dmg, int winMs) {
     if (dmg <= 0) return 0;

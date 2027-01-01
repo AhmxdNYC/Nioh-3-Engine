@@ -1,7 +1,7 @@
 // Nioh3DpsMeter.dll (TASK #197455, human #197448; tools batch B). The DPS meter. Bodies stay in dpsmeter/dps_meter_game.h.
 // A pure user of the tools (user rules 3 / 12 / 13): it needs nothing but Core and the Combat tool, and hosts nobody.
-//  - hits: the Combat tool ("combat", shared/abi/combat_abi.h): HP observe (raw damage, the number the game shows) and Ki observe
-//    of the hits that really took Ki (N3CB_HIT_KI_TAKEN, the game's own amount); the attacker getter.
+//  - hits: the Combat tool ("combat", shared/abi/combat_abi.h): HP observe (the number the game shows, or more when a setting made
+//    the hit stronger: DpsDealt) and Ki observe of the hits that really took Ki (N3CB_HIT_KI_TAKEN, the same way); the attacker getter.
 //  - its own Core tick: the game clock, the fight end, the settings poll.
 //  - settings: its own Mods\DpsMeter\Nioh3DpsMeter.ini (common/own_ini.h).
 //  - on / off: [Mods] DpsMeter (Mods page / Mod Forge) only; Core's live flag.
@@ -79,12 +79,12 @@ static uint64_t DpsAttacker(uint64_t hit) { return g_cb && g_cb->attacker && hit
 #include "dps_meter_game.h"
 #include "../shared/abi/hudparts_abi.h"
 static const N3HudField k_hud[] = {  // the menu's HUD layout; the same keys and limits as in manifest.ini
-    {"Size", "Size", N3HUD_PERCENT, 50, 300, 100, 0}, {"Left-right", "X", N3HUD_PLACE, 0, 950, 830, 0}, {"Up-down", "Y", N3HUD_PLACE, 0, 950, 220, 0}, {"Opacity", "Opacity", N3HUD_PERCENT, 20, 100, 92, 0}};
+    {"Size", "Size", N3HUD_PERCENT, 50, 300, 100, 0}, {"Left-right", "X", N3HUD_PLACE, 0, 950, 830, 0}, {"Up-down", "Y", N3HUD_PLACE, 0, 950, 340, 0}, {"Opacity", "Opacity", N3HUD_PERCENT, 20, 100, 92, 0}};
 #include "../shared/start_line.h"
 #include "../shared/n3abort.h"
 
-static void DpsHpObs(void* ctx, N3CbHpHit* h) { (void)ctx; DpsHpEvent(h->hp, h->raw, h->hit); }
-static void DpsKiObs(void* ctx, N3CbKiHit* h) { (void)ctx; if (h->flags & N3CB_HIT_KI_TAKEN) DpsKiEvent(h->K, h->raw, h->hit); }  // only a hit that really took Ki
+static void DpsHpObs(void* ctx, N3CbHpHit* h) { (void)ctx; DpsHpEvent(h->hp, DpsDealt(h->raw, h->dmg), h->hit); }
+static void DpsKiObs(void* ctx, N3CbKiHit* h) { (void)ctx; if (h->flags & N3CB_HIT_KI_TAKEN) DpsKiEvent(h->K, DpsDealtKi(h->raw, h->amt), h->hit); }  // only a hit that really took Ki
 static void DpsNeedUpdate(void) {  // hold "combat" while the meter is on
     const int on = lg_on() && g_dps_on;
     static int last = -1;

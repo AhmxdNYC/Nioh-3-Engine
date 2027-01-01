@@ -8,7 +8,7 @@
 #define ML_MAX 8
 #include "move_chain_hist.h"
 // pc/pcms/npc/tpc/pco: the combo of the last captured move (ids[0], its own next pieces straight after it, ms each ran)
-static struct { uint32_t chr, act, ids[ML_KEEP]; int n; DWORD t; uint32_t atk; DWORD tatk; int brk;  // atk/tatk/brk: #122193 hand-over learning
+static struct { uint32_t chr, act; DWORD tact; uint32_t ids[ML_KEEP]; int n; DWORD t; uint32_t atk; DWORD tatk; int brk;  // atk/tatk/brk: #122193 hand-over learning
                 uint32_t pc[MV_PC_MAX]; DWORD pcms[MV_PC_MAX]; int npc; DWORD tpc; int pco;
                 MchHist ch; } g_ml[ML_MAX];  // ch: the boss's last chains (move_chain_hist.h)
 static SRWLOCK g_ml_lock = SRWLOCK_INIT;
@@ -21,6 +21,10 @@ static int MlAttack(uint32_t chr, uint32_t a) {
     const int i = N3MoveFind(chr, a);
     return i >= 0 && N3LowIdAttack(kN3Moves[i].kind, MvMotion(chr, a), N3MoveFactFind(chr, a));
 }
+static DWORD MlRan(uint32_t chr, uint32_t act, DWORD now) {  // game thread, like MlNote
+    for (int k = 0; chr && k < ML_MAX; ++k) if (g_ml[k].chr == chr) return g_ml[k].act == act && g_ml[k].tact ? now - g_ml[k].tact : 0;
+    return 0;
+}
 static void MlNote(uint32_t chr, uint32_t act, DWORD now) {
     if (!chr || act == 0xFFFF || act == 0xFFFFFFFFu) return;  // unreadable / transition frame
     int s = -1, old = 0;
@@ -29,7 +33,7 @@ static void MlNote(uint32_t chr, uint32_t act, DWORD now) {
     if (s < 0) { for (int k = 0; k < ML_MAX && s < 0; ++k) if (!g_ml[k].chr) s = k; if (s < 0) s = old; memset(&g_ml[s], 0, sizeof g_ml[s]); g_ml[s].chr = chr; }
     const uint32_t prev = g_ml[s].act; g_ml[s].t = now ? now : 1;
     if (prev == act) { ReleaseSRWLockExclusive(&g_ml_lock); return; }
-    g_ml[s].act = act;
+    g_ml[s].act = act; g_ml[s].tact = now ? now : 1;
     const int r = MvRepFind(chr), mi = MlAttack(chr, act) ? N3MoveFind(chr, act) : -1;
     int take = mi >= 0 && !(r >= 0 && g_rep_id[r]) && !N3MoveProtected(act) && !N3MoveUnsafe(chr, act) && !N3MoveTwitch(&kN3Moves[mi]);
     if (take && MvLastUnsafe(chr, act)) {

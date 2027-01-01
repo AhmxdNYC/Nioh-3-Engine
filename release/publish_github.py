@@ -35,6 +35,10 @@ digest is missing or wrong, then publish.
 Two releases (--split-files, off by default; release/github-page/DOWNLOADS.md): players see only the files they need on vX.Y.Z. The single
 files the updater fetches go to files-vX.Y.Z, published first and as a pre-release: it is never Latest, and Mod Forge skips pre-releases.
 Not before the site reads that release (site/api/latest.py): it asks the live site and refuses otherwise.
+
+An update of single mods (--without-forge, needs --split-files): Mod Forge is still the one of an earlier release, and it knows its version only
+as a number in the program. On the page of a newer release it would be offered, downloaded and offered again at every start. So both programs
+stay off the page; Mod Forge finds no newer one and is quiet. Without the switch a program that does not carry the release's version is refused.
 """
 import argparse, base64, hashlib, json, os, re, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
@@ -57,6 +61,7 @@ PLAYER_FILES = (
 )
 # The updater's list has these two as well, so the files release holds everything in that list.
 IN_BOTH = ("Nioh3ModForge.exe", "Nioh3-Mod-Forge-Linux.tar.gz")
+FORGE_PROGRAMS = ("Nioh3ModForge.exe", "Nioh3ModForge-Linux")  # what Mod Forge updates itself with: forge-core/SelfUpdate.cs AssetName
 FILES_NOTES = ("Single files for the automatic updater. **You don't need anything here.**\n\n"
                "Download Nioh 3 Engine / Mod Forge from the [latest release](https://github.com/{repo}/releases/latest).\n")
 MODS_TAG = "mods-latest"
@@ -138,13 +143,27 @@ def player_label(name: str):
     return next((text.format(name) for pattern, text in PLAYER_FILES if re.fullmatch(pattern, name)), None)
 
 
-def split_files(files: list, work: Path) -> tuple:
+def check_forge(tag: str, files: list, without: bool) -> None:
+    """the page has the Mod Forge of this very version, or --without-forge was said and the program really is an earlier one"""
+    version = tag.lstrip("vV")
+    exe = next((f for f in files if f.name == FORGE_PROGRAMS[0]), None)
+    if not exe:
+        raise SystemExit(f"REFUSED: {FORGE_PROGRAMS[0]} is missing: the updater's list needs it, also with --without-forge")
+    own = f"{version}\0".encode("utf-16-le") in exe.read_bytes()  # ForgeAppVersion, as package.forge_exe_version_ok looks for it
+    if without and own:
+        raise SystemExit(f"REFUSED: --without-forge, but {exe.name} is version {version}: players would never get it")
+    if not without and not own:
+        raise SystemExit(f"REFUSED: {exe.name} is not version {version}. On this page Mod Forge would offer it again at every start. "
+                         "Build it for this release, or leave it off the page with --without-forge")
+
+
+def split_files(files: list, work: Path, without_forge: bool = False) -> tuple:
     """(files of the player's release, files of the updater's release), each with a SHA256SUMS.txt of its own in work"""
     rest = [f for f in files if f.name != SUMS]
-    player = [f for f in rest if player_label(f.name)]
+    player = [f for f in rest if player_label(f.name) and not (without_forge and f.name in FORGE_PROGRAMS)]
     updater = [f for f in rest if not player_label(f.name) or f.name in IN_BOTH]
     names = {f.name for f in player}
-    need = {"Nioh3-Setup.exe", "Nioh3-Setup-Linux.pyz", "Nioh3ModForge.exe"}
+    need = {"Nioh3-Setup.exe", "Nioh3-Setup-Linux.pyz"} | (set() if without_forge else {"Nioh3ModForge.exe"})
     if need - names or not any(n.endswith(("-full-install.zip", "-manual-setup.zip")) for n in names):
         raise SystemExit(f"REFUSED: the player's release would miss a file: has {sorted(names)}")
     out = []
@@ -247,6 +266,8 @@ def main(argv=None) -> int:
                    "at the tag is reported as 'would refuse' and the dry run goes on; a real publish always stops there")
     a.add_argument("--split-files", action="store_true", help="the updater's single files go to a pre-release files-vX.Y.Z, players see "
                    "only the files they need (release/github-page/DOWNLOADS.md)")
+    a.add_argument("--without-forge", action="store_true", help="an update of single mods: Mod Forge did not change, so its two programs are "
+                   "not on the player's page (needs --split-files)")
     a.add_argument("--resume", action="store_true", help="reuse the existing unpublished draft; upload only assets whose digest "
                    "is missing or wrong, then publish")
     a.add_argument("--skip-mod-packages", action="store_true", help="do not sync staged mods/ individual mod & pack zips to mods-latest")
@@ -254,6 +275,8 @@ def main(argv=None) -> int:
     repo = check_repo(o.repo)
     if o.split_files and o.replace:
         raise SystemExit("REFUSED: --replace works on one release; run it without --split-files and with the --dir and --tag of that release")
+    if o.without_forge and (o.replace or not o.split_files):
+        raise SystemExit("REFUSED: --without-forge goes with --split-files and a new release")
     if o.source_pending and not o.dry_run:
         raise SystemExit("REFUSED: --source-pending is for --dry-run only")
     if not o.replace:  # --replace fixes a file of a release that is public already
@@ -267,6 +290,8 @@ def main(argv=None) -> int:
     files = asset_list(Path(o.dir))
     check_zip_names(o.tag, [f.name for f in files])
     want = {f.name: "sha256:" + hashlib.sha256(f.read_bytes()).hexdigest() for f in files}
+    if o.split_files:
+        check_forge(o.tag, files, o.without_forge)
     names = [n.strip() for n in o.replace.split(",") if n.strip()]
     unknown = [n for n in names if n not in want]
     if unknown:
@@ -352,7 +377,9 @@ def publish_split(o, repo: str, files: list, work: Path) -> int:
         if not o.dry_run:
             raise SystemExit("REFUSED: " + text)
         print("DRY RUN: a real publish would stop here: " + text)
-    player, updater = split_files(files, work)
+    player, updater = split_files(files, work, o.without_forge)
+    if o.without_forge:
+        print(f"--without-forge: {' and '.join(FORGE_PROGRAMS)} are not on the page of {o.tag}")
     notes = work / "files-notes.md"
     notes.write_text(FILES_NOTES.format(repo=repo), encoding="utf-8")
     digests = lambda group: {f.name: "sha256:" + hashlib.sha256(f.read_bytes()).hexdigest() for f in group}

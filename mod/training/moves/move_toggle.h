@@ -104,8 +104,8 @@ static void MvFlowTick(int i, DWORD now) {
     if (cur == rep && !g_rep_ft0[i]) g_rep_ft0[i] = now ? now : 1;
     if (!g_rep_ft0[i]) return;  // not playing yet
     if (MvGapEff(i, chr) != 0) {  // the last member: when it is back at rest the round ends NOW, so the gap is the pause (was: ~6 s until the AI's next pick)
-        if ((cur == 2 || MvRest(chr, cur)) && !g_rep_end[i]) {
-            g_rep_end[i] = now ? now : 1; g_rep_st[i] = st; MvRoundReset(i); g_rep_ft0[i] = 0;
+        if ((cur == 2 || MvRest(chr, cur) || MvStepAfter(chr, rep, cur)) && !g_rep_end[i]) {
+            g_rep_aft[i] = 1; g_rep_end[i] = now ? now : 1; g_rep_st[i] = st; MvRoundReset(i); g_rep_ft0[i] = 0;
             if (RpOk()) Log("REPPROBE chr %u cycle end: 0x%X back at rest (0x%X), gap %d ms starts now", chr, rep, cur, MvGapEff(i, chr));
         }
         return;
@@ -130,15 +130,15 @@ static void MvFlowTick(int i, DWORD now) {
 // pause was ~6 s + the gap. The pump now ends the round on the first frame the boss is back at rest after the repeated move was read
 // playing (same rule MvFlowTick uses for the last member of a Last 2 / 3 cycle), so the gap is measured from the move's real end.
 // Not for sequences (MvSeqTrack ends those), Stand still (the drill plays the repeat) or a gap of 0 / inside a cycle (chain rules).
-static DWORD g_rep_pseen[MV_REP_MAX];  // g_rep_last value of the round in which the pump read the repeated move playing
 static void MvEndTick(int i, DWORD now) {
     const uint32_t chr = (uint32_t)g_rep_chr[i], rep = (uint32_t)g_rep_id[i]; const uint64_t st = g_rep_fst[i];
-    if (!chr || !rep || !st || g_rep_seq[i] || !g_rep_last[i] || g_rep_end[i] || MvGapEff(i, chr) <= 0 || MvRepStanding(chr)) return;
+    if (!chr || !rep || !st || g_rep_seq[i] || !g_rep_last[i] || MvRepStanding(chr)) return;
     if (MvBossChr(st) != chr) return;
     const uint32_t cur = ActIdOf(st);
+    if (g_rep_end[i]) { MvAftNote(i, chr, cur); return; }
     if (cur == rep) { g_rep_pseen[i] = g_rep_last[i]; return; }
-    if (g_rep_pseen[i] != g_rep_last[i] || !(cur == 2 || MvRest(chr, cur))) return;
-    g_rep_end[i] = now ? now : 1; g_rep_st[i] = st; g_rep_pseen[i] = 0; MvRoundReset(i);
+    if (MvGapEff(i, chr) <= 0 || g_rep_pseen[i] != g_rep_last[i] || !(cur == 2 || MvRest(chr, cur) || MvStepAfter(chr, rep, cur))) return;
+    g_rep_aft[i] = 1; g_rep_end[i] = now ? now : 1; g_rep_st[i] = st; g_rep_pseen[i] = 0; MvRoundReset(i);
     if (RpOk()) Log("REPPROBE chr %u move end: 0x%X back at rest (0x%X), gap %d ms starts now", chr, rep, cur, MvGapEff(i, chr));
 }
 static __attribute__((noinline)) void MvRepTick(void) {
@@ -146,6 +146,8 @@ static __attribute__((noinline)) void MvRepTick(void) {
     DWORD now = GetTickCount();
     for (int i = 0; i < MV_REP_MAX; ++i) {
         if (!MvRepLive(i)) continue;  // Boss Match: only a repeat armed during the match (#59523)
+        // A combo while the Training session's own boss stands still: the slot hold takes him over (he keeps standing still), its round mode plays the combo
+        if (g_cmb[i].on && MvRepStanding((uint32_t)g_rep_chr[i])) MvCmbTakeHold((uint32_t)g_rep_chr[i]);
         // user 2026-12-25 v2: combo mode follows the AI's own picks only (move_combo.h): no pump force / flow / gap end here
         if (g_cmb[i].on && !MvRepStanding((uint32_t)g_rep_chr[i])) {
             // user 2026-12-25 17:0x (option 2): a combo armed under Stand still runs in Stand still round mode (MvCmbSsTick): his AI is on
@@ -186,7 +188,7 @@ static __attribute__((noinline)) void MvRepTick(void) {
         if (MvBossChr(st) != chr) { g_rep_st[i] = 0; continue; }
         if (MvChasing(st)) continue;  // user #13787: no repeat forced from range while aggro ON brings the boss closer
         uint32_t cur = ActIdOf(st);
-        if (!MvRest(chr, cur)) { if (cur != 0xFFFFFFFFu) g_rep_st[i] = 0; continue; }
+        if (!MvRest(chr, cur)) { if (cur != 0xFFFFFFFFu && !(g_rep_aft[i] && MvStepAfter(chr, rep, cur))) g_rep_st[i] = 0; continue; }
         rep = MvRepNext(i);  // human #68578
         int ok = 1;
         __try { MV_FORCE(st, rep); } __except (EXCEPTION_EXECUTE_HANDLER) { ok = 0; }

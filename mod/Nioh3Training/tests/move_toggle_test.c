@@ -56,6 +56,8 @@ static int NativeSlotsActive(void) { return native_live; }
 typedef struct { uint32_t plan, count, wait; } AiPlanOff;  // ai_offsets.h
 static const AiPlanOff* AiOffPlans(void) { return 0; }  // not proven: no plan is held
 static inline int MvCmbAiHeld(uint32_t chr) { (void)chr; return 0; }  // move_combo_hold.h: no boss stands still here
+static inline int MvCmbHoldSlot(uint32_t chr) { (void)chr; return 0; }  // training_ki_break.h: no Idle hold here
+static inline int MvCmbTakeHold(uint32_t chr) { (void)chr; return 0; }
 static inline int MvCmbLiftHold(uint32_t chr) { (void)chr; return 0; }
 static inline void MvCmbRestoreHold(int s1) { (void)s1; }
 #include "../../training/moves/move_toggle.h"
@@ -641,6 +643,71 @@ int main(void) {
         cur_act = 0xFFFFFFFFu; g_cfg_rep_gap = 0; Nioh3Training_SetRepeatGapChr(16102u, 0, 0);
         puts("PASS: single-move repeat gap counts from the move's real end (pump), not the AI's next pick; Stand still unchanged");
     }
+    // The user, 12-31: an older chain of Shift + 2 played 0 times in 22 s because he went from attack to attack without rest. After 5 s without rest
+    // his own hand-over from one ordinary attack to another starts it. Yoritomo's landings and leaps (#69187) never do, nor do the first 5 s.
+    {
+        g_tr.practice = 1; g_tr.active = g_bm.active = 1; g_bm.id = 7; g_bm.actor = 0; g_mv_hooked = 1; o_mvsel = Select; o_mvcom = Commit; g_tr.chr = 16102u; standing = 0;
+        Nioh3Training_SetMoveRepeat(16102u, 0, 0); memset(g_ml, 0, sizeof g_ml); memset(g_hand, 0, sizeof g_hand); MvGapPut(16102u, 2000);
+        fake_now = 800000;
+        const uint32_t seen[] = {2, 0x4E64, 0x4E6C, 2, 0x4E55, 2};  // the chain before the last one: 0x4E64 > 0x4E6C
+        const DWORD dt[] = {20, 20, 1500, 1500, 20, 1500};
+        for (unsigned k = 0; k < sizeof seen / sizeof seen[0]; ++k) { cur_act = seen[k]; fake_now += dt[k]; MvLastTick(); }
+        cur_act = 0x4E68; fake_now += 20; MvLastTick();
+        assert(Nioh3Training_SetRepeatChain(16102u, 2, 0, 0, 0) == 2);
+        const int ri = MvRepFind(16102u); assert(g_rep_list[ri][0] == 0x4E64 && g_rep_list[ri][1] == 0x4E6C);
+#define RAN(a, ms, p) (cur_act = (a), fake_now += 20, MvRepTick(), fake_now += (ms), MvRepTick(), Pick(p), h_mvsel(0x3000, 0))
+        assert(RAN(0x4E68, 2000, 0x4E55) == 0x4E55 && !g_rep_count[ri]);       // 2 s without rest: his own fight goes on
+        assert(RAN(0x4E55, 4000, 0x6B) == 0x6B && !g_rep_count[ri]);           // starved, but the pick is a recovery
+        assert(RAN(0x18D1, 1000, 0x4E68) == 0x4E68 && !g_rep_count[ri]);       // his landing: never (#69187)
+        assert(RAN(0x4E7B, 1000, 0x4E68) == 0x4E68 && RAN(0x4E7C, 1000, 0x4E68) == 0x4E68 && !g_rep_count[ri]);  // his leap: never
+        assert(RAN(0xFA6, 1000, 0x4E68) == 0x4E68 && !g_rep_count[ri]);        // a hit reaction: never
+        assert(RAN(0x4E68, 1000, 0x4E7B) == 0x4E7B && !g_rep_count[ri]);       // he goes into the leap: his own
+        assert(RAN(0x4E5C, 1000, 0x4E60) == 0x4E60 && !g_rep_count[ri]);       // the next piece of his running attack
+        assert(RAN(0x4E68, 100, 0x4E55) == 0x4E55 && !g_rep_count[ri]);        // a pick at the start of a move is no hand-over
+        MvHandPut(16102u, 0x4E68, 1500); cur_act = 0x4E21; fake_now += 20; MvRepTick();
+        assert(RAN(0x4E68, 1000, 0x4E55) == 0x4E55 && !g_rep_count[ri]);       // before the point where he himself chains on
+        cur_act = 0x4E21; fake_now += 20; MvRepTick();
+        assert(RAN(0x4E68, 1600, 0x4E55) == 0x4E64 && g_rep_count[ri] == 1);   // there the older chain starts
+        cur_act = 0x4E64; fake_now += 20; MvRepTick(); Pick(0x4E55); assert(h_mvsel(0x3000, 0) == MV_KEEP);
+        // it rested 1 s ago: rest only, as before
+        Nioh3Training_SetRepeatLast(16102u, 0); cur_act = 2; fake_now += 20; MvLastTick(); cur_act = 0x4E68; fake_now += 20; MvLastTick();
+        assert(Nioh3Training_SetRepeatChain(16102u, 3, 0, 0, 0) == 2);
+        fake_now += 6000; g_rep_restt[ri] = fake_now - 1000; assert(RAN(0x4E68, 2000, 0x4E55) == 0x4E55 && !g_rep_count[ri]);
+        Nioh3Training_SetRepeatLast(16102u, 0);
+        puts("PASS: an older chain starts at his own hand-over between two attacks once he has not rested for 5 s; landings, leaps, reactions, pieces and early picks never start it (#69187)");
+    }
+    // The user, 12-31 (Rodrigo): he steps (0x3FB) right after the repeated move. The step starts the pause, his own attack does not slip in.
+    for (int last = 1; last <= 2; ++last) {
+        memset(g_ml, 0, sizeof g_ml); memset(g_hand, 0, sizeof g_hand); MvGapPut(16102u, 2000); Nioh3Training_SetMoveRepeat(16102u, 0, 0);
+        fake_now = 900000;
+        const uint32_t seen[] = {2, 0x4E64, 2, 0x4E68, 2};
+        for (unsigned k = 0; k < sizeof seen / sizeof seen[0]; ++k) { cur_act = seen[k]; fake_now += 20; MvLastTick(); }
+        assert(Nioh3Training_SetRepeatLast(16102u, last) == last); const int ri = MvRepFind(16102u);
+        const uint32_t first = last == 1 ? 0x4E68 : 0x4E64;
+        cur_act = 2; fake_now += 50; Pick(0x4E30); assert(h_mvsel(0x3000, 0) == first);
+        if (last == 2) {
+            assert(RAN(0x4E64, 100, 0x4E55) == MV_KEEP);
+            cur_act = 0x3FB; fake_now += 20; MvRepTick(); Pick(0x4E55); assert(h_mvsel(0x3000, 0) == 0x4E68);  // inside the chain: a step, then its next attack, not his own
+        }
+        assert(RAN(0x4E68, 1000, 0x4E55) == MV_KEEP);
+        cur_act = 0x18D1; fake_now += 20; MvRepTick(); assert(!g_rep_end[ri]);                // a landing does not end it (#69187)
+        cur_act = 0x6B; fake_now += 20; MvRepTick(); assert(!g_rep_end[ri]);                  // nor does the recovery after an attack
+        cur_act = 0x3FB; fake_now += 20; MvRepTick(); const DWORD end = fake_now; assert(g_rep_end[ri] == end);  // the step: the pause starts here
+        fake_now += 500; Pick(0x4E55); assert(h_mvsel(0x3000, 0) == 2);                       // his own attack waits
+        Pick(0x3FC); assert(h_mvsel(0x3000, 0) == 0x3FC);                                     // his steps go on
+        const uint32_t n0 = forced_n;
+        cur_act = 0x3FC; fake_now = end + 2100; MvRepTick(); assert(forced_n == n0);          // never forced out of a step
+        Pick(0x4E55); assert(h_mvsel(0x3000, 0) == first);                                    // the pause is over: the repeat, not his own attack
+        // a reaction after the step: the boundary is gone until he rests
+        assert(RAN(first, 1000, 0x4E55) == MV_KEEP);
+        if (last == 2) { cur_act = 2; fake_now += 600; Pick(2); assert(h_mvsel(0x3000, 0) == 0x4E68); assert(RAN(0x4E68, 1000, 0x4E55) == MV_KEEP); }
+        cur_act = 0x3FB; fake_now += 20; MvRepTick(); cur_act = 0xFA6; fake_now += 20; MvRepTick();
+        cur_act = 0x3FB; fake_now += 2100; g_rep_restt[ri] = fake_now; MvRepTick(); Pick(0x4E55); assert(h_mvsel(0x3000, 0) == 0x4E55);
+        Nioh3Training_SetRepeatLast(16102u, 0);
+    }
+#undef RAN
+    memset(g_ml, 0, sizeof g_ml); memset(g_hand, 0, sizeof g_hand); cur_act = 0xFFFFFFFFu; MvGapPut(16102u, 0);
+    puts("PASS: a step right after the repeated move starts the pause and his own attack waits; landings and reactions do not count");
     // user 2026-12-25 (Rodrigo 478923, logs 11:55-14:03): 'Repeat last move' on a combo head repeats the whole combo the boss chained.
     // Live: own 0x55F0 (1891 ms) > 0x55F1 (1641 ms) > 0x55F2 = 6 hits; the repeat played 0x55F0 alone (idle pick at 4172 ms) or 0x55F0 >
     // 0x55F2 (pick at 3687 ms). And 0x5604 > 0x5605 > 0x5606: the same-frame pick 0x5605 during 0x5605 was refused, so 0x5605 ran ~750 ms

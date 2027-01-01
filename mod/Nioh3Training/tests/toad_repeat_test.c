@@ -58,6 +58,8 @@ static int NativeSlotsActive(void) { return native_live; }
 typedef struct { uint32_t plan, count, wait; } AiPlanOff;  // ai_offsets.h
 static const AiPlanOff* AiOffPlans(void) { return 0; }  // not proven: no plan is held
 static inline int MvCmbAiHeld(uint32_t chr) { (void)chr; return 0; }  // move_combo_hold.h: no boss stands still here
+static inline int MvCmbHoldSlot(uint32_t chr) { (void)chr; return 0; }  // training_ki_break.h: no Idle hold here
+static inline int MvCmbTakeHold(uint32_t chr) { (void)chr; return 0; }
 static inline int MvCmbLiftHold(uint32_t chr) { (void)chr; return 0; }
 static inline void MvCmbRestoreHold(int s1) { (void)s1; }
 #include "../../training/moves/move_toggle.h"

@@ -213,6 +213,26 @@ static void BossMatchDefaults(void) {
     InterlockedExchange(&g_st_armed, 0); // discard an old Training timer, never replay it after a match
     InterlockedIncrement(&g_bm_gen);  // #59523: blocks / repeats / timer set from now on apply to this match
 }
+// The boss the Idle hold holds stands still on in his slot's hold (SphTick). IhStop after it leaves his AI alone.
+static void IhToSlotHold(int s, uint64_t a, const char* why) {
+    AgDrillEnd(why);
+    g_ih.owns_ai = 0;  // IhStop must not switch the AI back on
+    InterlockedExchange(&g_ih_drill_ai, 0);
+    memset(&g_sph[s], 0, sizeof g_sph[0]); g_sph[s].a = a; g_sph[s].t0 = GetTickCount(); g_sph[s].ms = SPH_TRAINING; g_sph[s].phase = 1; g_sph[s].nOff = 1; g_sph[s].sess = 1;
+    if (BhAiOn(a) == 1) IhNativeAi(a, 0);
+}
+static inline int MvCmbHoldSlot(uint32_t chr) { const int s = MvRepStanding(chr) && IhAlive(g_ih.actor) ? SlotOf(g_ih.actor) : -1; return s >= 0 && g_slot_chr[s] == chr ? s + 1 : 0; }
+// A combo picked while the session boss stands still (game thread, MvRepTick): only the slot hold can be lifted for a round (moves/move_combo_hold.h).
+// Until 12-31 the menu refused it here, and it worked after Shift + 1 twice, which made exactly this change.
+static inline int MvCmbTakeHold(uint32_t chr) {
+    const int s = MvCmbHoldSlot(chr) - 1;
+    if (s < 0) return 0;
+    IhToSlotHold(s, g_ih.actor, "combo");
+    g_slot_ih[s] = 0; InterlockedExchange(&g_slot_fight[s], 0); InterlockedExchange(&g_slot_rehold[s], 0);
+    IhStop("combo: the slot hold keeps him standing still", 0);
+    Log("IDLEHOLD combo: session boss (slot %c) stays standing still in the slot hold; each round of the combo lifts it", 'A' + s);
+    return 1;
+}
 // user #14304 (log 20:07:16 'IDLEHOLD stop new summon ... owned 1' -> the session boss got its AI back and attacked with the new one): a summon
 // during a Training session hands the Stand-still session boss to the slot hold (SPH_TRAINING) instead of IhStop giving its AI back.
 static void IhKeepForSummon(void) {
@@ -232,11 +252,7 @@ static void IhKeepForSummon(void) {
     const uint64_t a = g_ih.actor;
     const int s = SlotOf(a);
     if (s >= 0) {
-        AgDrillEnd("new summon");
-        g_ih.owns_ai = 0;  // IhStop (BossModeEnd) must not switch the AI back on
-        InterlockedExchange(&g_ih_drill_ai, 0);
-        memset(&g_sph[s], 0, sizeof g_sph[0]); g_sph[s].a = a; g_sph[s].t0 = GetTickCount(); g_sph[s].ms = SPH_TRAINING; g_sph[s].phase = 1; g_sph[s].nOff = 1; g_sph[s].sess = 1;
-        if (BhAiOn(a) == 1) IhNativeAi(a, 0);
+        IhToSlotHold(s, a, "new summon");
         Log("IDLEHOLD new summon: session boss %p (slot %c) stays in the Training idle stance (slot hold until you pick a move / Fight normally)", (void*)a, 'A' + s);
         return;
     }

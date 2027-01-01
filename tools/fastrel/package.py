@@ -442,7 +442,12 @@ def stage(prev: Path, prev_version: str, version: str, out: Path, rebuilt: set, 
         if not forge_exe_version_ok(Path(forge_exe), version):
             raise SystemExit(f"REFUSED: {forge_exe} does not carry ForgeAppVersion {version}")
     linux_tgz = None
-    if linux_forge == "reuse":
+    if app.new() and reuse_forge:  # an update of single mods: both programs stay the previous release's, byte for byte
+        for n in (FORGE_EXE, LINUX_TGZ, app.LINUX):
+            if not (prev / n).is_file() or sha_file(prev / n) != prev_sums.get(n):
+                raise SystemExit(f"REFUSED Mod Forge reuse: {prev / n} is missing or not the one in the previous SHA256SUMS.txt")
+        linux_tgz = prev / LINUX_TGZ
+    elif linux_forge == "reuse":
         linux_forge_sha = linux_tgz_reuse_proof(prev / LINUX_TGZ)
         if linux_forge_sha != prev_sums.get(LINUX_TGZ):
             raise SystemExit("REFUSED Linux Mod Forge reuse: previous tarball does not match the previous SHA256SUMS.txt")
@@ -542,7 +547,7 @@ def stage(prev: Path, prev_version: str, version: str, out: Path, rebuilt: set, 
         elif pn == LINUX_TGZ and linux_tgz:
             put_file(linux_tgz, dst)
             lines[nn] = sha_file(dst)
-            report["flat_new"].append(nn)
+            report["flat_reused" if reuse_forge else "flat_new"].append(nn)
         else:
             src = text_source(pn, {}) if pn.endswith(TEXT) else None
             if src is None and pn.endswith(TEXT) and (ROOT / "tools" / pn).is_file():
@@ -565,10 +570,11 @@ def stage(prev: Path, prev_version: str, version: str, out: Path, rebuilt: set, 
         lines[a] = members[n][0]
         report["flat_new"].append(a)
     if app.new():  # the file the new Mod Forge for Linux updates itself from
-        put_file(app.built(app.LINUX), out / app.LINUX)
+        put_file(prev / app.LINUX if reuse_forge else app.built(app.LINUX), out / app.LINUX)
         lines[app.LINUX] = sha_file(out / app.LINUX)
         lines[lz.name] = sha_file(lz)
-        report["flat_new"] += [app.LINUX, lz.name]
+        report["flat_reused" if reuse_forge else "flat_new"].append(app.LINUX)
+        report["flat_new"].append(lz.name)
         new_flat += [app.LINUX, lz.name]
     if setups:
         if zips_changed[app.MANUAL]:
