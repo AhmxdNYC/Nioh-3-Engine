@@ -53,12 +53,12 @@ static void AiChoose(AiChoice c, int first) {
         c.strength == AI_LIGHT ? "light" : c.strength == AI_HARD ? "hard" : "normal", g_ga_sl.cap, g_ga_sl.bigCap, g_ga_all, c.extras, c.ambushes, c.second); }
 // The settings that work live. A thread of its own looks at the ini twice a second and reads it when it changed (our own writer changes it after every new group: twelve reads of the file, 1-2 ms, did not
 // belong into a frame); the tick takes over what it read.
-static char g_mw_sec[32768]; static int g_mw_on; static volatile LONG g_mw_ready, g_mw_run;
+static char g_mw_sec[32768]; static int g_mw_on, g_mw_one; static volatile LONG g_mw_ready, g_mw_run;
 static DWORD WINAPI AiMasterThread(LPVOID p) {
     (void)p; char ini[MAX_PATH]; AiPath(ini, sizeof ini, "Nioh3EnemyAI.ini"); FILETIME seen = {0, 0}, cand = {0, 0};
     for (;; Sleep(500)) { AiSayMind(); WIN32_FILE_ATTRIBUTE_DATA fa; memset(&fa, 0, sizeof fa); if (g_mw_ready || g_sd_wrun || !GetFileAttributesExA(ini, GetFileExInfoStandard, &fa)) continue;   // the last one is not taken yet, or our own values are still being written
         // read only once the file has stood still for half a second: a read in the middle of a write once switched the codes and the overhaul off for a moment (2026-12-23 12:47:40)
-        if (CompareFileTime(&fa.ftLastWriteTime, &seen) && !CompareFileTime(&fa.ftLastWriteTime, &cand)) { g_mw_on = AiMasterRead(ini); g_ch_new = AiChoiceRead(ini); memset(g_mw_sec, 0, 2); GetPrivateProfileSectionA("Spawns", g_mw_sec, sizeof g_mw_sec, ini);
+        if (CompareFileTime(&fa.ftLastWriteTime, &seen) && !CompareFileTime(&fa.ftLastWriteTime, &cand)) { g_mw_on = AiMasterRead(ini); g_ch_new = AiChoiceRead(ini); g_mw_one = GetPrivateProfileIntA("SecondWind", "AlwaysOne", 0, ini) != 0; memset(g_mw_sec, 0, 2); GetPrivateProfileSectionA("Spawns", g_mw_sec, sizeof g_mw_sec, ini);
             if (!g_sd_wrun && g_mw_sec[0]) { seen = fa.ftLastWriteTime; MemoryBarrier(); InterlockedExchange(&g_mw_ready, 1); } }
         cand = fa.ftLastWriteTime; }
 }
@@ -72,6 +72,7 @@ static void AiMasterWatch(void) {   // from the tick
     static ULONGLONG last; const ULONGLONG now = GetTickCount64(); const int news = g_mw_ready && !g_sd_wrun; if (!news && now - last < 250) return; last = now;
     AiOwners(); AiNumbers();
     if (news) { g_am_want = g_mw_on; AiChoose(g_ch_new, 0); const int ps = IsInt(g_mw_sec, "PersistSpawns", 0) != 0; if (ps != g_ps_on) { g_ps_on = ps; Log("PERSIST spawns during the session: %s (%d group(s) remembered)", ps ? "ON" : "off", g_ps_n); }   // the second box of the tab, live too
+        if (g_mw_one != g_sw_one) { g_sw_one = g_mw_one; Log("SECONDWIND always one per group: %s", g_sw_one ? "ON" : "off"); }
         const int rm = IsInt(g_mw_sec, "NewRedAttacks", 1) != 0; if (rm != g_rm_on) { g_rm_on = rm; Log("RED ATTACKS %s", rm ? "on" : "off"); }
         const int bs = IsInt(g_mw_sec, "BossSwaps", 1) != 0, fr = IsInt(g_mw_sec, "FieldBossesReturn", 1) != 0; if (bs != g_bs_on || fr != g_fr_want) { g_bs_on = bs; g_fr_want = fr; Log("BOSS SWAP %s, FIELD BOSSES return %s (from the next rest on)", bs ? "on" : "off", fr ? "on" : "off"); }   // two rows of the tab
         const int fb = IsInt(g_mw_sec, "NewFieldBosses", 1) != 0, mb = IsInt(g_mw_sec, "NewMissionBosses", 1) != 0, fm = IsInt(g_mw_sec, "BossMarkers", 0) != 0; if (fb != g_fb_on || mb != g_mb_on || fm != g_fm_on) { g_fb_on = fb; g_mb_on = mb; g_fm_on = fm; Log("FIELD BOSS: new ones %s, MISSION BOSS: new ones %s, BOSS MARKERS %s", fb ? "on" : "off", mb ? "on" : "off", fm ? "on" : "off"); }

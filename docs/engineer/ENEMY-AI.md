@@ -57,7 +57,7 @@ Whose fight it is (`ai_host.h`, `AiOwners`, asked every 250 ms):
 | `base_sections.h`, `base_tick.h` | `[Pursuit]` `BaseSection` | an enemy base comes one section at a time (same chapter) |
 | `chara_file_gen.h` | | character -> his move file |
 | `tempo.h`, `aggmeter.h` | `[Tempo]` `[AggMeter]` | ends lulls; measures aggression (log only) |
-| `ki_regen.h`, `secondwind.h`, `pulse.h` | `[KiRegen]` `[SecondWind]` | Ki regeneration; an enemy that gets up again, cursed; the purple pulse on the screen edge |
+| `ki_regen.h`, `secondwind.h`, `pulse.h` | `[KiRegen]` `[SecondWind]` | Ki regeneration; an enemy that gets up again, cursed (`AlwaysOne`, off as shipped: one of every group for certain, `secondwind_one.h`); the purple pulse on the screen edge |
 | `elite.h`, `adds.h`, `scatter.h`, `graves.h`, `spawndeny.h` | `[Spawns]` | extra enemies: when, which, where |
 | `popin.h` | | nobody of ours appears before your eyes or at a shrine ("Where and when they appear" below) |
 | `region.h` | | who belongs where: the cast changes slowly over the map |

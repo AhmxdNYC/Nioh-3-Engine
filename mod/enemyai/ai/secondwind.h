@@ -7,16 +7,20 @@
 // v3.00.01 RE (CURSE.md): present = bit k in the cared-kinds container at [chr+0x3A0]+0x3768 (flag byte +0x4A, dwords +0x4C) AND NOT the suppress bit in the dwords at
 // [chr+0x3A0]+0x2DC0+0x350 (= +0x3110). HP object [chr+0x3A0]+0x38 (cur +0x58 / max +0x50 as ActorHp; setter 0x66C188 -> 0x6F8728). UNPROVEN in game.
 #pragma once
+#include "secondwind_one.h"
+static int g_sw_one;   /* [SecondWind] AlwaysOne, live (ai_master.h) */
+static int g_sw_grp;   /* number of the last group decided */
 static int g_sw_dmgPct = 125;
 static int g_sw_testwin;   /* d75 TEST ONLY (dev ini): TestAlwaysWin = 1 -> every pack roll is won */
 static int g_sw_packPct = 50;   /* d154: [SecondWind] PackChancePct - chance per pack */
 static int g_sw_on = 1, g_sw_hp = 35, g_sw_countMs = 5000, g_sw_winMs = 1900, g_sw_encCm = 4500, g_sw_resetMs = 15000, g_sw_rage = 300, g_sw_dodgePct = 100, g_sw_packCm = 3000;
 static int g_sw_guardMs = 1, g_sw_zeroCnt = 1; static volatile LONG g_sw_guardRun, g_sw_guardFix, g_sw_guardCnt, g_sw_guardLog;
 #define SW_N 48
-static struct { uint64_t chr, who; int st; DWORD t0, tArm; uint32_t pAct; int dodged; DWORD absent; DWORD noEff, rearmT; int hold; DWORD farT, flapT0; int flapN; } g_sw[SW_N];   // st: 0 none, 1 counting, 2 armed (dodge window), 3 cursed, 4 pack decided: not this one, 5 chosen by a won pack roll: starts below HpPct
+static struct { uint64_t chr, who; int st; DWORD t0, tArm; uint32_t pAct; int dodged; DWORD absent; DWORD noEff, rearmT; int hold; DWORD farT, flapT0; int flapN; int grp, done; } g_sw[SW_N];   // st: 0 none, 1 counting, 2 armed (dodge window), 3 cursed, 4 pack decided: not this one, 5 chosen by a won pack roll: starts below HpPct
 static DWORD g_sw_last; static volatile LONG g_sw_cnt, g_sw_dodges; static uint32_t g_sw_rng = 0xC0FFEE11u; static int g_sw_hpbad; static volatile LONG g_sw_reasserts;
 static void SwLoadIni(const char* ini) {
     g_sw_on = GetPrivateProfileIntA("SecondWind", "Enable", 1, ini) != 0 && AI_NEED("[SecondWind]", AO_CURSE, AO_SUPPRESS, AO_COUNTER) && Grva(0x78CE2C) && Grva(0x2F88D0); g_sw_guardMs = GetPrivateProfileIntA("SecondWind", "GuardMs", 1, ini); if (g_sw_guardMs < 0) g_sw_guardMs = 0; if (g_sw_guardMs > 20) g_sw_guardMs = 20; g_sw_zeroCnt = GetPrivateProfileIntA("SecondWind", "GuardZeroCounter", 1, ini) != 0; g_sw_hp = GetPrivateProfileIntA("SecondWind", "HpPct", 35, ini);
+    g_sw_one = GetPrivateProfileIntA("SecondWind", "AlwaysOne", 0, ini) != 0; if (g_sw_one) Log("SECONDWIND always one per group: ON");
     g_sw_testwin = DevIniInt("SecondWind", "TestAlwaysWin", 0) != 0; if (g_sw_testwin) Log("SECONDWIND TEST OVERRIDE ON (dev ini): every pack roll is won (TestAlwaysWin)");
     g_sw_packPct = GetPrivateProfileIntA("SecondWind", "PackChancePct", 50, ini); if (g_sw_packPct < 0) g_sw_packPct = 0; if (g_sw_packPct > 100) g_sw_packPct = 100;
     g_sw_countMs = GetPrivateProfileIntA("SecondWind", "CountdownMs", 5000, ini); g_sw_winMs = GetPrivateProfileIntA("SecondWind", "DodgeWindowMs", 1900, ini);
@@ -166,6 +170,14 @@ static void ElTrailTick(void);
 // the feature or the whole AI overhaul was switched off: nobody stays cursed
 static void SwStop(void) { for (int i = 0; i < SW_N; ++i) { const uint64_t c = g_sw[i].chr, w = g_sw[i].who; const int s = g_sw[i].st; if (!c) continue; memset(&g_sw[i], 0, sizeof g_sw[i]);
     if ((s == 2 || s == 3) && ActorWho(c) == w) { SwCurseOff(c); SwEverTake(c); Log("SECONDWIND switched off: curse removed from %p", (void*)c); } } }
+// AlwaysOne: the table as the pure rules see it; c = the one asked about (0 = nobody)
+static void SwOneTable(SwOneE* e, uint64_t c) {
+    for (int i = 0; i < SW_N; ++i) { memset(&e[i], 0, sizeof e[i]); const uint64_t o = g_sw[i].chr; if (!o) continue; uint64_t h = 0, m = 0; e[i].st = g_sw[i].st; e[i].grp = g_sw[i].grp; e[i].done = g_sw[i].done; e[i].live = !ActorHp(o, &h, &m) || h > 0;   // not readable for a moment = still there: never a second one by mistake
+        if (c && o != c) { const int d = RxDist(o, c); e[i].near_ = d >= 0 && d <= g_sw_packCm; } } }
+static void SwOneFree(void) {   // whoever is open again loses his entry: the next one below HpPct is chosen like the first
+    SwOneE e[SW_N]; SwOneTable(e, 0); int last = 0;
+    for (int i = 0; i < SW_N; ++i) { if (!SwOneOpen(e, SW_N, i)) continue; if (e[i].grp != last) { last = e[i].grp; Log("SECONDWIND always one: group %d has nobody who turned or is about to: passed on to the next one below %d %%", last, g_sw_hp); } memset(&g_sw[i], 0, sizeof g_sw[i]); } }
+static int SwOneJoins(uint64_t c, int* done) { SwOneE e[SW_N]; SwOneTable(e, c); return SwOneJoin(e, SW_N, done); }
 static void SwTick(void) {
     ElTrailTick();
     if (!g_sw_on) { SwStop(); return; } SwGuardStart(); SwInstall(); const DWORD now = GetTickCount(); if (now - g_sw_last < 33) return; g_sw_last = now; if (AiLoading()) return;   // 2026-12-28 19:32:00: one began in the frame of the load after his death
@@ -179,7 +191,7 @@ static void SwTick(void) {
     for (int i = 0; i < SW_N; ++i) if (g_sw[i].chr && ActorWho(g_sw[i].chr) != g_sw[i].who) memset(&g_sw[i], 0, sizeof g_sw[i]);   // gone, another character stands at that address
     uint64_t list[RX_LIST_GUARD]; int n = RxNear(list, RX_LIST_GUARD - SW_N, pl, 6000);   // the enemies around you, and whoever has an entry, wherever he is
     { int any = 0; for (int i = 0; i < SW_N; ++i) any |= g_sw[i].chr != 0; if (any) { uint64_t all[RX_LIST_GUARD]; const int na = RxList(all, RX_LIST_GUARD), n0 = n; for (int i = 0; i < SW_N; ++i) { const uint64_t c = g_sw[i].chr; if (!c) continue; int in = 0; for (int j = 0; j < n0 && !in; ++j) in = list[j] == c; for (int j = 0; j < na && !in; ++j) if (all[j] == c) { list[n++] = c; in = 1; } } } }
-    uint32_t pAct = 0; int pAtk = -1;
+    uint32_t pAct = 0; int pAtk = -1; if (g_sw_one) SwOneFree();
     for (int i = 0; i < SW_N; ++i) if (g_sw[i].chr && (g_sw[i].st == 2 || g_sw[i].st == 3)) { uint64_t hc = 0, hm = 0; if (ActorHp(g_sw[i].chr, &hc, &hm) && hc > 0) { if (!g_sw[i].hold) SwSupBits(g_sw[i].chr); SwEffCheck(i, now); SwSuppressClear(g_sw[i].chr); } }   /* every tick, whatever the enemy is doing (grabbed, staggered, off the list). First the suppress bits, then the look, then everything else: the game sets the word every frame of a grapple, and a look before that read "no effect" and re-created the curse every 1.5 s. The cared bit is written after the look, so a curse the game really took away is still seen */
     for (int i = 0; i < n; ++i) {
         const uint64_t c = list[i]; if (!RxAliveEnemy(c, pl)) continue; const int d = RxDist(c, pl);
@@ -191,12 +203,13 @@ static void SwTick(void) {
         if (!mx || cur > mx || mx > 50000000ull) { if (!g_sw_hpbad++) Log("SECONDWIND: implausible HP read (cur %llu max %llu) - HP offsets on v3 wrong?", cur, mx); continue; }
         const int below = g_sw_pHpPrev > 0 && cur > 0 && cur * 100ull < mx * (uint64_t)g_sw_hp;
         if (k < 0 && below && !g_ai_run && !DaIsBoss(c) && !RxSkip(c, now)) {   /* d154: first of his pack below the threshold -> ONE roll for the whole pack; never a boss or one of our elites (DaIsBoss) */
-            k = SwFind(c, 1); if (k < 0) continue;
+            if (g_sw_one) { int done = 0; const int g = SwOneJoins(c, &done); if (g) { k = SwFind(c, 1); if (k >= 0) { g_sw[k].st = 4; g_sw[k].grp = g; g_sw[k].done = done; Log("SECONDWIND always one: enemy %p belongs to group %d, %s", (void*)c, g, done ? "which had its one" : "where another one is about to turn"); } continue; } }
+            k = SwFind(c, 1); if (k < 0) continue; if (++g_sw_grp < 1) g_sw_grp = 1;
             uint64_t mem[16]; int pm = 0; mem[pm++] = c;
             for (int j = 0; j < n && pm < 16; ++j) { const uint64_t o = list[j]; if (o == c || !RxAliveEnemy(o, pl) || SwFind(o, 0) >= 0 || DaIsBoss(o) || RxSkip(o, now)) continue; const int dd = RxDist(o, c); if (dd >= 0 && dd <= g_sw_packCm) mem[pm++] = o; }
-            const int won = g_sw_testwin || (int)(SwRand() % 100u) < g_sw_packPct; const int pick = won ? 0 : -1;   /* the one being fought: a random bystander was rarely ever brought below HpPct (2026-12-21 log: 1 curse from 5 won rolls) */
-            for (int q = 0; q < pm; ++q) { const int kk = q == 0 ? k : SwFind(mem[q], 1); if (kk >= 0) g_sw[kk].st = q == pick ? 5 : 4; }
-            Log("SECONDWIND pack roll (%d %%%s): enemy %p HP %llu / %llu below %d %%, pack of %d -> %s", g_sw_packPct, g_sw_testwin ? ", TEST: always won" : "", (void*)c, cur, mx, g_sw_hp, pm, won ? "WON, he gets it" : "no second wind for this pack");
+            const int won = SwWon(g_sw_one, g_sw_testwin, g_sw_one || g_sw_testwin ? 0 : SwRand(), g_sw_packPct); const int pick = won ? 0 : -1;   /* the one being fought: a random bystander was rarely ever brought below HpPct (2026-12-21 log: 1 curse from 5 won rolls) */
+            for (int q = 0; q < pm; ++q) { const int kk = q == 0 ? k : SwFind(mem[q], 1); if (kk >= 0) { g_sw[kk].st = q == pick ? 5 : 4; g_sw[kk].grp = g_sw_grp; } }
+            Log("SECONDWIND pack roll (%d %%%s): enemy %p HP %llu / %llu below %d %%, pack of %d -> %s", g_sw_packPct, g_sw_one ? ", always one: won" : g_sw_testwin ? ", TEST: always won" : "", (void*)c, cur, mx, g_sw_hp, pm, won ? "WON, he gets it" : "no second wind for this pack");
         }
         if (k >= 0 && g_sw[k].st == 5) {   /* chosen by a won pack roll: starts when his own HP is below the threshold */
             if (cur == 0) { g_sw[k].chr = 0; g_sw[k].st = 0; continue; }
@@ -213,6 +226,8 @@ static void SwTick(void) {
                 InterlockedIncrement(&g_sw_cnt);
                 uint32_t b = 0, a = 0; const int okc = SwCurseOn(c, &b, &a); SwEverAdd(c); const int okh = SwHeal(c, mx); uint64_t c2 = 0, m2 = 0; ActorHp(c, &c2, &m2);
                 const int hum = SwIsHuman(c, now);
+                for (int q = 0; q < SW_N; ++q) if (g_sw[q].chr && g_sw[k].grp && g_sw[q].grp == g_sw[k].grp) g_sw[q].done = 1;   /* this group had its one */
+                if (g_sw_one) Log("SECONDWIND always one: enemy %p turned for group %d, nobody else of it", (void*)c, g_sw[k].grp);
                 PulseFire("second wind"); g_sw[k].st = 2; g_sw[k].tArm = now + (DWORD)g_sw_winMs; g_sw[k].dodged = 0; if (pAtk < 0) pAtk = SwPlayerAttack(pl, now, &pAct); g_sw[k].pAct = pAct;
                 Log("SECONDWIND CURSED: enemy %p (%s) curse-write %d (effect mask 0x%X -> 0x%X), heal %d (HP %llu / %llu), rage %d %%, damage %d %%", (void*)c, hum > 0 ? "human" : hum == 0 ? "yokai" : "unknown type", okc, b, a, okh, c2, m2, g_sw_rage, g_sw_dmgPct);
             }
