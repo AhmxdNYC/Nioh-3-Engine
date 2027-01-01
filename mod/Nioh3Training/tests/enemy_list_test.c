@@ -8,6 +8,7 @@
 #include <string.h>
 #include "../../n3engine/src/core_api.h"
 #include "../../shared/abi/bosses_abi.h"
+#include "../../shared/abi/summon_abi.h"
 #include "../../common/chr_names.h"
 static int g_n, g_bad;
 #define CHECK(c) do { ++g_n; if (!(c)) { ++g_bad; printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
@@ -20,7 +21,7 @@ static void P32(uint8_t* p, uint32_t v) { memcpy(p, &v, 4); }
 static uint8_t* RowAt(int i) { return g_tab + 8 + (size_t)i * g_stride; }
 static void Put(int i, uint32_t id, uint32_t nid) { P32(RowAt(i) + 0x64, id); P32(RowAt(i) + 0xA0, nid); P32(RowAt(i) + 0x18, 1000); P32(RowAt(i) + 0x248, 0xA237C8AA); RowAt(i)[0x78] = 0; }
 #define NID(k) (0x400000u + (k))
-static const wchar_t* const kText[] = {L"", L"Yamagata Masakage", L"Enki", L"Gaki", L"gaki", L"Ōdachi ^00~x~Samurai", L"\x9B3C", L"Takeda Shingen", L"Zombie", L"??? ??", L"Enemy A"};
+static const wchar_t* const kText[] = {L"", L"Yamagata Masakage", L"Hino-enma", L"Gaki", L"gaki", L"Ōdachi ^00~x~Samurai", L"\x9B3C", L"Takeda Shingen", L"Zombie", L"??? ??", L"Enemy A"};
 static const wchar_t* GameText(uint32_t nid) { ++g_texts; if (nid == 0x1C00005u) return L"An item text"; const uint32_t k = nid - 0x400000u; return k == 99 ? (const wchar_t*)(uintptr_t)8 : k < 11 ? kText[k] : 0; }
 static void World(uint32_t stride, uint32_t known) {
     memset(g_tab, 0, sizeof g_tab); memset(g_gd, 0, sizeof g_gd); g_stride = stride;
@@ -50,7 +51,23 @@ static struct { uint32_t chr; } g_rows[1], g_sum[1]; static int g_nrows, g_nsum;
 static int BName(uint32_t chr, uint32_t f, char* o, int cap) { (void)f; snprintf(o, (size_t)cap, "x"); return chr == 500; }
 static N3BossesApi g_bs; static int g_noTool;
 static const void* FakeTool(void) { g_bs.hdr.size = sizeof g_bs; g_bs.hdr.version = N3_BOSSES_VERSION; g_bs.name = BName; return g_noTool ? 0 : &g_bs; }
-#define N3ToolGet(name, ver, dll) FakeTool()
+// the summon service's enemy queue, as far as 'Spawn an enemy here' uses it
+static N3SummonApi g_sm; static int g_noSm, g_qRc = 1, g_qn, g_qcalls, g_alive, g_wait, g_removed, g_state = N3_BS_LOADING, g_why; static N3EnemyReq g_q[8];
+static int SmQ(const N3EnemyReq* r, int n, int* ids) { ++g_qcalls; if (!g_qRc) return 0; for (int i = 0; i < n; ++i) { g_q[i] = r[i]; ids[i] = 10 + i; } g_qn = n; g_wait += n; return n; }
+static int SmG(const char* o, uint32_t g, N3EnemyGroup* e) { if (strcmp(o, "Training") || g != 1) return 0; e->alive = g_alive; e->waiting = g_wait; return 1; }
+static int SmR(const char* o, uint32_t g) { if (strcmp(o, "Training") || g != 1) return 0; const int n = g_alive + g_wait; g_alive = g_wait = 0; ++g_removed; return n; }
+static int SmI(int id, N3EnemyInfo* e) { e->id = id; e->state = g_state; e->why = g_why; e->chr = 503; return 1; }
+static int SmW(char* o, int cap) { return snprintf(o, (size_t)cap, "full"); }
+static const void* FakeSummon(void) { g_sm.hdr.size = sizeof g_sm; g_sm.hdr.version = N3_SUMMON_VERSION; g_sm.caps = N3_SUMMON_CAP_ENEMY; g_sm.enemy_queue = SmQ; g_sm.enemy_group = SmG; g_sm.enemy_group_remove = SmR; g_sm.enemy_info = SmI; g_sm.last_why = SmW; return g_noSm ? 0 : &g_sm; }
+#define N3ToolGet(name, ver, dll) (strcmp(name, N3_SUMMON_SVC) ? FakeTool() : FakeSummon())
+// flat ground at height 0, or none
+typedef struct { int x; } GrPat; static int g_noRay, g_flat = 1;
+static int GrParse(const char* s, GrPat* p) { (void)s; (void)p; return 1; }
+static uint8_t g_code[64]; static uint64_t g_world = 1;
+static int GrScan(const GrPat* p, const uint8_t** at) { (void)p; *at = g_code; return g_noRay ? 0 : 1; }
+static uint64_t FlatRay(uint64_t c, const float* a, const float* b, float* h, float* n, uint64_t m, uint8_t o, uint64_t z) { (void)c; (void)m; (void)o; (void)z; if (!g_flat || !(a[1] > 0 && b[1] < 0)) return 0; h[0] = a[0]; h[1] = 0; h[2] = a[2]; n[0] = n[2] = 0; n[1] = 1; return 1; }
+static float CamYawDeg(void) { return 0; } static void FwdVec(float y, float* dx, float* dz) { (void)y; *dx = 0; *dz = 1; }
+static int PlayerPos(float* p) { p[0] = 1000; p[1] = 0; p[2] = 2000; p[3] = 1; return 1; }
 static struct { uint32_t chr; int refs; } g_pool[POOLMAX];
 static void PoolAdd(uint32_t chr) { for (int i = 0; i < POOLMAX; ++i) if (!g_pool[i].chr || g_pool[i].chr == chr) { g_pool[i].chr = chr; ++g_pool[i].refs; return; } }
 static int g_req, g_rel, g_loaded, g_boom; static uint32_t g_reqChr;
@@ -100,10 +117,10 @@ int main(void) {
         CHECK(g_en_st.noName == 4 && g_en_st.twice == 1 && !g_en_st.broken);  // Japanese, other text group, id 0, text fault; 501 twice
         CHECK(Find(504) < 0 && Find(505) < 0 && Find(506) < 0 && Find(501) == 1 && !strcmp(g_en_row[1].name, "Gaki"));
         CHECK(Find(503) >= 0 && !strcmp(g_en_row[Find(503)].name, "Odachi Samurai"));
-        CHECK(Flags(507) == EN_F_NOLOAD && Flags(500) == EN_F_BOSS && Flags(501) == 0);
+        CHECK(Flags(507) == EN_F_NOLOAD && Flags(500) == (EN_F_BOSS | EN_F_KNOWN) && Flags(501) == 0);
         CHECK(Logged("6 listed (1 bosses, 0 enemies that worked), left out: 4 without a readable name, 1 repeated ids, 0 not read"));
     }
-    g_rows[0].chr = 501; g_nrows = 1; g_sum[0].chr = 502; g_nsum = 1; TrPagesEnemyOpen(); CHECK(Flags(501) == EN_F_BOSS && Flags(502) == EN_F_BOSS); g_nrows = g_nsum = 0;
+    g_rows[0].chr = 501; g_nrows = 1; g_sum[0].chr = 502; g_nsum = 1; TrPagesEnemyOpen(); CHECK(Flags(501) == EN_F_KNOWN /* a Gaki stays a regular enemy */ && Flags(502) == (EN_F_BOSS | EN_F_KNOWN)); g_nrows = g_nsum = 0;
     g_noTool = 1; TrPagesEnemyOpen(); CHECK(Flags(500) == 0); g_noTool = 0;
     // the first known id is gone: the next one finds the table
     World(0x39C, 42450u); CHECK(TrPagesEnemyOpen() == 6 && Find(42450) == 3);
@@ -120,6 +137,10 @@ int main(void) {
         CHECK(TrPagesEnemyOpen() == 6 && g_en_st.broken > 80 && g_en_st.broken < 100); VirtualFree(pg, 0, MEM_RELEASE);
         World(0x39C, 307259u);
     }
+    {   // who is on which page: our lists' names are bosses for all who carry them, ordinary yokai are not, one of some ends a mission
+        EnRow r[9] = {{1, EN_F_KNOWN, 9, "Himiko"}, {2, 0, 9, "Himiko"}, {3, EN_F_KNOWN, 9, "Waira"}, {4, 0, 9, "Waira"}, {5, EN_F_KNOWN, 9, "Red Kappa"}, {6, 0, 9, "Red Kappa"}, {7, 0, 9, "Shuten Doji"}, {8, 0, 9, "Takeda Soldier"}, {9, EN_F_BOSS, 9, "Ninken"}};
+        CHECK(EnSides(r, 9) == 4); for (int i = 0; i < 9; ++i) CHECK(!(r[i].flags & EN_F_BOSS) == !strchr("0146", '0' + i));
+    }
     { EnRow small[2]; EnStats st; CHECK(EnRead(ScnGameRead, EnGameText, 0, g_gdp, small, 2, &st) == 2 && st.broken == 9); }
     // a row that is known not to work is left out
     Put(2, 2427, NID(4));
@@ -129,7 +150,7 @@ int main(void) {
     P32(RowAt(2) + 0x18, 1900); P32(RowAt(2) + 0x80, 6); P32(RowAt(2) + 0x258, 0x3889A69D); CHECK(EnHash("CP_HUMAN_YARI") == 0x3889A69Du && EnHash("CP_HUMAN_KATANA") == 0x89035586u);  // the game's own keys
     TrPagesEnemyOpen(); CHECK(Flags(502) == (EN_F_CORE | 3 << EN_F_WEAPON) && g_hp == 1900 && !strcmp(kEnWeapon[3].name, "spear") && Flags(503) == 0 && g_hp == 1000);
     P32(RowAt(2) + 0x80, 0); P32(RowAt(2) + 0x258, 0x12345678); TrPagesEnemyOpen(); CHECK(Flags(502) == 0); P32(RowAt(2) + 0x258, 0);
-    P32(RowAt(2) + 0x248, 0); P32(RowAt(0) + 0x248, 0); CHECK(TrPagesEnemyOpen() == 5 && Find(502) < 0 && Flags(500) == (EN_F_BOSS | EN_F_NOBODY) && g_en_st.noBody == 1 && Logged("1 without a body"));
+    P32(RowAt(2) + 0x248, 0); P32(RowAt(0) + 0x248, 0); CHECK(TrPagesEnemyOpen() == 5 && Find(502) < 0 && Flags(500) == (EN_F_BOSS | EN_F_KNOWN | EN_F_NOBODY) && g_en_st.noBody == 1 && Logged("1 without a body"));
     for (int o = 0x218; o <= 0x258; o += o == 0x218 ? 4 : o == 0x21C ? 0x2C : 0x10) { P32(RowAt(2) + o, 7); CHECK(TrPagesEnemyOpen() == 6 && Find(502) >= 0); P32(RowAt(2) + o, 0); }  // any one of the four is enough
     P32(RowAt(2) + 0x248, 1); P32(RowAt(0) + 0x248, 1); P32(RowAt(2) + 0x18, 1000);
     Put(2, 502, NID(9)); CHECK(TrPagesEnemyOpen() == 5 && Find(502) < 0); Put(2, 502, NID(10)); CHECK(TrPagesEnemyOpen() == 5 && Find(502) < 0 && EnNoName("?") && !EnNoName("Enemy Ace") && !EnNoName("Who?"));  // "???", "Enemy A"
@@ -207,6 +228,28 @@ int main(void) {
     Fresh(); ADD(e503); g_sph[0].phase = 1; for (int i = 0; i < 90; ++i) Tick(1000); CHECK(g_enp.act && Flags(503) == 0);
     g_sph[0].phase = 0; Tick(1100); Tick(16); g_act[0x110 / 4] += 150.0f; Tick(16); CHECK(Flags(503) == EN_F_WORKS && !g_enp.act);
     Fresh(); ADD(e503); Tick(5200); CHECK(!g_enemy.phase && g_enp.act && TrPagesEnemySummon(e500, 1) == 1);                              // the watch does not block the next one
+    // ---- regular enemies as what they are (enemy_group.h) ----
+    #define SPAWN_FRESH() do { Fresh(); g_qn = g_qcalls = g_alive = g_wait = g_removed = g_why = 0; g_qRc = 1; g_state = N3_BS_LOADING; memset(&g_eg, 0, sizeof g_eg); } while (0)
+    SPAWN_FRESH(); CHECK(EsReady() == 1); g_es_fn = FlatRay; g_es_ctx = (uint64_t)(uintptr_t)&g_world;
+    CHECK(TrPagesEnemySpawn(e500, 1) == 0 && TrPagesEnemySpawn(-1, 1) == 0 && TrPagesEnemySpawn(e507, 1) == -2 && !g_eg.ask);   // a boss keeps its letter
+    g_cfg_en_regular = 0; CHECK(TrPagesEnemySpawn(e503, 1) == -1); g_cfg_en_regular = 1; g_dlc = 1; CHECK(TrPagesEnemySpawn(e503, 1) == -3); g_dlc = 0;
+    g_online = 1; CHECK(TrPagesEnemySpawn(e503, 1) == -4); g_online = -1; CHECK(TrPagesEnemySpawn(e503, 1) == -5); g_online = 0;
+    CHECK(TrPagesEnemySpawn(e503, 3) == 1 && TrPagesEnemySpawn(e503, 1) == 0 && !g_qcalls); Tick(16);
+    CHECK(g_qcalls == 1 && g_qn == 3 && !g_sums && !g_rq_op && !g_req && !g_enemy.phase && TrPagesEnemyAdded() == 3);                    // no letter, no boss summon, no load of our own
+    for (int i = 0; i < 3; ++i) { const float dx = g_q[i].pos[0] - 1000, dz = g_q[i].pos[2] - 2000, d = sqrtf(dx * dx + dz * dz), a = g_q[i].yaw / 57.2957795f; CHECK(g_q[i].chr == 503 && g_q[i].group == 1 && !strcmp(g_q[i].owner, "Training") && g_q[i].flags == (N3_EF_FLOOR | N3_EF_CLEAN | N3_EF_KNOWS) && d > 480 && d < 1120 && dz > 0 && sinf(a) * dx + cosf(a) * dz < -0.99f * d); }  // in front, looking at you
+    g_wait = 0; g_alive = 2; g_state = N3_BS_ALIVE; Tick(600); CHECK(TrPagesEnemyAdded() == 2 && !Note(""));
+    CHECK(TrPagesEnemyClear() == 1); Tick(16); CHECK(g_removed == 1 && !TrPagesEnemyAdded() && !TrPagesEnemyClear());
+    { const int c = g_qcalls, r = g_reads; for (int i = 0; i < 500; ++i) Tick(16); CHECK(g_qcalls == c && g_reads == r); }               // nobody there: nothing is read
+    SPAWN_FRESH(); g_alive = 14; TrPagesEnemySpawn(e503, 5); Tick(16); CHECK(g_qn == 2 && Note("16 at most")); g_wait = 0; g_alive = 16; TrPagesEnemySpawn(e503, 1); Tick(16); CHECK(g_qcalls == 1 && Note("16 are there"));
+    SPAWN_FRESH(); TrPagesEnemySpawn(e503, 99); Tick(16); CHECK(g_qn == 5);
+    SPAWN_FRESH(); g_flat = 0; TrPagesEnemySpawn(e503, 1); Tick(16); CHECK(!g_qcalls && Note("no room")); g_flat = 1;
+    SPAWN_FRESH(); g_gs[2] = 1; TrPagesEnemySpawn(e503, 1); Tick(16); CHECK(!g_qcalls && Note("game is loading"));
+    SPAWN_FRESH(); g_noSm = 1; TrPagesEnemySpawn(e503, 1); Tick(16); CHECK(!g_qcalls && Note("Bosses tool")); g_noSm = 0;
+    SPAWN_FRESH(); g_qRc = 0; TrPagesEnemySpawn(e503, 1); Tick(16); CHECK(Note("try again") && !TrPagesEnemyAdded());
+    SPAWN_FRESH(); TrPagesEnemySpawn(e503, 1); g_online = 1; Tick(16); CHECK(!g_qcalls && Note("co-op")); g_online = 0;
+    SPAWN_FRESH(); TrPagesEnemySpawn(e503, 2); Tick(16); g_online = 1; Tick(600); CHECK(g_removed == 1 && !TrPagesEnemyAdded()); g_online = 0;       // co-op begins
+    SPAWN_FRESH(); TrPagesEnemySpawn(e503, 2); Tick(16); g_modOn = 0; Tick(600); CHECK(g_removed == 1 && !TrPagesEnemyAdded()); g_modOn = 1;      // Training is switched off
+    g_en_nok = g_en_nbad = 0; SPAWN_FRESH(); TrPagesEnemySpawn(e503, 1); Tick(16); g_wait = 0; g_state = N3_BS_FAILED; g_why = N3_EW_RESOURCES; Tick(600); CHECK(Note("did not load") && Flags(503) & EN_F_FAILED && !TrPagesEnemyAdded());
     DeleteFileA(file); RemoveDirectoryA(g_dir);
     printf("enemy_list_test: %d checks, %d failed\n", g_n, g_bad);
     return g_bad != 0;

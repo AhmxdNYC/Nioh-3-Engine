@@ -32,6 +32,9 @@ int TrPagesEnemyRegular(void) { return 0; }
 unsigned TrPagesEnemyRow(int, char*, int, int*, unsigned*) { return 0; }
 int TrPagesEnemySummon(int, int) { return 0; }
 int TrPagesEnemyNote(char*, int) { return 0; }
+int TrPagesEnemySpawn(int, int) { return 0; }
+int TrPagesEnemyAdded(void) { return 0; }
+int TrPagesEnemyClear(void) { return 0; }
 int TrPagesMoveRows(uint32_t chr, MstRow* out, int cap) { int n = 0; for (; chr == kChr && n < g_knownN && n < cap; ++n) out[n] = g_known[n]; return n; }
 int TrPagesMoveMatch(uint32_t, int want) { g_want = want; return g_act; }
 int TrPagesMovesTake(void) { const int t = g_take; g_take = 0; return t; }

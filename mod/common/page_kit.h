@@ -26,7 +26,7 @@ namespace pk {
 
 constexpr int kMaxRows = (int)N3PAGES_MAX_ROWS;  // lines on screen
 constexpr int kMaxItems = 640;                   // rows a page may have; the longest: Training's arena list, up to 512
-constexpr int kMaxTabs = 2;  // a mod whose settings span two of today's tabs (Training: Training + Player)
+constexpr int kMaxTabs = 3;  // pages of one mod that stand in the menu by themselves (Training: Training, Player settings, Regular enemies)
 constexpr int kReset = N3_RESET_ROW;  // row ids from here on: reset to defaults (ResetRows); the kit draws and runs them itself
 constexpr uint32_t cWhite = 0xFFFFFF, cGray = 0xB4B4B4, cCyan = 0xFFE08C;
 
@@ -407,7 +407,9 @@ inline int Start(const Pages* pages, const Nioh3CoreApi* core, void (*log)(const
     if (core->mod_flag) s.flag = core->mod_flag(pages->mod);
     s.wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     detail::FillTable<0>(s.tables[0], *pages);
-    if (kMaxTabs > 1) detail::FillTable<1>(s.tables[1], *pages);
+    static_assert(kMaxTabs == 3, "one FillTable per tab");
+    detail::FillTable<1>(s.tables[1], *pages);
+    detail::FillTable<2>(s.tables[2], *pages);
     int published = 0;
     for (int i = 0; i < pages->tab_count; ++i) {
         const char* tab = pages->tabs[i].tab;

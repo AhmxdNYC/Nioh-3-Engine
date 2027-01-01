@@ -5,16 +5,18 @@ static uint64_t ActorByHandle(uint32_t h);
 static uint32_t g_owner_resv;  // #153920: owner of the inserted boss; skipped while its dynamic actor lives
 // needFree (#153920, boss insert): also skip any owner that already has a live dynamic actor (one CreateDynamic actor per owner, see N3OwnerBusy)
 static int TrOwnerTakenByTool(uint32_t id);  // below (the Bosses tool's slots)
-struct TrOwnerSkip { int needFree; };
+#include "enemies/enemy_anchor.h"
+struct TrOwnerSkip { int needFree; const N3SummonApi* sm; };
 static int TrOwnerSkipFn(uint32_t id, void* ctx) {
     const int needFree = ((const struct TrOwnerSkip*)ctx)->needFree;
     if (id == g_arena_placement) return 1;
     if (TrOwnerTakenByTool(id)) return 1;  // 2.0.28: a boss another module registered with the Bosses tool holds this owner
+    if (EnAnchorTaken(((const struct TrOwnerSkip*)ctx)->sm, id)) return 1;  // a regular enemy stands on it (Regular enemies, Enemy Encounters, Roguelike)
     return (needFree || (g_owner_resv && id == g_owner_resv)) && N3OwnerBusy(id, g_owner_resv, needFree, ActorByHandle(N3_DYN_HANDLE(id)) != 0);
 }
 static uint32_t PickOwnerEx(int needFree) {  // a registered placement with a live actor (not the player): enemy records first, then any live registered actor; 1 = the player (team fix below keeps the boss hostile)
     if (g_force_owner) return g_force_owner;
-    struct TrOwnerSkip k = {needFree};
+    struct TrOwnerSkip k = {needFree, (const N3SummonApi*)N3ToolGet(N3_SUMMON_SVC, 2, N3_BOSSES_DLL)};
     return PickOwnerWith(TrOwnerSkipFn, &k);
 }
 static uint32_t PickOwner(void) { return PickOwnerEx(0); }

@@ -120,7 +120,7 @@ int ItemsBase(int* out, int cap) {
     }
     if (SubAddPage(add)) { add(kItBack); return add.n; }  // TASK #137249
     if (p == uDojo) { DojoAddPage(add); add(kItBack); return add.n; }
-    if (p == uEnemies) { EnemyAddPage(add); add(kItBack); return add.n; }
+    if (p == uEnemies || p == uBossNames) { EnemyAddPage(add, p == uBossNames); add(kItBack); return add.n; }
     if (p == uFight) { fightopt::Rows(FoSet(), add); add(kItBack); return add.n; }
     if (p == uBossVitals) { BvAddPage(add); SubAddOpenRow(add, kSubBossKi); add(kItBack); return add.n; }  // user #14320
     if (p == uTrainHere) {  // user #13223: every boss with a mission id; human #95418: one A-Z run, favorites first
@@ -191,7 +191,7 @@ int ItemsBase(int* out, int cap) {
             for (size_t i = 0; i < g_rows.size(); ++i)
                 if (g_rows[i].missionId && g_rows[i].route != n3cat::kE && (!can || can(g_rows[i].missionId))) sm.emplace_back(g_rows[i].name, kItSummonA + (int)i);
             const int nr = RosterCount();
-            for (int i = 0; i < nr && i < kItSummonRosterEnd - kItSummonRoster; ++i) { char nm[64] = ""; RosterEntry(i, nm, sizeof nm); sm.emplace_back(nm, kItSummonRoster + i); }
+            for (int i = 0; i < nr && i < kItSummonRosterEnd - kItSummonRoster; ++i) { char nm[64] = ""; RosterEntry(i, nm, sizeof nm); if (!EnCommon(nm)) sm.emplace_back(nm, kItSummonRoster + i); }  // ordinary yokai: Regular enemies
             trp::SummonOrder(sm);
             for (size_t k = 0; k < sm.size() && add.n < add.cap; ++k) add(sm[k].second);
         }
@@ -505,7 +505,7 @@ const char* PageTitle(const char* movesTitle) {  // user #13279/#13293/#13296: p
     const int p = g_uiPages.page;
     if (const char* st = SubPageTitle(p)) return st;  // TASK #137249
     if (p == uDojo) return "Dojo practice";
-    if (p == uEnemies) return "Add an enemy";
+    if (p == uEnemies || p == uBossNames) return p == uEnemies ? "Regular enemies" : "Every boss by name";
     if (p == uFight) return fightopt::kTitle;
     return p == uTraining ? "Choose an arena" : p == uPracticeHub ? "Training" : p == uTrainHere ? "Choose a boss"
          : p == uSummon ? "Add a boss" : p == uReturn ? "Return" : p == uTools ? "Active bosses" : p == uBoss ? movesTitle
@@ -513,14 +513,14 @@ const char* PageTitle(const char* movesTitle) {  // user #13279/#13293/#13296: p
 }
 const char* PracticeStatus(int p) {  // the first line of the pages that bring a boss: "ready" only when they can
     static char b[112];
-    const bool here = p == uPracticeHub || p == uTrainHere || p == uSummon || p == uEnemies;
+    const bool here = p == uPracticeHub || p == uTrainHere || p == uSummon || p == uEnemies || p == uBossNames;
     if (!here && p != uTraining) return "ready";
     if (g_pick.until) { const uint64_t t = GetTickCount64(); snprintf(b, sizeof b, "%.40s starts as soon as it's loaded (%d s)", g_pick.name, g_pick.until > t ? (int)((g_pick.until - t + 999) / 1000) : 0); return b; }
     const char *summon = here ? SummonWhy() : nullptr, *arena = p == uTraining || p == uPracticeHub ? ArenasWhy() : nullptr;
     if (p != uPracticeHub || !summon || !arena || !strcmp(summon, arena)) {
         if (p == uPracticeHub && !summon != !arena) { snprintf(b, sizeof b, summon ? "summoning: %s" : "arenas: %s", summon ? summon : arena); return b; }
         if (summon || arena) return summon ? summon : arena;
-        return g_rows.empty() && p != uEnemies ? "needs the Bosses tool" : "ready";
+        return g_rows.empty() && p != uEnemies && p != uBossNames ? "needs the Bosses tool" : "ready";
     }
     snprintf(b, sizeof b, "summoning: %s, arenas: %s", summon, arena);
     return b;
@@ -565,7 +565,7 @@ const char* PgGroup(int item) {  // section header above an item (nullptr = none
     if (p == uDojo) return DojoGroup(item);
     if (p == uPracticeHub) return IsPracticeRow(item) || item == kItBossSumm || item == kItEnemyOpen ? "Pick a boss" : item == kItReturnHome || item == kItLeaveArena ? n3cat::kLeaveGroup
                                 : IsRhythmRow(item) || IsSubOpenItem(item) || item == kItDojoOpen || item == fightopt::kItOpen ? "Options" : "This fight";
-    if (p == uEnemies) return EnemyGroup(item);
+    if (p == uEnemies || p == uBossNames) return EnemyGroup(item);
     if (p == uTools) return IsBossOpenItem(item) ? "Active bosses" : item == kItSumAnother ? "Add a boss" : item == kItStanceTimer ? "All bosses" : item == kItDespawnAll ? "Remove" : item == kItMoveKey ? "Options" : item == kItReturnHome ? n3cat::kLeaveGroup : nullptr;
     if (p == uBoss) return item == kItBossStance || item == kItBossAggro || item == kItBossLast || item == kItRepFlow || item == kItBossGap || item == kItBossReset ? "This boss" : IsBvOpenItem(item) ? "Health and Ki"
                          : item == kItMoveState || IsMoveCatItem(item) ? "His moves, by type and hit count" : item == kItBossRemove ? "Remove" : nullptr;
@@ -715,6 +715,7 @@ bool ShowMoves() {
 // #122092: the menu opened on Training (not a resume) with a live Training boss lands inside Active bosses (Back = the Training page).
 void PgOpened(int tab, bool resume) {
     CatalogEnsure();
+    if (tab == kTabEnemies) { if (!resume) EnemyOpened(false); return; }
     if (!resume) { g_bossSlot = -1; g_uiMoveChr = 0; }
     if (tab == 0 && (ShowReturn() || ShowMoves())) return;
     if (const int root = g_uiPages.depth ? g_uiPages.pages[0] : g_uiPages.page; root == uReturn || root == uBoss) {  // the menu opened by hand later: the tab's first page

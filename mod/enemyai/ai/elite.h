@@ -350,7 +350,7 @@ static int g_el_plfail; static ULONGLONG g_el_plnext;   // failed placements in 
 static int ElRaised(uint32_t id) { return id >= 0x3A && id <= 0x3D; }
 static int ElIsRevenant(uint32_t key) { return key == 515343u || key == 222597u; }
 static int ElNewBoss(uint64_t c); static int FbMember(uint32_t h);   // boss_swap.h: another boss at a place of the game; field_boss.h: a new boss or one of his company
-static int ElNotOriginal(uint64_t c) { uint32_t h = 0, k = 0; if (RxRd32(c, &k) && ElIsRevenant(k >> 4)) return 1; if (!RxRd32(c + 4, &h) || !h) return 0; if (ElRaised(h)) return 1; for (int q = 0; q < g_ours_n; ++q) if (g_ours_h[q] == h) return 1; return 0; }
+static int ElNotOriginal(uint64_t c) { uint32_t h = 0, k = 0; if (RxRd32(c, &k) && ElIsRevenant(k >> 4)) return 1; if (!RxRd32(c + 4, &h) || !h) return 0; if (ElRaised(h) || AdGuest(h)) return 1; for (int q = 0; q < g_ours_n; ++q) if (g_ours_h[q] == h) return 1; return 0; }
 static __attribute__((noinline)) int ElFloor(float x, float z, float* fl) {
     const uint64_t pl = PlayerChar(); if (!pl) return 0; uint64_t list[RX_LIST_GUARD]; const int n = RxList(list, RX_LIST_GUARD); float y1[64], y2[64]; int n1 = 0, n2 = 0;
     for (int i = 0; i < n; ++i) { const uint64_t c = list[i]; if (!RxAliveEnemy(c, pl)) continue; const int tm = ActorTeam(c); if (tm == ActorTeam(pl) || tm == 2) continue;
@@ -1063,7 +1063,7 @@ static void ElStrTick(ULONGLONG now) {
 }
 static int ElOursNear(float x, float z) {   // ours who live or are about to appear within EL_FA_R
     uint64_t l[RX_LIST_GUARD]; const uint64_t pl = PlayerChar(); int k = 0; if (!pl) return 0; const int n = RxList(l, RX_LIST_GUARD);
-    for (int i = 0; i < n; ++i) { float a, b; if (RxRdF(l[i] + 0x110, &a) && RxRdF(l[i] + 0x118, &b) && (a - x) * (a - x) + (b - z) * (b - z) < EL_FA_R * EL_FA_R) { uint32_t h_ = 0; k += RxAliveEnemy(l[i], pl) && ElNotOriginal(l[i]) && !(RxRd32(l[i] + 4, &h_) && FbMember(h_)); } }
+    for (int i = 0; i < n; ++i) { float a, b; if (RxRdF(l[i] + 0x110, &a) && RxRdF(l[i] + 0x118, &b) && (a - x) * (a - x) + (b - z) * (b - z) < EL_FA_R * EL_FA_R) { uint32_t h_ = 0; k += RxAliveEnemy(l[i], pl) && ElNotOriginal(l[i]) && !(RxRd32(l[i] + 4, &h_) && (FbMember(h_) || AdGuest(h_))); } }
     for (int q = 0; q < g_elq_n; ++q) { const float a = g_elqa[q].p[0] - x, b = g_elqa[q].p[2] - z; k += a * a + b * b < EL_FA_R * EL_FA_R; }
     return k; }
 static uint64_t SdSeedAt(int fixed); static int SdFixedPlace(void);   // spawn_seed_game.h

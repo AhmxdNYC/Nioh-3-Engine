@@ -1,4 +1,4 @@
-// enemy_game.h - 'Add an enemy', game side: reads the list when the page is opened (menu thread) and brings one enemy into the world (game
+// enemy_game.h - 'Regular enemies' and 'Every boss by name', game side: reads the list when the page is opened (menu thread) and brings one enemy into the world (game
 // thread). Rules: enemy_list.h. Included once from training.c after dojo_game.h; EnemyTick runs in h_pump right before RqTick.
 // Nothing asked for = EnemyTick returns on two flags, and the table is read only by TrPagesEnemyOpen: never per frame.
 // The summon itself is Nioh3Training_SummonSlotChr (DLC block, letters, the limit of tracked actors: all unchanged). In front of it, here:
@@ -62,7 +62,9 @@ static void EnFail(const char* log, const char* say, int mark) {
 }
 static void EnNext(int phase) { g_enemy.t0 = GetTickCount(); InterlockedExchange(&g_enemy.phase, phase); }
 static __attribute__((noinline)) int EnPos(uint64_t a, float* p) { return GameRead(a + 0x110, p, 12); }
+#include "enemy_group.h"
 static void EnemyTick(void) {
+    EnGroupTick();
     if (g_enp.act) EnWalkTick();
     if (!g_enemy.phase) return;
     const DWORD dt = GetTickCount() - g_enemy.t0;
@@ -112,6 +114,7 @@ static void EnemyTick(void) {
     InterlockedExchange(&g_enemy.phase, EN_IDLE);
 }
 static void EnemyFault(void) {
+    InterlockedExchange(&g_eg.ask, 0); InterlockedExchange(&g_eg.out, 0); if (!g_enemy.phase) return;  // enemy_group.h
     __try { EnRelease(); } __except (EXCEPTION_EXECUTE_HANDLER) { }
     if (!g_enemy.boss) EnMark(g_enemy.chr, 0);
     EnNote("%s: stopped by an error, not added.", g_enemy.name);
@@ -121,14 +124,15 @@ static void EnemyFault(void) {
 // ---- menu thread (menu/enemy_page_menu.h) ----
 // The page was opened: read the table again. Returns the rows listed, -1 = no table, 0 = no readable name.
 int TrPagesEnemyOpen(void) {
+    EsReady();  // looks through the game's code once: here, not in a frame
     const uint64_t gd = EnGameData(); static EnRow row[EN_MAX]; EnStats st; int n = 0;
     memset(&st, 0, sizeof st); st.slot = -1;
     if (gd) n = EnRead(ScnGameRead, EnGameText, 0, gd, row, EN_MAX, &st);
     const N3BossesApi* const b = n ? (const N3BossesApi*)N3ToolGet(N3_BOSSES_SVC, 1, N3_BOSSES_DLL) : 0; int bosses = 0;
-    for (int i = 0; i < n; ++i) if (EnIsBoss(row[i].chr, b)) { row[i].flags |= EN_F_BOSS; ++bosses; }
+    for (int i = 0; i < n; ++i) if (EnIsBoss(row[i].chr, b)) row[i].flags |= EN_F_KNOWN;
     int k = 0;  // no model and no moves: invisible, without a mind of its own. A known boss stays, its row is not all the game has for it
-    for (int i = 0; i < n; ++i) if ((row[i].flags & (EN_F_NOBODY | EN_F_BOSS)) == EN_F_NOBODY) ++st.noBody; else row[k++] = row[i];
-    st.listed = n = k;
+    for (int i = 0; i < n; ++i) if ((row[i].flags & (EN_F_NOBODY | EN_F_KNOWN)) == EN_F_NOBODY) ++st.noBody; else row[k++] = row[i];
+    st.listed = n = k; bosses = EnSides(row, n);
     AcquireSRWLockExclusive(&g_en_lock);
     EnMarksLoad();
     memcpy(g_en_row, row, sizeof row[0] * (size_t)n); g_en_n = n;
@@ -159,13 +163,26 @@ int TrPagesEnemySummon(int i, int slot) {
     if (!chr || slot < 0 || slot >= N3T_SLOTS) return 0;
     const int online = N3OnlineRead();
     if (online) return online > 0 ? -4 : -5;
-    if (!(fl & EN_F_BOSS) && !g_cfg_en_regular) return -1;
+    if (!(fl & (EN_F_BOSS | EN_F_KNOWN)) && !g_cfg_en_regular) return -1;
     if (fl & EN_F_NOLOAD) return -2;
     if (TrDlcBlockChr(chr) == N3_BLOCK_NOT_OWNED) { Log("ENEMY %u refused (Buy DLC support Team Ninja!)", chr); return -3; }
     if (g_enemy.phase || g_rq_op || g_sp.active || SpLive() >= MAXSP || SlotAlive(slot)) return 0;
-    g_enemy.chr = chr; g_enemy.slot = slot; g_enemy.boss = fl & EN_F_BOSS; g_enemy.mine = g_enemy.load = 0; g_enemy.act = 0; snprintf(g_enemy.name, sizeof g_enemy.name, "%s", nm);
+    g_enemy.chr = chr; g_enemy.slot = slot; g_enemy.boss = fl & EN_F_KNOWN; g_enemy.mine = g_enemy.load = 0; g_enemy.act = 0; snprintf(g_enemy.name, sizeof g_enemy.name, "%s", nm);
     Log("ENEMY %u %s: asked for as Boss %c (%s)", chr, nm, 'A' + slot, g_enemy.boss ? "a boss" : "regular enemy");
     EnNext(EN_ASKED);
+    return 1;
+}
+// n (1..5) of them as regular enemies (enemy_group.h). The answers are those of TrPagesEnemySummon; a boss does not go this way (0)
+int TrPagesEnemySpawn(int i, int n) {
+    char nm[EN_NAME]; int fl = 0; unsigned hp = 0; const uint32_t chr = TrPagesEnemyRow(i, nm, sizeof nm, &fl, &hp); const int online = N3OnlineRead();
+    if (!chr || (fl & EN_F_BOSS)) return 0;
+    if (online) return online > 0 ? -4 : -5;
+    if (!g_cfg_en_regular) return -1;
+    if (fl & EN_F_NOLOAD) return -2;
+    if (TrDlcBlockChr(chr) == N3_BLOCK_NOT_OWNED) return -3;
+    if (g_eg.ask) return 0;
+    g_eg.chr = chr; g_eg.n = n < 1 ? 1 : n > EG_ONCE ? EG_ONCE : n; snprintf(g_eg.name, sizeof g_eg.name, "%s", nm);
+    InterlockedExchange(&g_eg.ask, 1);
     return 1;
 }
 int TrPagesEnemyNote(char* out, int cap) {  // 1 = a new message (once)

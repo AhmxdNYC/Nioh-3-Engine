@@ -59,10 +59,13 @@ int TrPagesEnemyRegular(void);
 unsigned TrPagesEnemyRow(int i, char* name, int cap, int* flags, unsigned* hp);
 int TrPagesEnemySummon(int i, int slot);
 int TrPagesEnemyNote(char* out, int cap);
+int TrPagesEnemySpawn(int i, int n);
+int TrPagesEnemyAdded(void);
+int TrPagesEnemyClear(void);
 }
 
 // Training's version as players read it in the title line.
-#define TR_PAGES_VERSION "1.5.6"
+#define TR_PAGES_VERSION "1.5.7"
 
 namespace {
 using n3cat::Row;
@@ -185,7 +188,8 @@ void EnterPage(int page) { g_uiPages.Enter(page, g_sel); g_sel = 0; g_msg[0] = 0
 #include "dojo_page_menu.h"       // Dojo practice page (uDojo)
 #include "rhythm_menu.h"          // Boss rhythm (Beta) and its difficulty
 #include "training_bosses_menu.h"  // user #14309 / #14313 / #14317 / #14336: Active bosses, Boss X, timer, Sequences
-#include "enemy_page_menu.h"      // Add an enemy page (uEnemies)
+#include "enemy_page_menu.h"      // the pages Regular enemies (uEnemies) and Every boss by name (uBossNames)
+constexpr int kTabEnemies = 2;    // its place in kPages
 static_assert(kItRepFlow != kItListFilter && kItBossLast != kItListFilter && kItStanceTimer != kItListFilter, "#126768: Training boss row ids must not reuse the arena list filter id");
 constexpr int kItTeleport = 0x40000;  // kItTeleport + row = 'Training - Choose an arena' row
 static_assert(kItTeleport + kMaxRows <= kItSummonA && kItTrainHere + kMaxRows <= kItTrainHereEnd, "list ids overlap");
@@ -193,10 +197,10 @@ static_assert(kMaxRows + 16 <= pk::kMaxItems, "the arena list, its filter and Ba
 #include "tr_pages.h"  // pages, rows, footers, actions, page defaults
 }  // namespace
 
-// ---- the two tabs ----
+// ---- the pages that stand in the menu ----
 namespace {
 const pk::Pages kPages = {
-    "Training", 2, {{nullptr, "Training", uPracticeHub}, {"Player", "Player", uPlayer}}, kItBack,
+    "Training", 3, {{nullptr, "Training", uPracticeHub}, {"Player", "Player", uPlayer}, {"Enemies", "Regular enemies", uEnemies}}, kItBack,
     PgItems, PgRow, PgTitle, PgFooter, PgGroup, PgChange, PgAct, nullptr, PgOpened, PgTick, PgSaveMemo, PgLoadMemo};
 }
 
@@ -211,6 +215,6 @@ extern "C" DWORD WINAPI TrPagesThread(LPVOID) {
     static N3Reset fight;
     pk::ResetStart(&kOwner, TrPagesLog);
     N3ResetStart(&fight, pk::detail::S().core, &fightopt::kOwner<FoSet>);
-    TrPagesLog("pages: Training tabs published: %d of 2", n);
+    TrPagesLog("pages: Training tabs published: %d of 3", n);
     return 0;
 }

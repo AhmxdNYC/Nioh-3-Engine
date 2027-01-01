@@ -25,6 +25,12 @@ static int AdDecide(int st, int live, int d, int minCm, int maxCm, int addsAlive
 // every actor handle WE spawned (field adds, base reinforcements, elite bosses): ring of the last 256; elite.h leaves these out of its live / human counts
 static uint32_t g_ours_h[256]; static int g_ours_n, g_ours_w;   // 2026-12-22: 256, not 64 (after 64 spawns the oldest one still alive counted as an original enemy)
 static void AdNoteOurs(uint32_t h) { if (!h) return; g_ours_h[g_ours_w] = h; g_ours_w = (g_ours_w + 1) & 255; if (g_ours_n < 256) ++g_ours_n; }
+// Somebody another mod called through the summon service's enemy queue (Training > Regular enemies): he fights like every other enemy of the game, by the same switch, but no group, base, ambush or crucible of ours counts him, and
+// nothing here takes him away. He is not in the ring above: that one is for limits and clean-up of what WE sent. Looked at anew every 250 ms, so a handle that is used again is no trouble. Not in a run: its enemies are its own business.
+static uint32_t g_guest_h[96]; static int g_guest_n;
+static int AdGuest(uint32_t h) { for (int i = 0; h && i < g_guest_n; ++i) if (g_guest_h[i] == h) return 1; return 0; }
+static void AdGuests(const uint32_t* h, int n, int (*queued)(uint32_t)) {   // h: everybody in the world now
+    int k = 0; for (int i = 0; i < n && k < 96; ++i) { int ours = 0; for (int q = 0; q < g_ours_n && !ours; ++q) ours = g_ours_h[q] == h[i]; if (h[i] && !ours && queued(h[i])) g_guest_h[k++] = h[i]; } g_guest_n = k; }
 // 2026-12-13 MISSION RELOAD HOLD (user: an elite spawned and then went away; the Gaki add was "despawned/replaced" 7 s after it spawned): tutorial / battle-scroll missions redeal their natives
 // (a game-state flag 0 pulse, then the live count jumps) and that sweeps dynamic spawns made just before it. No elite / add decision or spawn is made for MissionReloadHoldMs after such a pulse.
 static ULONGLONG g_mr_until; static int g_mr_on = 1, g_mr_ms = 6000; static volatile LONG g_mr_n;

@@ -40,6 +40,9 @@ int TrPagesEnemyRegular(void) { return 0; }
 unsigned TrPagesEnemyRow(int, char*, int, int*, unsigned*) { return 0; }
 int TrPagesEnemySummon(int, int) { return 0; }
 int TrPagesEnemyNote(char*, int) { return 0; }
+int TrPagesEnemySpawn(int, int) { return 0; }
+int TrPagesEnemyAdded(void) { return 0; }
+int TrPagesEnemyClear(void) { return 0; }
 }
 
 static N3PageRow g_line[pk::kMaxRows];
@@ -100,10 +103,10 @@ static void Reasons(Nioh3CoreApi& core) {
     Row r{}; r.missionId = 7; r.route = n3cat::kR; r.fightStart = 1; snprintf(r.id, sizeof r.id, "test"); snprintf(r.name, sizeof r.name, "Test Boss");
     g_rows.assign(1, r);
     g_tripsApi.caps = all; g_summonState = 1;
-    EXPECT(Status(uPracticeHub, "ready") && Status(uTraining, "ready") && Status(uTrainHere, "ready") && Status(uSummon, "ready") && Status(uEnemies, "ready") && Status(uDojo, "ready"));
+    EXPECT(Status(uPracticeHub, "ready") && Status(uTraining, "ready") && Status(uTrainHere, "ready") && Status(uSummon, "ready") && Status(uEnemies, "ready") && Status(uBossNames, "ready") && Status(uDojo, "ready"));
     g_tripsApi.caps = N3TRIPS_CAP_TABLE; g_summonState = -1;  // 2.02
     EXPECT(Status(uPracticeHub, no) && Lines("Train in a boss arena   (not on this game version)") == 1);
-    EXPECT(Status(uTraining, no) && Status(uTrainHere, no) && Status(uSummon, no) && Status(uEnemies, no) && Status(uDojo, "ready"));
+    EXPECT(Status(uTraining, no) && Status(uTrainHere, no) && Status(uSummon, no) && Status(uEnemies, no) && Status(uBossNames, no) && Status(uDojo, "ready"));
     g_tripsApi.caps = 0; g_summonState = 0;
     EXPECT(Status(uPracticeHub, wait) && Status(uTraining, wait) && Status(uTrainHere, wait));
     g_tripsApi.caps = N3TRIPS_CAP_SWAP; EXPECT(Status(uTraining, wait) && !strcmp(ArenaWhy(0), wait));  // the table is read once the player is in the world

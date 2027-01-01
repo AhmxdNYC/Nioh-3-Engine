@@ -164,7 +164,7 @@ Skip Ki-Break Grapple
 Final Blow Timeout
 No-Grapple Finish Delay
 Add Extra Boss
-Add an enemy
+Every boss by name
 First letter
 Page
 Reset this page
