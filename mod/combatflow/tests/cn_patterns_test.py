@@ -31,7 +31,7 @@ def stock(name):
 
 
 def main():
-    check(set(PAT) == {"SCAN", "COND", "KEEP"}, "cn_sites.h patterns: %s" % list(PAT))
+    check(set(PAT) == {"SCAN", "COND", "KEEP", "MOVES", "NEXT", "FIRST", "OPENS", "POOL", "WIN"}, "cn_sites.h patterns: %s" % list(PAT))
     for f in ("cn_game.h", "cn_calc.h", "cn_sites.h"):
         src = re.sub(r"//[^\n]*", "", (MOD / f).read_text(encoding="utf-8"))
         big = [x for x in re.findall(r"\b0x([0-9A-Fa-f]{5,8})u?\b", src) if not x.startswith("00")]
@@ -64,9 +64,28 @@ def main():
         check(at["SCAN"] + len(PAT["SCAN"].split()) == two, "%s: the pattern does not end at the second place" % ver)
         check(img[one:one + len(stock("one"))] == stock("one") and img[two:two + len(stock("two"))] == stock("two"), "%s: the two places hold other code" % ver)
         check(two + len(stock("two")) <= one + DEF["CN_GATES"], "%s: CN_GATES is too small" % ver)
+        check(img[one - 0x17:one - 0x11] == b"\xFF\x90" + struct.pack("<I", DEF["CN_SLOT_BUTTON"]), "%s: the button is not asked before the conditions" % ver)
+        mv = at["MOVES"]
+        call = mv + len(PAT["MOVES"].split()) - 1
+        head = call + 5 + struct.unpack_from("<i", img, call + 1)[0]
+        check(0 < one - head < 0x480, "%s: the pattern of the move does not call the key scan" % ver)
+        check(struct.unpack_from("<I", img, mv + 4)[0] == DEF["CN_MOVE"], "%s: CN_MOVE" % ver)
         for ret, slot in (("CN_RET1", "CN_SLOT_COND"), ("CN_RET2", "CN_SLOT_KEEP")):
             call = one + DEF[ret] - 6
             check(img[call:call + 6] == b"\xFF\x90" + struct.pack("<I", DEF[slot]), "%s: %s is not behind the call" % (ver, ret))
+        # Mist: the call the mod answers, and every offset it reads, as they stand in the game's code
+        ret = at["NEXT"] + DEF["CN_NEXT_RET"]
+        check(img[ret - 6:ret + 2] == b"\xFF\x90" + struct.pack("<I", DEF["CN_SLOT_COND"]) + b"\x84\xC0", "%s: CN_NEXT_RET is not behind the call" % ver)
+        check(0 < at["NEXT"] - at["FIRST"] < 0x200, "%s: the two Mist places are not in one function" % ver)
+        check(struct.unpack_from("<I", img, at["FIRST"] + 4)[0] == DEF["CN_STARTED"], "%s: CN_STARTED" % ver)
+        p = PAT["OPENS"].split()
+        where = lambda text: at["OPENS"] + next(i for i in range(len(p)) if p[i:i + len(text.split())] == text.split()) + len(text.split())  # noqa: E731
+        check(struct.unpack_from("<I", img, where("48 8B 81"))[0] == DEF["CN_MOVE"] and img[where("48 8B 50")] == DEF["CN_ROW"], "%s: CN_ROW" % ver)
+        check(struct.unpack_from("<I", img, where("48 8B B8"))[0] == DEF["CN_STATUS"] and struct.unpack_from("<I", img, where("80 BA"))[0] == DEF["CN_ROW_BACK"], "%s: CN_STATUS or CN_ROW_BACK" % ver)
+        ki = struct.unpack_from("<I", img, where("48 8D 8F"))[0]
+        call = at["OPENS"] + len(p) - 1
+        check(call + 5 + struct.unpack_from("<i", img, call + 1)[0] == at["POOL"], "%s: the window does not ask for the Ki to win back" % ver)
+        check(ki + img[at["WIN"] + 18] == DEF["CN_KI"], "%s: CN_KI" % ver)
         e = struct.unpack_from("<I", img, 0x3C)[0]
         base = struct.unpack_from("<Q", img, e + 24 + 24)[0]
         want, other = (struct.pack("<Q", base + at[n]) for n in ("COND", "KEEP"))

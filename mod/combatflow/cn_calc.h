@@ -5,18 +5,69 @@
 #include <stdint.h>
 #include <string.h>
 
-// What a move can lead to: the first number of a "key" is the action it starts. These are the player's three.
+// What a move can lead to: the first number of a "key" is the action it starts. None of these is a move itself: each has keys of its own
+// that pick the move, by stick and stance. What they lead to, for every weapon: tests/cn_moves_test.py.
 enum { CN_DODGE, CN_MIST, CN_BLOCK, CN_KINDS };
-#define CN_ACT_DODGE 1050
-#define CN_ACT_BLOCK 1071
-#define CN_ACT_MIST 1698
-static inline int CnKind(unsigned action) { return action == CN_ACT_DODGE ? CN_DODGE : action == CN_ACT_MIST ? CN_MIST : action == CN_ACT_BLOCK ? CN_BLOCK : -1; }
-static inline int CnWants(unsigned action, unsigned mask) { const int k = CnKind(action); return k >= 0 && (mask >> k & 1); }
+#define CN_ACT_DODGE 1050  // dodges only
+#define CN_ACT_PULSE 1071  // Ninja: Mist. Samurai: the Ki Pulse
+#define CN_ACT_GUARD 1698  // guard and deflect, but also whatever else is pressed: attack, item, jump, weapon, style
+#define CN_ACT_HOLD 1012   // the guard alone, for as long as the button is held; the only one Ninja has
+static inline int CnKind(unsigned action, int ninja) {
+    return action == CN_ACT_DODGE ? CN_DODGE : action == CN_ACT_GUARD ? CN_BLOCK : !ninja ? -1 : action == CN_ACT_PULSE ? CN_MIST : action == CN_ACT_HOLD ? CN_BLOCK : -1;
+}
+static inline int CnWants(unsigned action, int ninja, unsigned mask) { const int k = CnKind(action, ninja); return k >= 0 && (mask >> k & 1); }
+
+// A key, by byte: 10, 12, 14 its up to three inputs, 16 how the first is pressed (0 held, 1 pressed), 20 five conditions, 2A which of them
+// are turned round. Conditions that only say "not yet": the Ki Pulse's time, dodge's, attack's and guard's, and "the next move is already
+// chosen". Everything else a key asks for (a skill, an effect, not in the air) is the game's rule and stays.
+#define CN_KEY_SIZE 0x80
+static inline int CnNotYet(unsigned cond) { return cond == 0x43 || cond == 0x47 || cond == 0x48 || cond == 0x7D; }
+static inline int CnLiftTime(uint8_t* key) {  // on a copy. How many were taken out
+    int n = 0;
+    for (int i = 0; i < 5; ++i) {
+        uint16_t c;
+        memcpy(&c, key + 0x20 + 2 * i, 2);
+        if (!CnNotYet(c) || (key[0x2A] >> i & 1)) continue;
+        memset(key + 0x20 + 2 * i, 0xFF, 2);
+        ++n;
+    }
+    return n;
+}
+// Mist's keys ask for one more, the Ki window (2EF): Ki to win back, and its time of half a second runs. The game opens it at a set point near
+// the attack's end, so it is a "not yet" as well, but the only thing that keeps Mist out of walking, guarding and of a Mist before. So it is
+// given up only in a move that gives Ki back (its row says so: attacks do), with Ki left; and the game's own "on the ground" (0), which its
+// jump asks for, is asked instead. How much there is to win back says nothing: the game opens the window with 0 as well (by a flag), and a
+// refill takes it away.
+#define CN_COND_WINDOW 0x2EF
+#define CN_COND_GROUND 0
+static inline int CnAttack(unsigned back, float ki) { return back > 0 && ki > 0.f; }
+static inline int CnLiftWindow(uint8_t* key) {  // on a copy. How many were swapped
+    int n = 0;
+    for (int i = 0; i < 5; ++i) {
+        uint16_t c;
+        memcpy(&c, key + 0x20 + 2 * i, 2);
+        if (c != CN_COND_WINDOW || (key[0x2A] >> i & 1)) continue;
+        c = CN_COND_GROUND;
+        memcpy(key + 0x20 + 2 * i, &c, 2);
+        ++n;
+    }
+    return n;
+}
+// A Mist or guard this mod let through goes on to the plain Mist, guard or deflect only: keys of the stick, of the guard button alone, or of
+// no button, and none that belongs to a skill (Mist skills are attacks, Demon Dance for one).
+static inline int CnOwnKey(const uint8_t* key) {
+    uint16_t in[2];
+    uint32_t skill;
+    memcpy(in, key + 0x10, sizeof in);
+    memcpy(&skill, key + 0x3C, sizeof skill);
+    return skill == ~0u && in[1] == 0xFFFF && (in[0] == 0xFFFF || in[0] == 0x05 || in[0] == 0x10 || (in[0] >= 0x1F && in[0] <= 0x23));
+}
 static inline unsigned CnMask(int dodge, int mist, int block) { return (dodge ? 1u << CN_DODGE : 0) | (mist ? 1u << CN_MIST : 0) | (block ? 1u << CN_BLOCK : 0); }
 
 // The two places in the game's key scan, as they are when nobody has changed them. b = the first one.
 #define CN_GATE2 0x8B       // from the first place to the second
 #define CN_GATES 0xAA       // bytes looked at from the first place on
+#define CN_BUTTON (-0x17)   // the call that asks for the button, before the first place
 #define CN_RET1 0x06        // where the two calls return to
 #define CN_RET2 0xA3
 static inline int CnStock(const uint8_t* b) {

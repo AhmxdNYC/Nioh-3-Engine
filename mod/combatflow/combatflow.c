@@ -52,14 +52,15 @@ static volatile LONG g_ew_on;
 #include "extra_weapons_game.h"
 #include "gs_game.h"
 #include "cf_pages.h"
+#include "cf_defaults.h"
 
 static char g_cf_ini[MAX_PATH];
 static volatile LONG g_ew_ini_on, g_ew_ini_ctrl, g_ew_ini_fla = 1;
 
 static void CfIniRead(const char* ini) {
     // [Cancel]
-    const LONG cm = (LONG)CnMask(GetPrivateProfileIntA("Cancel", "Dodge", 1, ini) != 0,
-                                 GetPrivateProfileIntA("Cancel", "Mist", 1, ini) != 0,
+    const LONG cm = (LONG)CnMask(GetPrivateProfileIntA("Cancel", "Dodge", 0, ini) != 0,
+                                 GetPrivateProfileIntA("Cancel", "Mist", 0, ini) != 0,
                                  GetPrivateProfileIntA("Cancel", "Block", 0, ini) != 0);
     InterlockedExchange(&g_cn_mask, cm);
 
@@ -97,6 +98,7 @@ static DWORD WINAPI CfWorker(LPVOID p) {
     if (cnOk) Log("CANCEL: found key scan +%llX, controller table +%llX",
                   (unsigned long long)((uintptr_t)g_cn_scan - B), (unsigned long long)((uintptr_t)g_cn_table - B));
     else { Log("CANCEL: not found on this game version: %s", bad); PSkip_Off(CF_MOD, bad, "Cancel"); }
+    if (cnOk && !CnFindMist(&bad)) { Log("CANCEL: Mist Cancel not possible on this game version: %s", bad); PSkip_Off(CF_MOD, bad, "Mist Cancel"); }
     InterlockedExchange(&g_cn_places, cnOk ? 1 : -1);
 
     const char* wdBad = "";
@@ -172,6 +174,7 @@ __declspec(dllexport) int Nioh3Mod_Init(const void* api) {
     N3Abort_Install(api, CF_MOD, Log);
     GrAheadStart(CF_MOD);
     OwnIniPath((const void*)&CfTick, "Nioh3CombatFlow.ini", g_cf_ini);
+    CfDefaults(g_cf_ini, Log);
     EwLoadIni(g_cf_ini);
     CfIniRead(g_cf_ini);
     g_ew_flOn = g_ew_ini_fla;

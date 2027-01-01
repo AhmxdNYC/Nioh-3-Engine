@@ -25,8 +25,11 @@ build\wd_test.exe || (echo ERROR: wd_test failed & exit /b 1)
 rem the game's real action table (when the game is on this PC), Cancel's places on the game dumps
 py -I tests\gs_archive_test.py || (echo ERROR: gs_archive_test failed & exit /b 1)
 py -I tests\cn_patterns_test.py || (echo ERROR: cn_patterns_test failed & exit /b 1)
+rem where the actions Cancel lets through lead to, in the move tables of every weapon (when the game is on this PC)
+py -I tests\cn_moves_test.py || (echo ERROR: cn_moves_test failed & exit /b 1)
 py -I tests\wd_patterns_test.py || (echo ERROR: wd_patterns_test failed & exit /b 1)
-set CF=-target x86_64-windows-gnu -mcx16 -fms-extensions -Xclang -fasync-exceptions -Wall -Wno-unused-function
+rem CN_EXTRA: for a test build only, -DCN_MIST_LOG logs what each Mist press met
+set CF=-target x86_64-windows-gnu -mcx16 -fms-extensions -Xclang -fasync-exceptions -Wall -Wno-unused-function %CN_EXTRA%
 rem the whole mod on the game's own key scan from the dumps: every switch, player and enemy, off, paused, the other Cancel mod
 py -m ziglang cc %CF% -O1 -UNDEBUG tests/cn_dump_test.c -o build/cn_dump_test.exe -lgdi32 -lmsimg32 -lole32 || (echo ERROR: cn_dump_test did not build & exit /b 1)
 py -I "%~dp0tests\cn_dump_test.py" build\cn_dump_test.exe || (echo ERROR: cn_dump_test failed & exit /b 1)
