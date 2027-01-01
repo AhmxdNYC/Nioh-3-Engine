@@ -44,7 +44,7 @@ static float FbReach(int fails) { const float r = FB_IN - 500.0f * (float)fails;
 static int FbKeep(const FbRow* r, const float* p) { for (int i = 0; i < r->nkeep; ++i) if (FbD(r->keep[i], p) < FB_ARENA) return 1; return 0; }
 // some places are so near to a shrine that you start inside FB_MIN: he would not come before you had walked away once. There he may come a little nearer
 static float FbMin(const FbRow* r) { const float d = (float)r->m * 100.0f - 400.0f; return d < FB_NEAR ? FB_NEAR : d < FB_MIN ? d : FB_MIN; }
-static int FbComes(const FbRow* r, const float* pp, int fails, int back) { const float d = FbD(r->at[0], pp); return !FbKeep(r, pp) && fails < FB_TRIES && d <= FbReach(fails) && (back || d >= FbMin(r)); }   // back: he is put back on his place
+static int FbComes(const FbRow* r, const float* pp, int fails, int called) { const float d = FbD(r->at[0], pp); return !FbKeep(r, pp) && fails < FB_TRIES && d <= FbReach(fails) && (called || d >= FbMin(r)); }   // called: the testing teleport has just put you beside his place (map_travel.h), or he is put back there
 // does he have to go? soon = only after FB_LINGER of it. b = where he is, hurt = his HP are not full
 static int FbLeaves(const FbRow* r, const float* pp, const float* b, int hurt) {
     if (FbD(r->at[0], pp) > FB_OUT) return FB_GO_LEFT;
@@ -68,13 +68,14 @@ static uint32_t FbLinger(int why) { return why == FB_GO_LOST ? 8000u : why == FB
 static int FbTell(uint32_t ms, int said, int fights) { return said < FB_STILL_N && ms >= FB_STILL_MS + (uint32_t)said * FB_STILL_MORE && (!said || !fights); }
 #ifndef RX_PURE_ONLY
 typedef struct { uint8_t st, who, n, beaten, fails, dead, why, told, said, cu; int id[4]; uint32_t h[4]; uint64_t a[4]; ULONGLONG t, tw, tn, tf; float top, py; uint64_t ts, tb; float ref[3]; } FbState;   // dead: bit k = add k was killed; tw: since when why is true, tn: since when you are beside him, tf: when he last fell, ts/ref: since when he has not moved, off his place; tb: when he was taken up to be put back
-#define FB_BACK_MS 30000u
+#define FB_CALL_MS 30000u
+static int g_fb_call = -1; static ULONGLONG g_fb_call_t; static int FbCalled(int i, ULONGLONG now) { return g_fb_call == i && now - g_fb_call_t < FB_CALL_MS; }   // a row of the list of map_travel.h: FB_ALL.. = the swapped ones
 static int g_fb_co = 1;   // [Spawns] NewBossCompany: 1 = with the company of the table (FbWho.n), 0 = every new boss comes alone
 static int g_fb_on, g_mb_on, g_fb_live, g_fb_bad; static FbState g_fb[FB_ALL]; static const char* FbK(int i) { return i < FB_N ? "FIELD" : "MISSION"; }
 static uint32_t FbOwned(void) { return (N3OwnsDlcBit(8) == 1 ? 1u : 0u) | (N3OwnsDlcBit(9) == 1 ? 2u : 0u); }
 static int FbWhoOf(const FbRow* r) { int has[3]; for (int i = 0; i < 3; ++i) has[i] = r->who[i].chr ? g_bs_has(r->who[i].chr) : 0; return FbPick(r, FbOwned(), has); }
 static int FbNow(int i, int w) { return FbHere(FbR(i), w, g_ps_known && !ElNoAddMode(), (uint32_t)g_ps_place, g_fb_on, g_mb_on); }   // no scroll, no Battlefield of Carnage
-static int FbSoon(int i, ULONGLONG now) { return g_fb[i].tb && now - g_fb[i].tb < FB_BACK_MS; }   // taken up a moment ago to be put back
+static int FbSoon(int i, ULONGLONG now) { return FbCalled(i, now) || (g_fb[i].tb && now - g_fb[i].tb < FB_CALL_MS); }
 static int FbMay(void) { return (g_fb_on || g_mb_on || g_bs_on) && g_am_state && !g_on.on && !AiSession(); }
 static void FbTakeAway(int i, const char* why) {   // his group goes, he may come again
     const N3SummonApi* s = AiSummon(); FbState* f = &g_fb[i]; if (f->st == FB_AWAY) return;
@@ -115,6 +116,7 @@ static void FbLook(int i, const float* pp, ULONGLONG now) {   // somebody of his
     if (f->beaten && f->st != FB_AWAY && FbD(r->at[0], pp) > FB_OUT) FbTakeAway(i, kFbGo[FB_GO_LEFT]); }   // what is left of his company
 static struct { uint8_t st, dead; int id[4]; uint32_t h[4]; ULONGLONG t; } g_fw[FB_NWITH];   // the company of the swapped ones
 #define FW_GROUP(i) ((uint32_t)(FB_ALL + 1 + (i)))
+static int FwCalled(int i, ULONGLONG now) { const int s = g_fb_call - FB_ALL; return s >= 0 && s < FB_NSWAP && kFbSwap[s].pid == kFbWith[i].pid && FbCalled(g_fb_call, now); }
 static void FwAway(int i, const char* why) { const N3SummonApi* s = AiSummon(); if (!g_fw[i].st) return; const int n = s ? s->enemy_group_remove(FB_TAG, FW_GROUP(i)) : 0; Log("FIELD BOSS company of %s: taken away (%s), %d of them", kFbWith[i].r.who[0].name, why, n);
     g_fw[i].st = 0; g_fw[i].t = GetTickCount64(); memset(g_fw[i].id, 0, sizeof g_fw[i].id); memset(g_fw[i].h, 0, sizeof g_fw[i].h); }
 static void FwAllAway(const char* why) { for (int i = 0; i < FB_NWITH; ++i) FwAway(i, why); }
@@ -125,7 +127,7 @@ static void FwTick(const float* pp, int w, ULONGLONG now) {   // killed ones sta
             for (int k = 1; k < 4; ++k) { if (!g_fw[i].id[k]) continue; N3EnemyInfo in; memset(&in, 0, sizeof in); in.size = sizeof in; const int ok = s->enemy_info(g_fw[i].id[k], &in);
                 if (ok && in.handle && !g_fw[i].h[k]) { g_fw[i].h[k] = in.handle; DaForget(in.handle); AdNoteOurs(in.handle); }
                 if (ok && in.state == N3_BS_DEAD) g_fw[i].dead |= (uint8_t)(1u << k); if (!ok || (in.state != N3_BS_ALIVE && in.state != N3_BS_LOADING)) g_fw[i].id[k] = 0; } continue; }
-        if (!g_fb_co || !here || now - g_fw[i].t < 5000 || d > FB_IN || d < FB_MIN || !BsMan(kFbWith[i].pid, c->chr) || BlHas(c->add) || DlcShut(c->add)) continue;
+        if (!g_fb_co || !here || now - g_fw[i].t < 5000 || d > FB_IN || (d < FB_MIN && !FwCalled(i, now)) || !BsMan(kFbWith[i].pid, c->chr) || BlHas(c->add) || DlcShut(c->add)) continue;
         N3EnemyReq q[4]; int slot[4], ids[4] = {0}, n = 0; memset(q, 0, sizeof q); g_fw[i].t = now;
         for (int k = 1; k <= c->n && k < 4; ++k) { float y; if ((g_fw[i].dead >> k & 1) || !FbGround(r->at[k], &y)) continue;
             N3EnemyReq* e = &q[n]; e->size = sizeof *e; e->chr = c->add; e->flags = N3_EF_FLOOR; e->group = FW_GROUP(i); e->pos[0] = r->at[k][0]; e->pos[1] = y + 5.0f; e->pos[2] = r->at[k][2]; e->yaw = r->yaw; snprintf(e->owner, sizeof e->owner, "%s", FB_TAG); slot[n++] = k; }
@@ -142,6 +144,6 @@ static __attribute__((noinline)) void FbTick(void) {   // after FrTick: it has j
     for (int i = 0; i < FB_ALL; ++i) if (g_fb[i].st != FB_AWAY) { if (!FbNow(i, w)) FbTakeAway(i, "another map, a mission or a scroll, or his row is off"); else if (i >= FB_N && no) FbTakeAway(i, no == 1 ? "you died" : "a boss of the mission fights"); }
     if (MrHold(now)) return; FwTick(pp, w, now);
     for (int i = 0; i < FB_ALL; ++i) { if (g_fb[i].st == FB_AWAY) continue; FbLook(i, pp, now); busy |= g_fb[i].st == FB_COMES; }
-    for (int i = 0; i < FB_ALL && !busy; ++i) { FbState* f = &g_fb[i]; const FbRow* r = FbR(i); if (!FbNow(i, w) || (i >= FB_N && (no || fell)) || f->st != FB_AWAY || f->beaten || now - f->t < 5000 || !FbComes(r, pp, f->fails, FbSoon(i, now) && FbD(r->at[0], pp) >= FB_BACK)) continue;
+    for (int i = 0; i < FB_ALL && !busy; ++i) { FbState* f = &g_fb[i]; const FbRow* r = FbR(i); if (!FbNow(i, w) || (i >= FB_N && (no || fell)) || f->st != FB_AWAY || f->beaten || (now - f->t < 5000 && !FbCalled(i, now)) || !FbComes(r, pp, f->fails, FbSoon(i, now) && (FbCalled(i, now) || FbD(r->at[0], pp) >= FB_BACK))) continue;
         const int who = FbWhoOf(r); if (who < 0) { if (who == -1 && !f->told) { f->told = 1; Log("%s BOSS %d: none of his characters is in this game", FbK(i), r->no); } continue; } FbCall(i, who, pp); busy = 1; } }
 #endif

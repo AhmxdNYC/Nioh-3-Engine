@@ -87,7 +87,7 @@ static void AdvAct(N3Pk* k, int page, int id, uint32_t a) {
     }
 }
 static const char* AdvHelp(N3Pk* k, int page, int id) {
-    (void)k; if (page == ADV_PAGE_TRAVEL) return "A: you go there with the game's own fast travel, about 40 m from him. In a mission: to the nearest shrine. The game saves after it, as after every journey.";
+    (void)k; if (page == ADV_PAGE_TRAVEL) return "A: you go there with the game's own fast travel, about 15 m from him. For a boss of a mission be in that mission. The game saves after it, as after every journey.";
     switch (id) {
     case ADV_TRAVEL: return "A list of the new and the swapped bosses. Or open the game's map, put the cursor on a mark or any place and press Insert.";
     case ADV_RANDOM: return "OFF: every extra enemy and ambush has its fixed place, the same for everybody. ON: rolled again after every rest, death or warp.";

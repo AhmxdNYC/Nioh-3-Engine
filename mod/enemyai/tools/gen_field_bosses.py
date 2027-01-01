@@ -6,7 +6,7 @@ mission_crowd.tsv: for every place, everybody of the game (scripted ones too) wi
 kind new: a boss of ours in the open field. who1..who3 = character, DLC (0 base, 1, 2), name, add, add's name, how many adds (or only the first three: he stands alone, as most do, user 2026-12-29); the first one this account can have stands there.
 leash = metres he may go from his place, empty = 60 (shorter where two of ours stand near each other).
 kind hold (missions): no place in that mission is both on the walk map with room and away from the enemies standing there; he stands nowhere until the user picks one (2026-12-30).
-Places are chosen on the game's own walk map (its path-finder mesh, one per mission and part of the open field): boss_reach.tsv and mission_reach.tsv come from it.
+Places are chosen on the game's own walk map (its path-finder mesh, one per mission and part of the open field): boss_reach.tsv, mission_reach.tsv and boss_land.tsv (where the testing teleport puts you) come from it.
 kind swap: a place of boss_swap.h, only for the marker on the map. m and dir: from the shrine; north is up on the game's map (-z)."""
 import csv, os
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -15,6 +15,7 @@ new = [r for r in rows if r["kind"] == "new"]; swap = sorted((r for r in rows if
 mis = list(csv.DictReader(open(os.path.join(HERE, "mission_bosses.tsv"), encoding="utf-8"), delimiter="\t")); mnew = [r for r in mis if r["kind"] == "new"]; mswap = sorted((r for r in mis if r["kind"] == "swap"), key=lambda r: int(r["no"]))
 fcrowd = list(csv.DictReader(open(os.path.join(HERE, "field_crowd.tsv"), encoding="utf-8"), delimiter="\t"))
 crowd = list(csv.DictReader(open(os.path.join(HERE, "mission_crowd.tsv"), encoding="utf-8"), delimiter="\t"))
+land = {(r["kind"], r["no"], int(r["mission"], 16)): [r["land%d" % i] for i in (1, 2, 3) if r["land%d" % i]] for r in csv.DictReader(open(os.path.join(HERE, "boss_land.tsv"), encoding="utf-8"), delimiter="\t")}
 def who(t):
     if not t: return '{0, 0, 0, 0, "", ""}'
     c, d, n, a, an, k = (t.split(",") + ["0", "", "0"])[:6]; return '{%s, %s, %s, %s, "%s", "%s"}' % (c, a, d, k, n, an)
@@ -42,6 +43,10 @@ with open(os.path.join(HERE, "..", "ai", "field_boss_gen.h"), "w", newline="\n")
     f.write("};\n#define MB_NSWAP %d\nstatic const MbSwap kMbSwap[MB_NSWAP] = {   // sorted by placement\n" % len(mswap))
     for r in mswap: f.write('    {%s, %s, {%s, %s, %s}, "%s"},\n' % (r["no"], r["mission"], r["x"], r["y"], r["z"], r["name"]))
     f.write("};\n#define FB_ALL (FB_N + MB_N)\nstatic const FbRow* FbR(int i) { return i < FB_N ? &kFb[i] : &kMb[i - FB_N]; }   // the open field first, then the missions\n")
+    f.write("// where the testing teleport puts you, by the game's walk map: ground that leads to him on foot, best first; n 0 = the walk map has nothing there. Order: field, missions, swapped in the field, swapped in missions\nstatic const struct { uint8_t n; float at[3][3]; } kFbLand[FB_ALL + FB_NSWAP + MB_NSWAP] = {\n")
+    for r in new + mnew + swap + mswap:
+        k = land[(r["kind"], r["no"], int(r.get("mission") or "0", 16))]; f.write("    {%d, {%s}},\n" % (len(k), ", ".join("{%s}" % a.replace(",", ", ") for a in k) or "{0, 0, 0}"))
+    f.write("};\n")
     f.write("// does this place count now? known: the number of the mission was read, mission 0 = the open field; field, missions: the two rows of the menu\n")
     f.write("static int FbHere(const FbRow* r, int map, int known, uint32_t mission, int field, int missions) { return known && r->mission == mission && (mission ? missions : field && r->map == map); }\n")
 with open(os.path.join(HERE, "..", "tests", "ai", "mission_crowd_gen.h"), "w", newline="\n") as f:

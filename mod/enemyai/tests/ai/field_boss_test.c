@@ -36,7 +36,7 @@ static int Out(const char* t, uint32_t g) { int n = 0; CK(!strcmp(t, "FieldBoss"
 static N3SummonApi g_api; static const N3SummonApi* AiSummon(void) { return &g_api; }
 static int n_see, n_fresh; static void BcSee(uint8_t* st, uint64_t a, const char* kind, int no, const char* name) { CK(st && a && kind && no && name); ++n_see; if (!*st) { *st = 1; ++n_fresh; } }
 #include "../../ai/field_boss.h"
-#include "hazard_gen.h"
+#include "../../ai/hazard_gen.h"
 #include "mission_crowd_gen.h"
 #include "../../ai/crucible_gen.h"
 static int Live(void) { int n = 0; for (int i = 0; i < nS; ++i) n += S[i].live; return n; } static void Alive(void) { for (int i = 0; i < nS; ++i) if (S[i].state == N3_BS_LOADING) S[i].state = N3_BS_ALIVE; }
@@ -51,14 +51,26 @@ static void Reach(void) {
         static const uint32_t leaps[] = {114325, 269750, 311642, 816820, 829576, 83953}; for (int w = 0; w < 3; ++w) for (int q = 0; q < 6; ++q) CK(r->who[w].chr != leaps[q] || kReach[k].fall <= 1); }
     for (int i = 0; i < MB_N; ++i) { const FbRow* r = &kMb[i]; int k = -1; for (int j = 0; j < MB_N; ++j) if (kMReach[j].no == r->no && kMReach[j].x == (int)r->at[0][0] && kMReach[j].z == (int)r->at[0][2]) k = j; CK(k >= 0); if (k < 0) continue;
         const int ok = kMReach[k].walk > 0 && kMReach[k].walk <= 170 && kMReach[k].rim >= 3.4f && kMReach[k].open >= 20; if (!ok) printf("mission place %d: %d m on foot, rim %.1f m, %d %% open\n", r->no, kMReach[k].walk, kMReach[k].rim, kMReach[k].open); CK(ok); }
-    // no ground that hurts (user 2026-12-31: Mezuki stood in lava): nobody of ours in or beside it, nor his company if he has one. The places that did fail
+    // where the testing teleport puts you: 10 to 21 m from him, on his level, not on his company, not in the ground of a boss of the mission; the three spots are different ones
+    int none = 0; for (int i = 0; i < FB_ALL + FB_NSWAP + MB_NSWAP; ++i) { const int j = i - FB_ALL; const FbRow* r = i < FB_ALL ? FbR(i) : 0; const float* at = r ? r->at[0] : j < FB_NSWAP ? kFbSwap[j].at : kMbSwap[j - FB_NSWAP].at; none += !kFbLand[i].n; CK(!r || kFbLand[i].n >= 2);
+        for (int k = 0; k < kFbLand[i].n; ++k) { const float* p = kFbLand[i].at[k]; const float d = FbD(p, at); CK(d > 1000 && d < 2100 && fabsf(p[1] - at[1]) < 400); if (r) { for (int a = 1; a < 4; ++a) CK(FbD(p, r->at[a]) > 500); CK(!FbKeep(r, p)); } for (int q = 0; q < k; ++q) CK(FbD(p, kFbLand[i].at[q]) > 500); } } CK(none <= 2);   // a swapped boss in Bakumatsu whose arena the walk map leaves out, and one in Edo who stands in lava
+    // no ground that hurts (user 2026-12-31: Mezuki stood in lava): nobody of ours in or beside it, nor his company if he has one, and the teleport 3 m from it at least. The places that did fail
     for (int i = 0; i < FB_ALL; ++i) { const FbRow* r = FbR(i); const float d = HzNear(r->map, r->mission, r->at[0], 1e9f); if (d < 450) printf("place %d: %.1f m from ground that hurts\n", r->no, d / 100); CK(d >= 450); int n = 0; for (int w = 0; w < 3; ++w) if (r->who[w].n > n) n = r->who[w].n; for (int a = 1; a <= n; ++a) CK(HzNear(r->map, r->mission, r->at[a], 1e9f) >= 300); }
+    for (int i = 0; i < FB_ALL + FB_NSWAP + MB_NSWAP; ++i) { const int j = i - FB_ALL; const int map = i < FB_ALL ? FbR(i)->map : j < FB_NSWAP ? kFbSwap[j].map : 0; const uint32_t mis = i < FB_ALL ? FbR(i)->mission : j < FB_NSWAP ? 0 : kMbSwap[j - FB_NSWAP].mission; for (int k = 0; k < kFbLand[i].n; ++k) CK(HzNear(map, mis, kFbLand[i].at[k], 1e9f) >= 295); }
     const float bad[3][3] = {{162600, 18156, 142800}, {163899, 18112, 143550}, {159000, 10064, 175200}}, was[3] = {173684, 14416, 176927}; CK(HzNear(0x96, 0xF7F, bad[0], 1e9f) == 0 && HzNear(0x96, 0xF7F, bad[1], 1e9f) == 0 && HzNear(0, 0x4A21, bad[2], 1e9f) == 0 && HzNear(0x96, 0, bad[0], 1e9f) > 1000 && HzNear(0x96, 0xF7F, was, 1e9f) > 1000); }
 // no two of ours near each other, and the ground of one never touches that of the other
 static void Near(void) {
     for (int i = 0; i < FB_N; ++i) { CK(kFb[i].leash == 6000); for (int j = 0; j < i; ++j) if (kFb[i].map == kFb[j].map) CK(FbD(kFb[i].at[0], kFb[j].at[0]) > 8000); }
     const FbRow* t = &kFb[Ix(8)]; CK(t->map == 0xB1 && t->who[0].chr == 114325 && t->who[0].dlc == 2 && !strcmp(t->shrine, "Rajomon: Suzaku Avenue"));
         for (int z = 0; z < AB_NZ; ++z) if (z >= kAbMap[1].first && z < kAbMap[1].first + kAbMap[1].n) { const float q[3] = {(float)kAbZone[z][0] * 10.0f, 0, (float)kAbZone[z][1] * 10.0f}; CK(FbD(q, t->at[0]) > 5000); } CK(kAbMap[1].map == 0xB1); }   // Tatarimokke in Heian (user)
+// the testing teleport puts you 15 m from his place: he comes all the same, but only he and only for a moment. Otherwise nobody appears so near
+static void Called(void) {
+    const int a = Ix(8), b = FB_N; g_mb_on = 1; g_fb_on = 1; s_own = 3; g_ps_place = 0; s_world = 0xB1; nS = 0; ++s_rest; At(a, 15); Go(9000); CK(!nS); g_fb_call = a + 1; g_fb_call_t = T; Go(9000); CK(!nS); g_fb_call = a; g_fb_call_t = T; Go(600); CK(nS == 1 && S[0].r.chr == 114325); Alive(); Go(900); CK(Live() == 1);
+    nS = 0; ++s_rest; g_fb_call_t = T - FB_CALL_MS - 1; Go(9000); CK(!nS);
+    g_ps_place = FbR(b)->mission; At(b, 15); Go(9000); CK(!nS); g_fb_call = b; g_fb_call_t = T; Go(900); CK(nS >= 1 && S[0].r.chr == FbR(b)->who[0].chr);   // in a mission
+    nS = 0; g_fb_call = -1; g_ps_place = 0; g_mb_on = g_fb_on = 0; ++s_rest; Go(600);
+    const float* c = kFbWith[0].r.at[0]; int k = -1; for (int i = 0; i < FB_NSWAP; ++i) if (kFbSwap[i].pid == kFbWith[0].pid) k = i; g_bs_on = 1; s_man = 311642; P[0] = c[0] + 1500; P[1] = c[1]; P[2] = c[2]; Go(9000); CK(!nS && k >= 0); g_fb_call = FB_ALL + k; g_fb_call_t = T; Go(9000); CK(nS == 2);   // the two Enki of Nue
+    g_fb_call = -1; g_bs_on = 0; s_man = 0; nS = 0; ++s_rest; Go(600); }
 // a swapped boss with company: Nue on the bridge in Heian. They come only while he stands there as Nue, go when you leave, killed ones stay dead until the rest
 static void Company(void) {
     CK(FB_NWITH == 1 && kFbWith[0].pid == 155072 && kFbWith[0].r.who[0].chr == 311642 && kFbWith[0].r.who[0].n == 2 /* user 2026-12-31: "only 2 adds with him" */); { const int b = BsFind(155072); CK(b >= 0 && kBs[b].now == 311642); } for (int a = 0; a < 4; ++a) for (int b = a + 1; b < 4; ++b) CK(FbD(kFbWith[0].r.at[a], kFbWith[0].r.at[b]) > 400);
@@ -190,6 +202,6 @@ int main(void) {
     // the curse (boss_curse.h): he is looked at while he stands, and anew each time he comes; his company never
     nS = 0; s_own = 3; ++s_rest; g_fb_on = 1; s_world = 0x96; const int c2 = Ix(2); At(c2, 50); Go(9000); CK(nS == 3); n_see = n_fresh = 0; Go(3000); CK(!n_see); Alive(); Go(600); const int per = n_see; CK(per >= 1 && per <= 3 && n_fresh == 1); Go(3000); CK(n_fresh == 1);
     At(c2, 130); Go(6000); CK(!Live()); At(c2, 50); Go(9000); Alive(); Go(600); CK(n_fresh == 2); ++s_rest; Go(9000); Alive(); Go(600); CK(n_fresh == 3); g_fb_on = 0; Go(600);
-    Missions(); Reach(); FieldCrowd(); Near(); Company(); Stuck(); Fall();
+    Missions(); Reach(); FieldCrowd(); Near(); Company(); Called(); Stuck(); Fall();
     if (!fails) puts("field_boss_test: ok"); return fails != 0;
 }

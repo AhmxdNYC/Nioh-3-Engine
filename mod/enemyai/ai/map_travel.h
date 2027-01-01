@@ -1,12 +1,14 @@
 // map_travel.h - [Spawns] BossTravel: go to the bosses of field_boss.h and boss_swap.h at once, for testing (user 2026-12-29, local only). 0 (default) = off.
-// Open field: with the game's map open the key [Spawns] BossTravelKey (Insert) takes you to the place under the map's cursor, or beside the boss whose mark it is on. Or: F10 > Enemy Encounters > Advanced > Travel to a boss.
-// In a main mission: only to the shrine nearest to the boss (or to the cursor), one of the mission's own, reached or not, mission cleared or not (user 2026-12-29: "just let me do it regardless"). It can pass by gates and steps of a mission you have not cleared.
+// A boss (his mark on the map, or his row in F10 > Enemy Encounters > Advanced > Travel to a boss): straight to him, 11-20 m away, in the open field and in the mission he belongs to (user 2026-12-30: "teleport directly to the new yellow map
+// markers both open field and in missions"). The map's own confirm button on a mark does it (MtBoss), or the key [Spawns] BossTravelKey (Insert). He comes at once although you are nearer than he otherwise comes (g_fb_call).
+// Another place: the key takes you there in the open field; in a main mission to the shrine nearest to it, one of the mission's own, reached or not, mission cleared or not (user 2026-12-29: "just let me do it regardless").
+// Either way it can pass by gates and steps of a mission you have not cleared. No ground there (not loaded, or a part of the mission that is not there yet) = back to where you were, with a word on the screen.
 // The game's own map: its confirm button on a shrine the game would not take you to (locked, or no travel from where you are) goes there too (user 2026-12-29: "make it work on just selecting locked shrines on the map"). The two calls
 // its confirm makes for a shrine are ours first (MtPick); a shrine the game travels to itself goes the game's way, with its question. The way out of the map (fade, close) is the game's, only the request at its end is ours, without a
 // number: so the shrine stays locked, and is no last shrine. Shrines you have not found yet are shown on that map while the row is on; nothing notes them as found.
 // How: the game's own fast travel (FastTravelSeqRequest 22395AC, the request its map makes) with a place in it and NO shrine number: fade, load what is round the place, put you on the ground (its own line test over 1000 m),
 // fade in. Without a number it notes no last shrine, unlocks nothing and marks nothing. At its end the game saves by itself, as after every journey.
-// Then, still under the cover, the ground is looked at with the game's line test (scatter.h): beside a boss a spot 29-44 m away from which one can walk to him; elsewhere dry ground that is no roof. A better spot than the one
+// Then, still under the cover, the ground is looked at with the game's line test (scatter.h): beside a boss a spot 11-20 m away from which one can walk to him; elsewhere dry ground that is no roof. A better spot than the one
 // the game took = a second journey there. Nothing to stand on = back to where you came from.
 // Only reads the keyboard; no input of the game is used, changed or held back. Off in co-op, in a mode of ours, while a boss has a health bar, during loads and scenes, when you are dead. Part of elite.h's world (after
 // field_map.h). Pure part: tests/ai/map_travel_test.c.
@@ -14,15 +16,19 @@
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
+#include "hazard_gen.h"
 #define MT_SNAP 30.0f       // so near a mark (map units, the picture is 1080 high) the cursor means the boss
-#define MT_AWAY 4000.0f     // from the boss: he comes between 25 and 60 m
+#define MT_POINT 20.0f      // the same for the map's confirm button: tighter, it also puts pins
+#define MT_AWAY 1500.0f     // from the boss (user 2026-12-30: right to him). Enemies see 15 m at most
 #define MT_LEVEL 1500.0f    // farther above or below him is another floor
 typedef struct { uint32_t id; float at[3]; uint8_t open; } MtShrine;   // open: you have prayed there
 // the place under a spot of the map: field_map.h FmSpot backwards
 static int MtPlace(const FmView* w, float u, float v, float* x, float* z) { if (!FmSane(w)) return 0; const float a = (u - w->ox) / w->kx + 0.5f, b = (v - w->oy) / w->ky + 0.5f; *x = a * w->sx + (float)w->mx; *z = (1.0f - b) * w->sz + (float)w->mz; return a > 0 && a < 1 && b > 0 && b < 1; }
-static int MtNear(const float (*spot)[2], int n, float u, float v) { int k = -1; float d = MT_SNAP * MT_SNAP; for (int i = 0; i < n; ++i) { const float a = spot[i][0] - u, b = spot[i][1] - v, q = a * a + b * b; if (q < d) { d = q; k = i; } } return k; }
+static int MtNear(const float (*spot)[2], int n, float u, float v, float snap) { int k = -1; float d = snap * snap; for (int i = 0; i < n; ++i) { const float a = spot[i][0] - u, b = spot[i][1] - v, q = a * a + b * b; if (q < d) { d = q; k = i; } } return k; }
 // "north-east" (from the shrine, north = -z) -> the angle from him back to the shrine, degrees, 0 = +z. That is the way one comes
 static float MtBack(const char* dir) { const int n = strstr(dir, "north") != 0, s = strstr(dir, "south") != 0, e = strstr(dir, "east") != 0, w = strstr(dir, "west") != 0; const float x = (float)(w - e), z = (float)(n - s); return x || z ? atan2f(x, z) * 57.29578f : 0; }
+// the confirm button on the map: does the mark mean it? shrine = the game has a shrine under the cursor, mark and icon = how far the cursor is from ours and from the game's nearest icon. The shrine when it is nearer
+static int MtMeans(int shrine, float mark, float icon) { return mark < MT_POINT && !(shrine && icon < mark); }
 static float MtYaw(const float* a, const float* b) { return atan2f(b[0] - a[0], b[2] - a[2]) * 57.29578f; }   // from a one looks at b
 // the shrine for a place: the nearest one, height counts three times (another floor). The ones you have not reached count too. level 0 = the height of the place is not known
 static int MtShrineOf(const MtShrine* s, int n, const float* at, int level) {
@@ -33,15 +39,20 @@ static const char* MtNo(int f) {   // why not, 0 = you may
         f & MT_BAR ? "not while a boss fights you" : f & MT_BUSY ? "you are on the way already" : f & MT_SHUT ? "the game allows no travel right now" : 0; }
 // the map's confirm on a shrine. 0 = the game's own way, 1 = ours, 2 = other region or Journey, 3 = not now
 static int MtOurs(int on, int game, int why, int same) { return !on || game ? 0 : why ? 3 : same ? 1 : 2; }
-static int MtStand(ScRay ray, const float p[3]) { return ScRoom(ray, p) && !AsWet(p); }
+static int g_mt_map; static uint32_t g_mt_ms;   // where you are, for the ground that hurts
+#define MT_HURT 300.0f
+static int MtHurts(const float p[3]) { return HzNear(g_mt_map, g_mt_ms, p, 1e9f) < MT_HURT; }   // lava and the like: never put you there (user 2026-12-31: "Mezuki spawned in lava")
+static int MtStand(ScRay ray, const float p[3]) { return ScRoom(ray, p) && !AsWet(p) && !MtHurts(p); }
 static int MtRoof(ScRay ray, const float p[3]) { static ScIsle j; ScIsleStart(&j, p); return ScIsleStep(&j, ray, SI_BIG + 4) == 1; }
 // a spot beside him: first those from which one can walk to him, then any on his level. prefer = the way one comes from
 static int MtBeside(ScRay ray, const float at[3], float prefer, float out[3]) {
-    static const float R[5] = {MT_AWAY, 3600.0f, 4400.0f, 3200.0f, 2900.0f};
+    static const float R[5] = {MT_AWAY, 1700.0f, 1300.0f, 2000.0f, 1100.0f};
     for (int pass = 0; pass < 2; ++pass) for (int r = 0; r < 5; ++r) for (int k = 0; k < 18; ++k) { const float a = (prefer + (float)((k + 1) / 2) * (k & 1 ? 20.0f : -20.0f)) / 57.29578f; float p[3] = {at[0] + sinf(a) * R[r], at[1], at[2] + cosf(a) * R[r]};
         if (!pass) { if (!ScTrace(ray, at, p[0], p[2], &p[1])) continue; } else { int ok = 0; for (int h = 0; h < 7 && !ok; ++h) { static const float H[7] = {0, 200.0f, -200.0f, 400.0f, -400.0f, 600.0f, -600.0f}; ok = ScGround(ray, p[0], at[1] + H[h], p[2], &p[1]); } if (!ok) continue; }
         if (!MtStand(ray, p) || (pass && MtRoof(ray, p))) continue; memcpy(out, p, 12); return pass ? 2 : 1; }
     return 0; }
+// the spots the walk map of the game gives for him (kFbLand), best first: the ground must be there now and dry
+static int MtLand(ScRay ray, int i, float out[3]) { for (int k = 0; k < kFbLand[i].n; ++k) { float p[3]; memcpy(p, kFbLand[i].at[k], 12); int ok = 0; for (int h = 0; h < 3 && !ok; ++h) { static const float H[3] = {0, 150.0f, -150.0f}; ok = ScGround(ray, p[0], kFbLand[i].at[k][1] + H[h], p[2], &p[1]); } if (!ok || fabsf(p[1] - kFbLand[i].at[k][1]) > 300.0f || !MtStand(ray, p)) continue; memcpy(out, p, 12); return k + 1; } return 0; }
 // ground for a place chosen on the map: here, else the floor under a roof, else round it, 60 m at the most. from = the height the game found
 static int MtDry(ScRay ray, const float from[3], float out[3]) {
     static const float R[7] = {0, 500.0f, 1000.0f, 1800.0f, 2800.0f, 4200.0f, 6000.0f};
@@ -99,24 +110,24 @@ static void MtMission(const float* at, int level, const char* who) {   // to the
     const int k = MtShrineOf(s, n, at, level); Log("BOSS TRAVEL: mission 0x%X %s, %d shrines, nearest %u%s", mis, clear ? "cleared" : "not cleared", n, k >= 0 ? s[k].id : 0, k < 0 ? "" : s[k].open ? " (reached)" : " (not reached)");
     if (k < 0) { MtSay(1, "The shrines of this mission are not known: nothing done"); return; }
     if (!MtBegin(MT_SHRINE)) return; snprintf(g_mt.what, sizeof g_mt.what, "%.0f m to %s", ScD2(s[k].at, at) > 0 ? sqrtf(ScD2(s[k].at, at)) / 100.0f : 0, who); if (!MtSend(0, 0, s[k].id, 0)) { g_mt.st = MT_IDLE; MtSay(1, "The game does not know that shrine: nothing done"); } }
-static void MtTo(int i) {   // row i of the list, mark i of the map
+static int MtTo(int i) {   // row i of the list, mark i of the map; 1 = you are on the way
     const FmMark* m = &g_fm[i]; const uint32_t mis = (uint32_t)g_ps_place; const MbSwap* q = i >= FB_ALL + FB_NSWAP ? &kMbSwap[i - FB_ALL - FB_NSWAP] : 0; const FbRow* r = i < FB_ALL ? FbR(i) : 0; const FbSwap* s = !r && !q ? &kFbSwap[i - FB_ALL] : 0;
     const float* at = r ? r->at[0] : q ? q->at : s->at; const uint32_t need = r ? r->mission : q ? q->mission : 0; const int map = need ? 0 : r ? r->map : s->map; const char* nm = m->name ? m->name : g_mt_row[i].name ? g_mt_row[i].name : "the boss";
-    if (need != mis) { if (need) MtSay(1, "First start the mission %s", r ? r->where : q->where); else MtSay(1, "First leave the mission: he is in the open field"); return; } if (map && map != CurWorld()) { MtSay(1, "He is in %s: go to that region first", r ? r->where : s->where); return; }
-    if (need) { MtMission(at, 1, nm); return; }
-    if (!MtBegin(MT_BOSS)) return; g_mt.mark = i; memcpy(g_mt.at, at, 12); g_mt.prefer = r ? r->yaw : MtBack(s->dir); snprintf(g_mt.what, sizeof g_mt.what, "%s", nm); const float a = g_mt.prefer / 57.29578f, p[3] = {at[0] + sinf(a) * MT_AWAY, at[1], at[2] + cosf(a) * MT_AWAY};
-    Log("BOSS TRAVEL: to %s at %.0f %.0f %.0f, from %.0f %.0f %.0f", nm, at[0], at[1], at[2], g_mt.from[0], g_mt.from[1], g_mt.from[2]); if (!MtSend(p, MtYaw(p, at), 0, 1)) g_mt.st = MT_IDLE; }
+    if (need != mis) { if (need) MtSay(1, "First start the mission %s", r ? r->where : q->where); else MtSay(1, "First leave the mission: he is in the open field"); return 0; } if (map && map != CurWorld()) { MtSay(1, "He is in %s: go to that region first", r ? r->where : s->where); return 0; }
+    g_mt_map = CurWorld(); g_mt_ms = mis; if (!kFbLand[i].n && MtHurts(at)) { MtSay(1, "%s stands in lava: travel to the nearest shrine instead", nm); return 0; }   // no safe spot near him: do not even load it
+    if (!MtBegin(MT_BOSS)) return 0; g_mt.mark = i; memcpy(g_mt.at, at, 12); g_mt.prefer = r ? r->yaw : s ? MtBack(s->dir) : 0; snprintf(g_mt.what, sizeof g_mt.what, "%s", nm); const float a = g_mt.prefer / 57.29578f; float p[3] = {at[0] + sinf(a) * MT_AWAY, at[1], at[2] + cosf(a) * MT_AWAY}; if (kFbLand[i].n) memcpy(p, kFbLand[i].at[0], 12);
+    Log("BOSS TRAVEL: to %s at %.0f %.0f %.0f, from %.0f %.0f %.0f", nm, at[0], at[1], at[2], g_mt.from[0], g_mt.from[1], g_mt.from[2]); if (!MtSend(p, MtYaw(p, at), 0, 1)) { g_mt.st = MT_IDLE; return 0; } return 1; }
 static void MtCursor(uint64_t w) {   // the key, with the map open
     FmView v; int region = 0; static FmIcon ic[256]; float c[4] = {0}; uint64_t mg = 0, cw = 0; if (!g_mt_cur || !FmRead(w, &v, &region) || !FmProven(&v, ic, FmOwn(w, ic, 256))) { MtSay(1, "The place on the map cannot be read: use F10 > Enemy Encounters > Advanced > Travel to a boss"); return; }
     if (!GrRd64(Grva(0x45C84A8), &mg) || !mg || !Rd64(mg + 0x238, &cw) || !cw) { MtSay(1, "The map shows no cursor right now"); return; } g_mt_cur(cw, c); if (!isfinite(c[0]) || !isfinite(c[1]) || fabsf(c[0]) > 3000 || fabsf(c[1]) > 1000) { MtSay(1, "The map's cursor cannot be read"); return; }
     const uint32_t mis = (uint32_t)g_ps_place; FmWho(region); float at[FM_N][2]; for (int i = 0; i < FM_N; ++i) { at[i][0] = at[i][1] = 1e6f; if (g_fm[i].on && g_fm[i].map == region) FmSpot(&v, g_fm[i].x, g_fm[i].z, &at[i][0], &at[i][1]); }
-    float p[3] = {0}; const int k = MtNear((const float (*)[2])at, FM_N, c[0], c[1]), in = MtPlace(&v, c[0], c[1], &p[0], &p[2]); Log("BOSS TRAVEL: cursor %.1f %.1f = %.0f %.0f on map %02X, mark %d%s%s", c[0], c[1], p[0], p[2], region, k, k >= 0 ? " " : "", k >= 0 ? g_fm[k].name : "");
+    float p[3] = {0}; const int k = MtNear((const float (*)[2])at, FM_N, c[0], c[1], MT_SNAP), in = MtPlace(&v, c[0], c[1], &p[0], &p[2]); Log("BOSS TRAVEL: cursor %.1f %.1f = %.0f %.0f on map %02X, mark %d%s%s", c[0], c[1], p[0], p[2], region, k, k >= 0 ? " " : "", k >= 0 ? g_fm[k].name : "");
     if (!FmHere(region)) { MtSay(1, "That is another region: go there first with the game's own map"); return; } if (k >= 0) { MtTo(k); return; } if (!in) { MtSay(1, "There is nothing under the cursor"); return; } if (mis) { MtMission(p, 0, "that place"); return; }
     if (!MtBegin(MT_FIELD)) return; p[1] = g_mt.from[1]; memcpy(g_mt.at, p, 12); snprintf(g_mt.what, sizeof g_mt.what, "the place on the map"); if (!MtSend(p, MtYaw(g_mt.from, p), 0, 1)) g_mt.st = MT_IDLE; }
 // ---- the confirm button of the game's own map on a shrine (3.1.1: 1F41BFC; icons 100h bytes from +2550 on, the one under the cursor +21C4: +C0 shrine, +F0 region, +F8 the game travels there)
 static void (*o_mt_ask)(uint64_t); static void (*o_mt_pin)(uint64_t); static void (*o_mt_out)(uint64_t); static uint8_t (*o_mt_seen)(uint64_t, uint32_t);   // its question / its pin / the end of its way out / is a shrine shown
 static void (*g_mt_go)(uint64_t); static uint8_t (*g_mt_same)(uint8_t, uint8_t); static uint8_t (*g_mt_free)(void); static uint8_t (*g_mt_by)(void); static uint8_t (*g_mt_let)(void); static uint8_t (*g_mt_all)(uint64_t);
-static volatile LONG g_mt_why = MT_BLIND, g_mt_show, g_mt_shown; static volatile LONG64 g_mt_asked; static volatile LONG g_mt_out_id; static volatile LONG64 g_mt_out_t;   // why: MtMayNow of the last tick
+static volatile LONG g_mt_why = MT_BLIND, g_mt_show, g_mt_shown; static volatile LONG64 g_mt_asked; static volatile LONG g_mt_out_id, g_mt_out_boss; static volatile LONG64 g_mt_out_t;   // why: MtMayNow of the last tick
 static int MtJourney(uint64_t w) { uint64_t mm = 0, ms = 0; uint8_t a = 0, b = 0; __try { if (!GrRd64(Grva(0x47514D0), &mm) || !mm || !Rd64(mm + 8, &ms) || !ms) return 0; a = *(volatile uint8_t*)(ms + 0x10); b = *(volatile uint8_t*)(w + 0x2CEC); return a == b; } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; } }
 static int MtPick(uint64_t w) {   // 1 = we have taken it
     int r = 0; uint32_t id = 0; __try {
@@ -130,10 +141,30 @@ static int MtPick(uint64_t w) {   // 1 = we have taken it
         if (*(volatile uint8_t*)(w + 0x20B9) != 0xE) { g_mt_out_id = 0; MtSay(1, "The map did not let you go: nothing done"); return 1; }
         Log("BOSS TRAVEL: shrine %u chosen on the map, the game would not travel there (icon %d)", id, was); return 1;
     } __except (EXCEPTION_EXECUTE_HANDLER) { g_mt_out_id = 0; Log("BOSS TRAVEL: the map's shrine could not be read"); return 0; } }
-static void h_mt_ask(uint64_t w) { if (!MtPick(w)) o_mt_ask(w); }
-static void h_mt_pin(uint64_t w) { if (!MtPick(w)) o_mt_pin(w); }
+// the confirm button on one of our marks (they must be shown): the map goes out by the same way as for a shrine. That way wants a shrine: one of this region is lent to it, its end (h_mt_out) sends you to the boss instead. 1 = we have taken it
+static int MtBoss(uint64_t w) {
+    if (!g_mt_on || !lg_on() || !g_fm_on || !g_mt_cur || !o_mt_out) return 0; __try {
+        static FmIcon ic[256]; FmView v; int region = 0; float c[4] = {0}, at[FM_N][2], di = 1e6f; uint64_t mg = 0, cw = 0; const int n = FmOwn(w, ic, 256); if (!FmRead(w, &v, &region) || !FmProven(&v, ic, n) || !GrRd64(Grva(0x45C84A8), &mg) || !mg || !Rd64(mg + 0x238, &cw) || !cw) return 0;
+        g_mt_cur(cw, c); if (!isfinite(c[0]) || !isfinite(c[1]) || fabsf(c[0]) > 3000 || fabsf(c[1]) > 1000) return 0; for (int i = 0; i < FM_N; ++i) { at[i][0] = at[i][1] = 1e6f; if (g_fm[i].on && g_fm[i].map == region) FmSpot(&v, g_fm[i].x, g_fm[i].z, &at[i][0], &at[i][1]); }
+        const int k = MtNear((const float (*)[2])at, FM_N, c[0], c[1], MT_POINT); if (k < 0) return 0; for (int i = 0; i < n; ++i) { const float d = hypotf(ic[i].u - c[0], ic[i].v - c[1]); if (d < di) di = d; }
+        volatile uint8_t* const kind = (volatile uint8_t*)(w + 0x2218); volatile uint32_t* const sel = (volatile uint32_t*)(w + 0x21C4); if (!MtMeans(*kind == 4, hypotf(at[k][0] - c[0], at[k][1] - c[1]), di)) return 0;
+        Log("BOSS TRAVEL: mark %d %s chosen on the map (cursor %.1f %.1f, region %02X, kind %d)", k, g_fm[k].name, c[0], c[1], region, *kind);
+        const int why = GetTickCount64() - (ULONGLONG)g_mt_asked < 2000 ? (int)g_mt_why | (g_mt.st ? MT_BUSY : 0) : MT_BLIND; if (why) { MtSay(1, "No travel: %s", MtNo(why)); return 1; } if (!FmHere(region) || !MtJourney(w)) { MtSay(1, "That is another region or Journey: go there first with the game's own map"); return 1; }
+        const uint64_t a = *(volatile uint64_t*)(w + 0x2550), e = *(volatile uint64_t*)(w + 0x2558); int s = -1; for (uint64_t i = 0; a && e > a && i < (e - a) >> 8 && i < 1024; ++i) { volatile uint8_t* q = (volatile uint8_t*)(a + (i << 8)); if (*(volatile uint32_t*)(q + 0xC0) && g_mt_same(q[0xF0], *(volatile uint8_t*)(w + 0x20BA)) && (s < 0 || q[0xF8])) { s = (int)i; if (q[0xF8]) break; } }
+        if (s < 0) { InterlockedExchange(&g_mt_want, k + 1); MtSay(0, "No shrine on this map to leave by: close the map and you go to %s", g_fm[k].name ? g_fm[k].name : "the boss"); return 1; }   // the way of the list in the menu: the game takes it as soon as it runs again
+        volatile uint8_t* q = (volatile uint8_t*)(a + ((uint64_t)s << 8)); const uint8_t was = q[0xF8], wk = *kind; const uint32_t ws = *sel; g_mt_out_id = (LONG)*(volatile uint32_t*)(q + 0xC0); g_mt_out_boss = k + 1; g_mt_out_t = (LONG64)GetTickCount64();
+        *kind = 4; *sel = (uint32_t)s; q[0xF8] = 1; g_mt_go(w); q[0xF8] = was; *sel = ws; *kind = wk; if (*(volatile uint8_t*)(w + 0x20B9) != 0xE) { g_mt_out_id = g_mt_out_boss = 0; MtSay(1, "The map did not let you go: nothing done"); } return 1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) { g_mt_out_id = g_mt_out_boss = 0; Log("BOSS TRAVEL: the mark could not be read"); return 0; } }
+static void h_mt_ask(uint64_t w) { if (!MtBoss(w) && !MtPick(w)) o_mt_ask(w); }
+static void h_mt_pin(uint64_t w) { if (!MtBoss(w) && !MtPick(w)) o_mt_pin(w); }
+static void (*o_mt_k[4])(uint64_t);   // the confirm on anything that is no shrine: bare ground, and three kinds of icons (B, 15, 20)
+static void h_mt_k0(uint64_t w) { if (!MtBoss(w)) o_mt_k[0](w); }
+static void h_mt_k1(uint64_t w) { if (!MtBoss(w)) o_mt_k[1](w); }
+static void h_mt_k2(uint64_t w) { if (!MtBoss(w)) o_mt_k[2](w); }
+static void h_mt_k3(uint64_t w) { if (!MtBoss(w)) o_mt_k[3](w); }
 static void h_mt_out(uint64_t w) {   // the picture is dark, the map closes after this. The game's own way sends the shrine's number and makes it the last shrine: not for ours
-    const uint32_t id = (uint32_t)InterlockedExchange(&g_mt_out_id, 0); int ours = 0; __try { ours = id && GetTickCount64() - (ULONGLONG)g_mt_out_t < 60000 && *(volatile uint32_t*)(w + 0x2D30) == id && MtJourney(w); } __except (EXCEPTION_EXECUTE_HANDLER) { ours = 0; }
+    const uint32_t id = (uint32_t)InterlockedExchange(&g_mt_out_id, 0); const int boss = (int)InterlockedExchange(&g_mt_out_boss, 0); int ours = 0; __try { ours = id && GetTickCount64() - (ULONGLONG)g_mt_out_t < 60000 && *(volatile uint32_t*)(w + 0x2D30) == id && MtJourney(w); } __except (EXCEPTION_EXECUTE_HANDLER) { ours = 0; }
+    if (ours && boss && !g_mt.st && MtTo(boss - 1)) { *(volatile uint32_t*)(w + 0x2D38) = 0; *(volatile uint8_t*)(w + 0x2D20) = 1; return; }
     if (ours && !g_mt.st && MtBegin(MT_SHRINE)) { snprintf(g_mt.what, sizeof g_mt.what, "You are at the shrine. It stays as it was"); if (MtSend(0, 0, id, 0)) { *(volatile uint32_t*)(w + 0x2D38) = 0; *(volatile uint8_t*)(w + 0x2D20) = 1; Log("BOSS TRAVEL: on the way to shrine %u", id); return; } g_mt.st = MT_IDLE; }
     if (id) Log("BOSS TRAVEL: shrine %u goes the game's own way (it becomes the last shrine)", id); o_mt_out(w); }
 static uint8_t h_mt_seen(uint64_t db, uint32_t id) { const uint8_t r = o_mt_seen(db, id); if (r || !g_mt_show) return r; InterlockedIncrement(&g_mt_shown); return 1; }   // only for the list of icons of that map
@@ -144,19 +175,21 @@ static void MtMapInstall(void) {
     if (!ok) { Log("BOSS TRAVEL: the map's confirm button is not as known on this version (%d %d %d %d %d): locked shrines stay as in the game", P[0].hits, P[1].hits, P[2].hits, P[3].hits, P[4].hits); return; }
     // the end first: without it a trip would unlock
     if (!AI_HOOK(o_mt_out, P[2].at, pro, 6, h_mt_out, "BOSS TRAVEL map way out")) return; const int a = AiHookCall((void**)&o_mt_ask, ask, (void*)h_mt_ask, "BOSS TRAVEL map question"), b = AiHookCall((void**)&o_mt_pin, pin, (void*)h_mt_pin, "BOSS TRAVEL map pin"), c = AiHookCall((void**)&o_mt_seen, seen, (void*)h_mt_seen, "BOSS TRAVEL map icons");
+    { static const uint8_t sel[16] = {0x3C,4,0x74,0x2E,0x3C,0xB,0x74,0x23,0x3C,0x15,0x74,0x18,0x3C,0x20,0x74,0xA}; uint8_t* const q = (uint8_t*)P[0].at; static void (*const h[4])(uint64_t) = {h_mt_k0, h_mt_k1, h_mt_k2, h_mt_k3}; static const int at[4] = {-0x42, -0x38, -0x2E, -0x27}; int n = 0;
+      if (!memcmp(q - 0x52, sel, 16) && AiRel(q - 0x42) == (uint64_t)o_mt_pin) for (int i = 0; i < 4; ++i) n += AiHookCall((void**)&o_mt_k[i], q + at[i], (void*)h[i], "BOSS TRAVEL map confirm"); Log("BOSS TRAVEL: the map's confirm on a boss mark goes to him: %d of 4 places", n); }
     Log("BOSS TRAVEL: the map's confirm goes to every shrine%s%s", a && b ? "" : " (not for all: a place was taken)", c ? ", unfound ones are shown" : ""); }
 static void MtMapTick(ULONGLONG now) {   // what the hooks need to know, never older than a moment
     static ULONGLONG t; static LONG told; if (!o_mt_out || now - t < 100) return; t = now; const int f = MtMayNow(); g_mt_why = f; g_mt_asked = (LONG64)now; g_mt_show = !(f & (MT_COOP | MT_MODE));
     const LONG n = g_mt_shown; if (n && !told) { told = 1; Log("BOSS TRAVEL: shrines you have not found are shown on the map"); } }
 static void MtBackHome(const char* why) { if (g_mt.st == MT_BACK || g_mt.tries > 2) { g_mt.st = MT_IDLE; MtSay(1, "%s", why); return; } char m[96]; snprintf(m, sizeof m, "%s: back to where you were", why); snprintf(g_mt.what, sizeof g_mt.what, "%s", m); g_mt.st = MT_BACK; g_mt.tries = 3; if (!MtSend(g_mt.from, 0, 0, 0)) g_mt.st = MT_IDLE; }
 static void MtArrived(void) {   // the game has put you there and the ground is loaded, mostly still under the cover
-    float p[4], q[3]; if (!PlayerPos(p)) return; const ScRay ray = ScGameRay; const int feet = MtFeet(ray, p), was = g_mt.st;
+    float p[4], q[3]; if (!PlayerPos(p)) return; g_mt_map = CurWorld(); g_mt_ms = (uint32_t)g_ps_place; const ScRay ray = ScGameRay; const int feet = MtFeet(ray, p), was = g_mt.st;
     if (was == MT_BACK) { g_mt.st = MT_IDLE; MtSay(1, "%s", g_mt.what); return; }
     if (was == MT_SHRINE) { if (!feet) { MtBackHome("No ground at the shrine"); return; } g_mt.st = MT_IDLE; MtSay(0, "%s", g_mt.what); return; }
-    if (g_mt.tries) { if (!feet) { MtBackHome("No ground there"); return; } g_mt.st = MT_IDLE; if (was == MT_BOSS) MtSay(0, "%s: %.0f m in front of you", g_mt.what, sqrtf(ScD2(p, g_mt.at)) / 100.0f); else MtSay(0, "You are there"); return; }
-    int k; if (was == MT_BOSS) { float b[3] = {g_mt.at[0], g_mt.at[1], g_mt.at[2]}; k = FbGround(b, &b[1]) ? MtBeside(ray, b, g_mt.prefer, q) : 0; Log("BOSS TRAVEL: you are at %.0f %.0f %.0f (%s), spot beside him: %d", p[0], p[1], p[2], feet ? "ground" : "no ground", k); if (!k && feet && fabsf(p[1] - b[1]) < MT_LEVEL && !AsWet(p)) { k = 1; memcpy(q, p, 12); } }
+    if (g_mt.tries) { if (!feet) { MtBackHome("No ground there"); return; } g_mt.st = MT_IDLE; if (was == MT_BOSS) MtSay(0, "%s: %.0f m in front of you", g_mt.what, sqrtf(ScD2(p, g_mt.at)) / 100.0f); else MtSay(0, "You are there"); if (was == MT_BOSS) { g_fb_call = g_mt.mark; g_fb_call_t = GetTickCount64(); } return; }
+    int k; if (was == MT_BOSS) { float b[3] = {g_mt.at[0], g_mt.at[1], g_mt.at[2]}; const int l = MtLand(ray, g_mt.mark, q); k = l ? 1 : FbGround(b, &b[1]) ? MtBeside(ray, b, g_mt.prefer, q) : 0; Log("BOSS TRAVEL: you are at %.0f %.0f %.0f (%s), spot of the walk map %d, spot beside him: %d", p[0], p[1], p[2], feet ? "ground" : "no ground", l, k); if (!k && feet && fabsf(p[1] - b[1]) < MT_LEVEL && !AsWet(p) && !MtHurts(p)) { k = 1; memcpy(q, p, 12); } }
     else { k = MtDry(ray, p, q); Log("BOSS TRAVEL: you are at %.0f %.0f %.0f (%s), dry ground: %d", p[0], p[1], p[2], feet ? "ground" : "no ground", k); }
-    if (!k) { MtBackHome(was == MT_BOSS ? "No safe ground beside him" : "No safe ground there"); return; } g_mt.tries = 1; if (feet && ScD2(p, q) < 300.0f * 300.0f && fabsf(p[1] - q[1]) < 150.0f) { MtArrived(); return; }
+    if (!k) { MtBackHome(was == MT_BOSS ? "There is no safe ground beside him yet" : "No safe ground there"); return; } g_mt.tries = 1; if (feet && ScD2(p, q) < 300.0f * 300.0f && fabsf(p[1] - q[1]) < 150.0f) { MtArrived(); return; }
     Log("BOSS TRAVEL: better at %.0f %.0f %.0f", q[0], q[1], q[2]); if (!MtSend(q, was == MT_BOSS ? MtYaw(q, g_mt.at) : MtYaw(g_mt.from, q), 0, 0)) g_mt.st = MT_IDLE; }
 static void MtRows(void) {   // for the page
     const uint32_t owned = FbOwned(); InterlockedExchange(&g_mt_here, CurWorld()); InterlockedExchange(&g_mt_mis, g_ps_known ? (LONG)(uint32_t)g_ps_place : -1);

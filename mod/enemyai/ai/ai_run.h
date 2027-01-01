@@ -90,11 +90,11 @@ static void AiCost(LONGLONG t) {
     if (!f.QuadPart) QueryPerformanceFrequency(&f); if (!g_ac.n) g_ac.from = now; ++g_ac.n; g_ac.sum += t; if (t > g_ac.max) g_ac.max = t; if (g_ga_tab.live > g_ac.live) g_ac.live = g_ga_tab.live;
     if (now - g_ac.from < 10000) return;
     Log("AI COST: up to %d enemies, %d frames: %.0f us a frame, at most %.0f us", g_ac.live, g_ac.n, 1e6 * (double)g_ac.sum / (double)f.QuadPart / g_ac.n, 1e6 * (double)g_ac.max / (double)f.QuadPart); memset(&g_ac, 0, sizeof g_ac); }
-static void AiTick(void) {
 static void GuestTick(void) {   // adds.h: enemies another mod called
     static ULONGLONG t; const ULONGLONG now = GetTickCount64(); if (now - t < 250) return; t = now; const N3SummonApi* s = AiSummon(); if (!s || g_ai_run) { g_guest_n = 0; return; }
     uint64_t l[RX_LIST_GUARD]; static uint32_t h[RX_LIST_GUARD]; const int n = RxList(l, RX_LIST_GUARD), was = g_guest_n; for (int i = 0; i < n; ++i) h[i] = ActorHandle(l[i]); AdGuests(h, n, s->enemy_is); for (int i = 0; i < g_guest_n; ++i) DaForget(g_guest_h[i]);   // a number used again: he is no boss of ours
     if (g_guest_n > was) Log("GUESTS: %d enemies another mod called fight here: played like the others, counted by no group of ours", g_guest_n); }
+static void AiTick(void) {
     if (!g_am_ready) return; LARGE_INTEGER t0, t1; QueryPerformanceCounter(&t0); AiPlayTick(); RxFrame(1);
     __try { OnTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { static int once; g_on.on = 1; g_on.ready = 0; if (!once++) Log("ONLINE: exception %08lX: the overhaul stays off", GetExceptionCode()); }   // the one that may not fail even once
     AI_STEP(MkTick(), "SWITCH KEY", (void)0)
@@ -128,9 +128,9 @@ static void GuestTick(void) {   // adds.h: enemies another mod called
     AI_STEP(StlTick(), "STILL", g_stl_ms = 0)
     AI_STEP(RestTick(), "REST", (void)0)
     g_dlc_shut = N3DlcShutBits();
+    AI_STEP(GuestTick(), "GUESTS", g_guest_n = 0)
     AI_STEP(JoTick(), "JAILER ONI", g_jo_bad = 9)
     AI_STEP(GgTick(), "GRUDGE SPIRITS", g_gr_bad = 9)
-    AI_STEP(GuestTick(), "GUESTS", g_guest_n = 0)
     AI_STEP(BsTick(), "BOSS SWAP", g_bs_bad = 9)
     AI_STEP(RmTick(), "RED ATTACKS", g_rm_bad = 9)
     AI_STEP(FrTick(), "FIELD BOSSES", g_fr_at = 0; g_fr_live = 0)
