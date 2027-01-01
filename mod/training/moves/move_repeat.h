@@ -277,13 +277,17 @@ static int MvCalm(uint32_t chr, uint32_t act) {
 #define MV_REST_STARVE_MS 5000
 #endif
 static DWORD g_rep_restt[MV_REP_MAX];  // last time the repeat boss was read in rest (the arm time until then)
-static int MvCalmAt(int i, uint32_t chr, uint32_t act, DWORD now) {
-    if (MvCalm(chr, act)) return 1;
-    if (MvDataRest(chr) || !g_rep_restt[i] || now - g_rep_restt[i] < MV_REST_STARVE_MS) return 0;
+// 1 = the row is one of his own steps / walks by its data: kind M with a locomotion motion, no attack, no reaction
+static int MvStepRow(uint32_t chr, uint32_t act) {
     if (!act || act == 0xFFFF || act == 0xFFFFFFFFu) return 0;
     const int k = N3MoveFind(chr, act); const unsigned mo = MvMotion(chr, act);
     // MlAttack counts every id >= 0x4E20; here the row's own data decides (kind M, a locomotion motion), low ids also by the attack rule
     return k >= 0 && kN3Moves[k].kind == 'M' && mo > 0 && mo < 1000 && (act >= 0x4E20 || !MlAttack(chr, act)) && !N3MoveUnsafe(chr, act) && !N3MoveProtected(act);
+}
+static int MvCalmAt(int i, uint32_t chr, uint32_t act, DWORD now) {
+    if (MvCalm(chr, act)) return 1;
+    if (MvDataRest(chr) || !g_rep_restt[i] || now - g_rep_restt[i] < MV_REST_STARVE_MS) return 0;
+    return MvStepRow(chr, act);
 }
 // 1 = pick is the running action cur's own next piece (see above). Boss-killing moves never are.
 // 1 = id is a looping part (a link into it carries the loop flag: 0x4E21 > 0x4E22 loops until the game picks the exit 0x4E23)
@@ -302,6 +306,32 @@ static int MvContinues(uint32_t chr, uint32_t cur, uint32_t pick) {
     const unsigned mc = MvMotion(chr, cur), mp = MvMotion(chr, pick);
     if (mc && mp) return mc / 10 == mp / 10 && mp >= mc;  // decoded records: same attack family, forward (no restart of an earlier piece)
     return hands;                                  // no motion data (other bosses): a part that hands over by itself takes the game's pick
+}
+// The user, 12-31 (Rodrigo 478923, live 18:37): he steps (0x3FB) right after a repeated move. That step is no rest, so the round stayed open, his
+// next attack came through (28 times in 63 repeats) and the 2 s pause became about 6 s. A low-id step straight after the played move ends the round
+// and starts the pause; until he attacks or reacts by himself his rest and his steps count as the boundary (g_rep_aft). Not a landing recovery
+// (Yoritomo 0x18D1 is kind A, his 0x6B has no step motion, #69187), not a step the move itself leads into (its next-action link).
+static DWORD g_rep_pseen[MV_REP_MAX];  // g_rep_last value of the round in which the repeated move was read playing (pump)
+static int g_rep_aft[MV_REP_MAX];      // 1 = the repeated move has ended and he has not attacked / reacted since
+static int MvStepAfter(uint32_t chr, uint32_t rep, uint32_t act) {
+    const N3Next* l = MvSeqLink(chr, rep);
+    return act < 0x4E20 && MvMotion(chr, act) / 10 == 8 && !(l && l->next == act) && MvStepRow(chr, act);  // motion 80..89 = step / turn / walk in every boss's file
+}
+static void MvAftNote(int i, uint32_t chr, uint32_t act) {  // he does something else than rest / a step: the boundary is gone
+    if (act != 0xFFFF && act != 0xFFFFFFFFu && !MvRest(chr, act) && !MvStepAfter(chr, (uint32_t)g_rep_id[i], act)) g_rep_aft[i] = 0;
+}
+// The same day: an older chain of Shift + 2 never started (0 repeats in 22 s): this boss went from attack to attack without rest or walk. Once he
+// has not rested for MV_REST_STARVE_MS, the point where he himself hands one ordinary attack into the next is a boundary too. Never a low-id
+// landing, a leap of the quarantined family, a reaction, the next piece of the running attack or a pick at the start of a move.
+static DWORD MlRan(uint32_t chr, uint32_t act, DWORD now);  // move_last.h: ms the recorder has seen him in act
+static int MvStarvedHand(int i, uint32_t chr, uint32_t act, uint32_t id, DWORD now) {
+    if (MvDataRest(chr) || !g_rep_restt[i] || now - g_rep_restt[i] < MV_REST_STARVE_MS || id == act) return 0;
+    if (act == 0xFFFF || act == 0xFFFFFFFFu || act < 0x4E20 || id < 0x4E20) return 0;
+    const int a = N3MoveFind(chr, act), b = N3MoveFind(chr, id);
+    if (a < 0 || b < 0 || N3MoveTwitch(&kN3Moves[a]) || N3MoveTwitch(&kN3Moves[b]) || MvRest(chr, act) || MvRest(chr, id)) return 0;
+    if (MvLastUnsafe(chr, act) || MvLastUnsafe(chr, id) || N3MoveProtected(act) || N3MoveProtected(id) || MvContinues(chr, act, id)) return 0;
+    const DWORD ran = MlRan(chr, act, now), learned = MvHandGet(chr, act);
+    return ran >= MV_HAND_MIN_MS && ran + 17 >= learned;
 }
 static int MvPassed(int i, uint32_t id) { for (int k = 0; k < g_rep_npass[i]; ++k) if (g_rep_pass[i][k] == id) return 1; return 0; }
 static void MvRoundReset(int i) { g_rep_npass[i] = 0; g_rep_cur[i] = 0; g_rep_curt[i] = 0; g_rep_seen[i] = 0; g_rep_logk[i] = 0; }
@@ -497,7 +527,7 @@ static uint32_t MvRepeatPick(uint64_t st, uint32_t id) {
         else if (!g_rep_seen[i] && attack && gap == 0 && g_rep_nlist[i] > 1 && g_rep_lastn[i] > 1 && now - g_rep_last[i] < 30000)
             return rep;  // #91: the previous move is still the action. Keep this request. Do not step the list again.
         else if (!g_rep_seen[i] && (MvCalmAt(i, chr, act, now) || attack) && now - g_rep_last[i] < SEQ_START_MS) return rep;  // asked for, not playing yet: keep asking
-        else { g_rep_end[i] = now ? now : 1; MvRoundReset(i); }  // back in idle / a reaction / never started: the move has ended, the gap starts now
+        else { g_rep_aft[i] = g_rep_seen[i] || g_rep_pseen[i] == g_rep_last[i]; g_rep_end[i] = now ? now : 1; MvRoundReset(i); }  // back in idle / a reaction / never started: the move has ended, the gap starts now
     }
     // GitHub #91: delay 0 does not wait until the action is idle 2. A positive gap,
     // and any pick that is not that idle, still refuses a cycle step (#69187:
@@ -507,7 +537,9 @@ static uint32_t MvRepeatPick(uint64_t st, uint32_t id) {
     // list stepped every call and 4E7C lasted 47 ms).
     if (!chain_now && gap == 0 && g_rep_nlist[i] > 1 && g_rep_lastn[i] > 1 && !g_rep_seen[i] && attack && act != rep && g_rep_last[i] && now - g_rep_last[i] < 30000)
         return rep;
-    if (!chain_now && g_rep_lastn[i] && !MvCalmAt(i, chr, act, now) && (gap > 0 || !MvRest(chr, id))) return 0;
+    MvAftNote(i, chr, act);
+    const int after = g_rep_end[i] && g_rep_aft[i] && MvStepAfter(chr, rep, act);
+    if (!chain_now && g_rep_lastn[i] && !after && !MvCalmAt(i, chr, act, now) && !MvStarvedHand(i, chr, act, id, now) && (gap > 0 || !MvRest(chr, id))) return 0;
     if (MvChasing(st)) return MvChaseFilter(chr, id);  // user #13787 / #14462: aggro ON and the boss is far: it walks up (no attacks), the repeat waits
     if (gap > 0 && g_rep_end[i] && now - g_rep_end[i] < (DWORD)gap) {
         return MvGapHold(i, st, chr, id, now, gap);

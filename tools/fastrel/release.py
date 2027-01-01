@@ -113,6 +113,8 @@ def publish_step(o, out: Path) -> None:
     args = ["--tag", "v" + o.version, "--notes", notes, "--dir", str(out), "--upload-jobs", str(o.upload_jobs)]
     if o.split_files:
         args.append("--split-files")
+    if o.reuse_forge:  # Mod Forge of an earlier version: on the new page it would be offered again at every start
+        args.append("--without-forge")
     if o.publish:  # the real run has every guard of the dry run (source guard, launch gate) before its first upload
         if pg.main(args):
             raise SystemExit("publish failed: the release stays an unpublished draft; rerun publish_github.py with --resume")
@@ -151,12 +153,19 @@ def wait_live(version: str, limit_s: int = 1500) -> None:
     print(f"live {sitefeed.FEED} still not {version} after {limit_s} s; the smoke test will fail")
 
 
-def linux_mode(forge: dict, ci_ref, bench: bool, publish: bool) -> str:
+def reuse_forge_gate(changed: list) -> None:
+    """--reuse-forge keeps the previous Mod Forge: nothing that goes into it may have changed since that release"""
+    src = [f for f in changed if fastrel.is_forge_source(f) or f.startswith(("launcher/forge-app/", "launcher/shrine/linux/"))]
+    if src:
+        raise SystemExit(f"REFUSED: --reuse-forge, but Mod Forge changed since the previous release: {', '.join(src[:6])}")
+
+
+def linux_mode(forge: dict, ci_ref, bench: bool, publish: bool, reuse=False) -> str:
     """'ci' (Linux CI on --linux-ci-ref), 'reuse' (previous tarball, proven unchanged) or 'standin' (bench only: this tree's sources +
     the previous native binary, built locally; never shippable). Refuses a rebuild without CI outside --bench, and any stand-in that
     could publish. 'new': the new app, built here for both systems (release/forge_app.py)."""
     if forge_app.new():
-        return "new"
+        return "reuse" if reuse else "new"
     if forge["linux"] != "rebuild":
         return "reuse"
     if ci_ref:
@@ -206,13 +215,15 @@ def run(o) -> int:
     source_gate()
     info, jobs = fastrel.plan(base, o.full, forge=not o.reuse_forge, release_one_mod=not o.full)
     fastrel.show_plan(info, jobs)
+    if o.reuse_forge:
+        reuse_forge_gate(info["changed"])
     subprocess.run([sys.executable, "-I", str(ROOT / "release/gen_modules.py"), "--ship-diff", prev_tag], check=True)  # a wrong file is seen here
     forge = info["forge"]
     upd = [f for f in info["changed"] if f in UPDATER_EXE_INPUTS]
     if upd and not o.updater_exe:
         raise SystemExit(f"{upd} changed: Nioh3Updater.exe must be rebuilt (tools\\updater\\build-windows.ps1) and passed "
                          "with --updater-exe; the previous one cannot be reused")
-    lmode = linux_mode(forge, o.linux_ci_ref, o.bench, o.publish)
+    lmode = linux_mode(forge, o.linux_ci_ref, o.bench, o.publish, o.reuse_forge)
     if lmode == "new":
         print("Linux Mod Forge: the new app, built here (release/forge_app.py); the plan's line about a tarball is for the old one")
     if lmode == "standin":

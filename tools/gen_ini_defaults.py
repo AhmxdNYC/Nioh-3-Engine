@@ -149,6 +149,9 @@ def table(mod, hist):
             hv = e["hist"]
             if hv[-1][1] != v:
                 has_unrecorded_change = True
+        # The newest entry is what ships next: nothing to move forward, and without it a default that stays gives the same table after every
+        # release, so the mod is not built again. Up to 2.0.31 the entry was written; those stay, or the tables of 3.0.0 would change.
+        hv = hv[:-1] if len(hv) > 1 and hv[-1][1] == v and hv[-1][0] >= 30000 else hv
         if all(x[1] == v for x in hv):
             continue
         rows.append((sec, k, v, hv))

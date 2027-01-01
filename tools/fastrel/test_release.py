@@ -625,6 +625,11 @@ class Pipeline(unittest.TestCase):
     def test_linux_standin_only_for_bench_and_never_published(self):
         self.assertEqual(rl.linux_mode({"linux": "rebuild", "why_linux": "x"}, None, False, True), "new")  # 3.0: built here for both systems
         self.enterContext(mock.patch.object(rl.forge_app, "new", lambda: False))
+        self.assertEqual(rl.linux_mode({"linux": "reuse", "why_linux": ""}, None, False, True, True), "reuse")  # --reuse-forge
+        rl.reuse_forge_gate(["mod/Nioh3Training/src/training.c", "launcher/forge-core-tests/Checks.cs"])
+        for f in ("launcher/forge-core/SelfUpdate.cs", "launcher/forge-app/App.axaml"):
+            with self.assertRaises(SystemExit):
+                rl.reuse_forge_gate([f])
         rebuild, reuse = {"linux": "rebuild", "why_linux": "shrine_lib.py"}, {"linux": "reuse", "why_linux": ""}
         self.assertEqual(rl.linux_mode(reuse, None, False, False), "reuse")
         self.assertEqual(rl.linux_mode(rebuild, "tmp-branch", False, True), "ci")

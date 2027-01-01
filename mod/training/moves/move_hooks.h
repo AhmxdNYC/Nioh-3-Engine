@@ -101,6 +101,7 @@ N3T_API int Nioh3Training_SetMoveAllowed(uint32_t chr, uint32_t id, int allowed,
     Log("MOVEMENU chr %u action 0x%X %s%s", chr, id, allowed ? "ON" : "OFF", persist ? " saved" : "");
     return 1;
 }
+static inline int MvCmbHoldSlot(uint32_t chr);  // training_ki_break.h: slot + 1 of the session boss the Idle hold holds, 0 = none
 static inline int MvRepStanding(uint32_t chr);  // drill.h / training.c: 1 = Stand still holds this boss (the drill plays the repeat)
 // bridge 12953: on = 1 repeats (chr, id), on = 0 stops that boss's repeat. 1 = done, 0 = unknown move / table full.
 static int MvRepArm(uint32_t chr, uint32_t id, int on, int seq);
@@ -108,11 +109,11 @@ N3T_API int Nioh3Training_SetMoveRepeat(uint32_t chr, uint32_t id, int on) { ret
 // user #14423: repeat the whole sequence that starts with id (Boss moves > Sequences). on = 0 stops that boss's repeat (move or sequence).
 N3T_API int Nioh3Training_SetMoveRepeatSeq(uint32_t chr, uint32_t id, int on) { return MvRepArm(chr, id, on, 1); }
 // The Move chains page's combo rows (boss_combos.h, k = the boss's k-th combo). Called right after Nioh3Training_SetMoveRepeat armed the combo's head.
-// Returns the pieces armed, 0 = no such combo / head not armed, -2 = his Idle hold plays the repeat (the AI is off: there are no picks to follow).
+// Returns the pieces armed, 0 = no such combo / head not armed, -2 = he stands still in the Idle hold and is in no slot that could take him over (MvCmbTakeHold).
 N3T_API int Nioh3Training_SetRepeatCombo(uint32_t chr, int k) {
     const BossCombo* c = BossComboAt(chr, k); const int i = MvRepFind(chr);
     if (!c || i < 0 || (uint32_t)g_rep_id[i] != c->ids[0]) { Log("COMBO chr %u #%d refused: %s", chr, k, !c ? "no such combo" : "its head is not the repeated move"); return 0; }
-    if (MvRepStanding(chr)) { Log("COMBO chr %u %s refused: Stand still holds his AI (combo mode follows his own picks: use Fight normally)", chr, c->name); return -2; }
+    if (MvRepStanding(chr) && !MvCmbHoldSlot(chr)) { Log("COMBO chr %u %s refused: Stand still holds his AI (combo mode follows his own picks: use Fight normally)", chr, c->name); return -2; }
     uint32_t ids[MV_CMB_MAX]; DWORD own[MV_CMB_MAX];
     for (int q = 0; q < c->n && q < MV_CMB_MAX; ++q) { ids[q] = c->ids[q]; own[q] = c->ms[q]; }
     return MvComboArm(i, ids, own, c->hits, c->n, BossComboForce(c), c->name);  // his state for it: the menu asks (TrPagesMoveMatch), as for a move
@@ -141,7 +142,7 @@ static int MvRepArm(uint32_t chr, uint32_t id, int on, int seq) {
     if (i < 0) for (int k = 0; k < MV_REP_MAX; ++k) if (!g_rep_chr[k]) { i = k; break; }
     if (i < 0) { Log("REPEAT chr %u 0x%X refused: %d bosses already repeat a move (stop one first)", chr, id, MV_REP_MAX); return 0; }
     g_rep_nchain[i] = seq ? MvSeqBuild(chr, id, g_rep_chain[i], MV_SEQ_MAX) : 0;
-    g_rep_phase[i] = 0; g_rep_st[i] = 0; g_rep_kmax[i] = -1; MvRoundReset(i);
+    g_rep_phase[i] = 0; g_rep_st[i] = 0; g_rep_kmax[i] = -1; g_rep_aft[i] = 0; g_rep_pseen[i] = 0; MvRoundReset(i);
     g_rep_nlist[i] = 0; g_rep_li[i] = 0; g_rep_npc[i] = 0; InterlockedExchange(&g_rep_lastn[i], 0); MvComboClear(i);  // a move / sequence row replaces a 'Repeat last move' (and a combo)
     InterlockedExchange(&g_rep_seq[i], seq ? 1 : 0);
     InterlockedExchange(&g_rep_bmgen[i], MvBossMatch() ? g_bm_gen : 0); InterlockedExchange(&g_rep_id[i], (LONG)id); InterlockedExchange(&g_rep_count[i], 0); g_rep_last[i] = 0; g_rep_end[i] = 0; { const DWORD t = GetTickCount(); g_rep_restt[i] = t ? t : 1; } InterlockedExchange(&g_rep_chr[i], (LONG)chr);

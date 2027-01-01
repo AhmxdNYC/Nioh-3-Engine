@@ -164,7 +164,45 @@ class SplitFiles(unittest.TestCase):
     def write(self, names):
         for n in names:
             (self.dir / n).write_bytes(n.encode())
+        if "Nioh3ModForge.exe" in names:
+            self.forge("9.9.9")
         (self.dir / p.SUMS).write_text("".join(f"00  {n}\n" for n in names))
+
+    def forge(self, version):
+        """a Mod Forge with this version inside, as .NET stores it"""
+        (self.dir / "Nioh3ModForge.exe").write_bytes(b"MZ" + f"\0{version}\0".encode("utf-16-le"))
+
+    def test_without_forge_its_programs_are_not_on_the_page(self):
+        """an update of single mods: Mod Forge is an earlier one and would offer itself again at every start"""
+        self.write(self.PLAYER + self.UPDATER + ["Nioh3ModForge-Linux"])
+        self.forge("9.9.8")
+        player, updater = p.split_files(p.asset_list(self.dir), self.work, True)
+        self.assertEqual([f.name for f in player], ["Nioh3-Setup.exe", "Nioh3-Setup-Linux.pyz", "Nioh3-9.9.9-manual-setup.zip", p.SUMS])
+        self.assertNotIn("ModForge", player[-1].read_text())
+        self.assertIn("Nioh3ModForge.exe", {f.name for f in updater})  # the updater's list names it
+        rc, _, up = self.run_main("--without-forge")
+        self.assertEqual((rc, up.count("Nioh3ModForge.exe"), up.count("Nioh3ModForge-Linux")), (0, 1, 0))
+
+    def test_an_earlier_mod_forge_is_refused_unless_the_switch_says_so(self):
+        self.forge("9.9.8")
+        for more in ((), ("--dry-run",)):
+            with self.assertRaises(SystemExit) as e:
+                self.run_main(*more)
+            self.assertIn("offer it again at every start", str(e.exception))
+
+    def test_the_switch_never_hides_a_new_mod_forge(self):
+        with self.assertRaises(SystemExit) as e:
+            self.run_main("--without-forge")
+        self.assertIn("players would never get it", str(e.exception))
+        self.write([n for n in self.PLAYER + self.UPDATER if n != "Nioh3ModForge.exe"])
+        with self.assertRaises(SystemExit) as e:
+            self.run_main("--without-forge")
+        self.assertIn("is missing", str(e.exception))
+
+    def test_the_switch_needs_the_split_release(self):
+        with self.assertRaises(SystemExit) as e:
+            p.main(["--tag", "v9.9.9", "--notes", "n", "--dir", str(self.dir), "--without-forge"])
+        self.assertIn("goes with --split-files", str(e.exception))
 
     def test_players_see_few_files_and_the_updater_finds_all(self):
         player, updater = p.split_files(p.asset_list(self.dir), self.work)

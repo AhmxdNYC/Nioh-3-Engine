@@ -67,6 +67,9 @@ static int NativeSlotsActive(void) { return native_live; }
 static int held_ai;  // user 2026-12-25: training_gate.h MvCmbAiHeld stand-in (slot hold keeps the AI off)
 static inline int MvCmbAiHeld(uint32_t chr) { (void)chr; return held_ai; }
 static int lift_calls, restore_calls;  // user 2026-12-25 16:0x: training_gate.h MvCmbLiftHold / MvCmbRestoreHold stand-ins
+static int take_calls, in_slot = 1;  // training_ki_break.h stand-ins: the Idle hold hands the session boss to the slot hold
+static inline int MvCmbHoldSlot(uint32_t chr) { (void)chr; return standing && in_slot ? 1 : 0; }
+static inline int MvCmbTakeHold(uint32_t chr) { (void)chr; standing = 0; held_ai = 1; ++take_calls; return 1; }
 static inline int MvCmbLiftHold(uint32_t chr) { (void)chr; if (!held_ai) return 0; held_ai = 0; ++lift_calls; return 1; }
 static inline void MvCmbRestoreHold(int s1) { (void)s1; held_ai = 1; ++restore_calls; }
 #include "../../training/moves/move_toggle.h"
@@ -253,6 +256,18 @@ int main(void) {
     PumpR(MvGapEff(0, ROD) + 10); assert(lift_calls == 2 && !held_ai && forced_n == 0);
     MvComboClear(0); held_ai = 0;
     puts("PASS Stand still round mode, AI-plan combo: no head in MV_CMB_SS_WAIT -> Stand still again, retried after the gap, never forced");
+    // 4g. 12-31: picked while the Training session's own boss stands still in the Idle hold: refused with "set Behavior to Fight normally first" until
+    // now, though it worked after Shift + 1. The slot hold takes him over without his AI ever coming on, and the first round starts.
+    g_rep_chr[0] = (LONG)ROD; g_rep_id[0] = (LONG)fb->ids[0]; memset(g_cmb, 0, sizeof g_cmb);
+    int kb = 0; for (const BossCombo* p = kBossCombos; p != fb; ++p) kb += p->chr == ROD;
+    standing = 1; in_slot = 0; assert(Nioh3Training_SetRepeatCombo(ROD, kb) == -2 && !g_cmb[0].on);   // no slot can take him: said, as before
+    in_slot = 1; take_calls = lift_calls = restore_calls = 0; forced_n = 0; cur_act = 2;
+    assert(Nioh3Training_SetRepeatCombo(ROD, kb) == 3 && g_cmb[0].on && !take_calls);                  // the menu's thread changes no hold
+    g_cmb[0].st = 0x3000; PumpR(1);
+    assert(take_calls == 1 && !standing && g_cmb[0].ss && lift_calls == 1 && forced_n == 0);           // taken over, this round lifted
+    PumpR(MV_CMB_SS_FORCE + 5); assert(forced_n == 1 && forced_id == 0x5607 && take_calls == 1);
+    MvComboClear(0); assert(held_ai && !standing); held_ai = 0;                                         // repeat off: he stands still
+    puts("PASS a combo picked while he stands still starts directly, he stands still in the gaps and afterwards");
     // 6. user 2026-12-25 16:23-16:24 live: his AI decides plans (AIDEC 20, 72, 13, 8 ...) and the old combo mode refused every non-head action
     // (37840 re-asks in 8 s): each refused plan ran out in rest, he stood idle. Plan-level start: his other attack plans' recast timers are held,
     // so his own weighted pick (skips recast > 0) gives the head plan; picks pass untouched, nothing forced, no re-ask storm.

@@ -3,7 +3,7 @@
 // (dpsmeter.c: HP observe, Ki observe of hits that really took Ki); g_pst_atk_ok / g_hpdmg_hooked / DpsAttacker are dpsmeter.c's.
 // Read only, nothing is written to the game. While on:
 //  - DpsHpEvent (Combat tool, HP observe stage on the game thread's HP damage call): a hit whose attacker (325F40(hit)) is the player and whose victim
-//    is not the player counts with its raw damage = the number the game shows on screen (before any mod damage scaling).
+//    is not the player counts with the number the game shows on screen, or with more when a setting made the hit stronger (DpsDealt).
 //  - DpsTick (pump): a game clock in ms = the engine's own per-tick time (G = [4759910]: ticks G+0x610 x 1000 x time scale G+0x624 /
 //    fps G+0x614), so pauses and loading screens do not count; the fight ends after IdleSec with no hit, on a death or a load.
 //  - the panel: a click-through topmost layered GDI window (same kind as the Arts Proficiency panel), own thread, hidden while the game
@@ -72,7 +72,7 @@ static void DpsHpEvent(uint64_t hp, int raw, uint64_t hit) {
     InterlockedIncrement(&g_dps_ver);
 }
 // Ki damage call (Combat tool, Ki observe stage of the game's KiDamage 844604 at 329E9D) whose amount really changed the target's Ki.
-// amt = the game's own amount (before any mod Ki scaling). The player's hits only, never Ki taken by the player.
+// amt = the game's own amount, or more when a setting made the hit stronger (DpsDealtKi). The player's hits only, never Ki taken by the player.
 static void DpsKiEvent(uint64_t K, float amt, uint64_t hit) {
     if (!g_dps_on || !(amt > 0.f) || !K || !hit || !g_pst_atk_ok) return;
     const uint64_t me = PlayerChar(); uint64_t st = 0;
