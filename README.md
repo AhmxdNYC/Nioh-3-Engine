@@ -5,6 +5,11 @@
 [![Download for Windows](docs/images/download-windows.svg)](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/latest/download/Nioh3-Setup.exe)
 [![Download for Linux, Steam Deck and ROG Ally](docs/images/download-linux.svg)](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/latest/download/Nioh3-Setup-Linux.pyz)
 
+[![Mod downloads](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FAhmxdNYC%2FNioh-3-Engine-Mod-Forge%2Fbadges%2Fmod-downloads.json&style=for-the-badge&labelColor=17130a&color=f2b544&cacheSeconds=3600)](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases)
+[![Latest release](https://img.shields.io/github/v/release/AhmxdNYC/Nioh-3-Engine-Mod-Forge?label=latest&style=for-the-badge&labelColor=17130a&color=f2b544&cacheSeconds=3600)](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/latest)
+[![Player reports solved](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FAhmxdNYC%2FNioh-3-Engine-Mod-Forge%2Fbadges%2Freports-solved.json&style=for-the-badge&labelColor=17130a&color=f2b544&cacheSeconds=3600)](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/issues?q=is%3Aissue+label%3Amod-report)
+[![Crashes solved](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FAhmxdNYC%2FNioh-3-Engine-Mod-Forge%2Fbadges%2Fcrashes-solved.json&style=for-the-badge&labelColor=17130a&color=f2b544&cacheSeconds=3600)](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/issues?q=is%3Aissue+label%3Acrash-report)
+
 [**Website & Bug Reports**](https://nioh3-mod-feedback.vercel.app/) · [All Releases & Manual Zips](https://github.com/AhmxdNYC/Nioh-3-Engine-Mod-Forge/releases/latest)
 
 1. Close Nioh 3 and download the installer for your system.
