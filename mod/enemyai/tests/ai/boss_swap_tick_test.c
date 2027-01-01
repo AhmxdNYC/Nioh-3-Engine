@@ -40,6 +40,14 @@ int main(void) {
     g_bs_on = 1; Tick(); CK(Chr(0) == 894462 && Chr(1) == 269750 && Chr(2) == 665148 && U32(row[2], 0x64) == 5);
     g_am_state = 0; Tick(); CK(Chr(0) == 665148 && Chr(1) == 392871 && U32(row[1], 0x64) == 0x83); g_am_state = 1; Tick(); CK(Chr(0) == 894462);
     g_ai_mode = 1; Tick(); CK(Chr(0) == 665148); g_ai_mode = 0; Tick(); CK(Chr(0) == 894462); g_bs_on = 0; Tick(); CK(Chr(0) == 665148 && Chr(1) == 392871 && !g_bs_bad);
+    // the two Dwellers beside Nue on the bridge in Heian are Oni-bi of thunder while he stands there as Nue, and Dwellers again in every other case (user 2027-01-01)
+    Put(0, 155072, 264763, 1, 0); Put(1, 152243, 929389, 0x254, 0); Put(2, 157416, 929389, 0x255, 0); g_bs_on = 1; Tick(); CK(Chr(0) == 947280 && Chr(1) == 929389 && Chr(2) == 929389 && U32(row[1], 0x64) == 0x254);   // no DLC 2: no Nue
+    CK(!BsMateOn(0, 1, 0) && !BsMateOn(1, 1, 1) && BsMateOn(0, 1, 2) && BsMateOn(1, 1, 3) && !BsMateOn(0, 0, 3));
+    for (int m = 0; m < BSM_N; ++m) { CK(BsPut((uint64_t)man[m + 1], &kBsMate[m].r, &g_bsm[m], 1, 2) == 1 && Chr(m + 1) == 877853 && !U32(row[m + 1], 0x64)); CK(!BsPut((uint64_t)man[m + 1], &kBsMate[m].r, &g_bsm[m], 1, 2)); }
+    Tick(); CK(Chr(1) == 929389 && Chr(2) == 929389 && U32(row[1], 0x64) == 0x254 && U32(row[2], 0x64) == 0x255);      // he is not Nue: the tick puts the game's own back
+    *(uint64_t*)man[1] = (uint64_t)actor; CK(BsPut((uint64_t)man[1], &kBsMate[0].r, &g_bsm[0], 1, 2) == 2 && Chr(1) == 929389); *(uint64_t*)man[1] = 0;   // one who stands there is never changed
+    for (int m = 0; m < BSM_N; ++m) { CK(BsFind(kBsMate[m].r.pid) < 0 && BsMateOf(kBsMate[m].r.pid) == m && kBsMate[m].r.now == 877853 && kBs[BsFind(kBsMate[m].of)].now == kBsMate[m].as); } CK(BsMateOf(155072) < 0);
+    g_bs_on = 0; Put(0, 52245, 665148, 0x2BA, 0x4E20); Put(1, 8022607, 392871, 0x83, 0); Put(2, 777, 665148, 5, 6); memset(g_bs, 0, sizeof g_bs); Tick();
     // the check for beaten ones: the game's own first bytes, then "yes, beaten"
     static const uint8_t f[] = {0x48,0x89,0x5C,0x24,0x08,0x48,0x89,0x74,0x24,0x10,0x48,0x89,0x7C,0x24,0x18,0x41,0x57,0x48,0x83,0xEC,0x20, 0xB0,0x01, 0x48,0x83,0xC4,0x20,0x41,0x5F, 0xC3};
     g_fr_at = img + 0x6F5134; memcpy(g_fr_at, f, sizeof f); uint8_t (*dead)(uint64_t) = (uint8_t (*)(uint64_t))g_fr_at; const uint64_t a = (uint64_t)man[0], c = (uint64_t)man[2];

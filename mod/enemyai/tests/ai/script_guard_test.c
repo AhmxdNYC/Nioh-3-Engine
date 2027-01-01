@@ -25,6 +25,7 @@ int main(void) {
     for (int i = 0; i < GR_N; ++i) { if (kGrudge[i].now) CK(!BadSwap(kGrudge[i].pid), "Grudge Spirit %u is swapped, but a script acts on him", kGrudge[i].pid); else CK(!BadGone(kGrudge[i].pid), "Grudge Spirit %u is removed, but a script or a base waits for him", kGrudge[i].pid); named += Si(kGrudge[i].pid) != 0; }
     for (int i = 0; i < JO_N; ++i) { CK(!BadSwap(kJo[i].pid), "Jailer Oni %u is swapped, but a script acts on him", kJo[i].pid); CK(kJo[i].now, "Jailer Oni %u gets nobody", kJo[i].pid); named += Si(kJo[i].pid) != 0; }
     for (int i = 0; i < BS_N; ++i) { CK(!BadSwap(kBs[i].pid), "boss %u is swapped, but a script acts on him", kBs[i].pid); CK(kBs[i].now, "boss %u gets nobody", kBs[i].pid); named += Si(kBs[i].pid) != 0; }
+    for (int i = 0; i < BSM_N; ++i) CK(!BadSwap(kBsMate[i].r.pid), "%u beside a swapped boss is swapped, but a script acts on him", kBsMate[i].r.pid);
     // whoever we add has no placement of the game; his group is a number under our own name in the summon service. Kept apart from the game's numbers all the same
     for (uint32_t g = 1; g <= FB_ALL + sizeof kFbWith / sizeof *kFbWith; ++g) CK(!Group(g), "group %u of an added boss is one the game counts", g);
     for (uint32_t g = 1; g <= EG_N; ++g) CK(!Group(g), "group %u of the empty ground is one the game counts", g);

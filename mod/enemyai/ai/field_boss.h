@@ -10,7 +10,7 @@
 // a health bar, when you die and when the mission is over; his leash is shorter where they are near. He has no placement of the game, so no gate, count or objective waits for him. Beaten = away until the mission is started again,
 // with "Field bosses return" until the next rest or load.
 // Who falls off a cliff in the middle of a jump and dies of it was not beaten by you: he comes again at his place (user 2026-12-30: Tatarimokke dived off a bridge).
-// A swapped boss may have company too (kFbWith: Nue on the bridge in Heian with two Enki, user 2026-12-31; nobody else of ours near him: boss_limit.h): they come while he stands there alive, his placement knows nothing of them, and his death and his return are the game's.
+// A swapped boss may have company too (kFbWith: Nue on the bridge in Heian since 2027-01-01 with none of ours, the two of the place itself are his: kBsMate; nobody else of ours near him: boss_limit.h): they come while he stands there alive, his placement knows nothing of them, and his death and his return are the game's.
 // The waves, ambushes and reinforcements of the overhaul keep away from these places (boss_limit.h). Part of elite.h's world (after it). Pure part: tests/ai/field_boss_test.c.
 #pragma once
 #include <math.h>
@@ -127,7 +127,7 @@ static void FwTick(const float* pp, int w, ULONGLONG now) {   // killed ones sta
             for (int k = 1; k < 4; ++k) { if (!g_fw[i].id[k]) continue; N3EnemyInfo in; memset(&in, 0, sizeof in); in.size = sizeof in; const int ok = s->enemy_info(g_fw[i].id[k], &in);
                 if (ok && in.handle && !g_fw[i].h[k]) { g_fw[i].h[k] = in.handle; DaForget(in.handle); AdNoteOurs(in.handle); }
                 if (ok && in.state == N3_BS_DEAD) g_fw[i].dead |= (uint8_t)(1u << k); if (!ok || (in.state != N3_BS_ALIVE && in.state != N3_BS_LOADING)) g_fw[i].id[k] = 0; } continue; }
-        if (!g_fb_co || !here || now - g_fw[i].t < 5000 || d > FB_IN || (d < FB_MIN && !FwCalled(i, now)) || !BsMan(kFbWith[i].pid, c->chr) || BlHas(c->add) || DlcShut(c->add)) continue;
+        if (!c->n || !g_fb_co || !here || now - g_fw[i].t < 5000 || d > FB_IN || (d < FB_MIN && !FwCalled(i, now)) || !BsMan(kFbWith[i].pid, c->chr) || BlHas(c->add) || DlcShut(c->add)) continue;
         N3EnemyReq q[4]; int slot[4], ids[4] = {0}, n = 0; memset(q, 0, sizeof q); g_fw[i].t = now;
         for (int k = 1; k <= c->n && k < 4; ++k) { float y; if ((g_fw[i].dead >> k & 1) || !FbGround(r->at[k], &y)) continue;
             N3EnemyReq* e = &q[n]; e->size = sizeof *e; e->chr = c->add; e->flags = N3_EF_FLOOR; e->group = FW_GROUP(i); e->pos[0] = r->at[k][0]; e->pos[1] = y + 5.0f; e->pos[2] = r->at[k][2]; e->yaw = r->yaw; snprintf(e->owner, sizeof e->owner, "%s", FB_TAG); slot[n++] = k; }
