@@ -54,6 +54,7 @@ static int NwHers(uint64_t a) { for (int i = 0; i < FB_ALL; ++i) if (NwLeft(FbR(
 static int FbMember(uint32_t h) { if (h) for (int i = 0; i < FB_ALL; ++i) if (g_fb[i].st != FB_AWAY) for (int k = 0; k < 4; ++k) if (g_fb[i].h[k] == h) return 1; if (h) for (int i = 0; i < FB_NWITH; ++i) if (g_fw[i].st) for (int k = 1; k < 4; ++k) if (g_fw[i].h[k] == h) return 1; return 0; }   // elite.h: a new boss and his company take no room from our groups
 #include "field_map.h"      // [Spawns] BossMarkers: where they are, on the game's map
 #include "empty_ground.h"   // [Spawns] EmptyGround: a few small groups where nobody stands
+#include "load_keep.h"      // whom a load left standing of the two above
 #include "archer.h"         // [Spawns] ArcherRate: human archers shoot more often
 #include "map_travel.h"     // [Spawns] BossTravel: go there at once (for testing)
 
@@ -136,6 +137,7 @@ static void AiTick(void) {
     AI_STEP(RmTick(), "RED ATTACKS", g_rm_bad = 9)
     AI_STEP(FrTick(), "FIELD BOSSES", g_fr_at = 0; g_fr_live = 0)
     AI_STEP(BcSwaps(), "BOSS CURSE", g_bc_bad = 9)
+    AI_STEP(LkTick(), "LOAD KEEP", g_lk.n = 0)
     AI_STEP(FbTick(), "FIELD BOSS", g_fb_bad = 1)
     AI_STEP(EgTick(), "EMPTY GROUND", g_eg_bad = 1)
     AI_STEP(ArTick(), "ARCHERS", (void)0)
