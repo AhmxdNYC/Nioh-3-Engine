@@ -144,6 +144,7 @@ static __attribute__((noinline)) void FbTick(void) {   // after FrTick: it has j
     for (int i = 0; i < FB_ALL; ++i) if (g_fb[i].st != FB_AWAY) { if (!FbNow(i, w)) FbTakeAway(i, "another map, a mission or a scroll, or his row is off"); else if (i >= FB_N && no) FbTakeAway(i, no == 1 ? "you died" : "a boss of the mission fights"); }
     if (MrHold(now)) return; FwTick(pp, w, now);
     for (int i = 0; i < FB_ALL; ++i) { if (g_fb[i].st == FB_AWAY) continue; FbLook(i, pp, now); busy |= g_fb[i].st == FB_COMES; }
-    for (int i = 0; i < FB_ALL && !busy; ++i) { FbState* f = &g_fb[i]; const FbRow* r = FbR(i); if (!FbNow(i, w) || (i >= FB_N && (no || fell)) || f->st != FB_AWAY || f->beaten || (now - f->t < 5000 && !FbCalled(i, now)) || !FbComes(r, pp, f->fails, FbSoon(i, now) && (FbCalled(i, now) || FbD(r->at[0], pp) >= FB_BACK))) continue;
+    static uint8_t ord[FB_ALL]; static float od[FB_ALL]; for (int i = 0; i < FB_ALL; ++i) { const float d = FbD(FbR(i)->at[0], pp); int k = i; while (k > 0 && od[k - 1] > d) { od[k] = od[k - 1]; ord[k] = ord[k - 1]; --k; } od[k] = d; ord[k] = (uint8_t)i; }   // the nearest first
+    for (int i_ = 0; i_ < FB_ALL && !busy; ++i_) { const int i = ord[i_]; FbState* f = &g_fb[i]; const FbRow* r = FbR(i); if (!FbNow(i, w) || (i >= FB_N && (no || fell)) || f->st != FB_AWAY || f->beaten || (now - f->t < 5000 && !FbCalled(i, now)) || !FbComes(r, pp, f->fails, FbSoon(i, now) && (FbCalled(i, now) || FbD(r->at[0], pp) >= FB_BACK))) continue;
         const int who = FbWhoOf(r); if (who < 0) { if (who == -1 && !f->told) { f->told = 1; Log("%s BOSS %d: none of his characters is in this game", FbK(i), r->no); } continue; } FbCall(i, who, pp); busy = 1; } }
 #endif

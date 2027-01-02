@@ -51,7 +51,10 @@ static int FxYaw(int ps, float* yaw) { int k; const PsRec* r = PsRefRec(ps, &k);
 // ---- every frame
 static int SdScout(int g, FxWho* w);   // spawn_seed_game.h: who will come to this group
 static int FxNext(ULONGLONG now, FxWho* w, int* asked) {
-    for (int i = 0; i < 8; ++i) { if (!g_fx_ask[i].key || now - g_fx_ask[i].seen > 1000) continue; const FxRec* f = FxFind(g_fx_ask[i].key, 0); if (f && f->st) { g_fx_ask[i].key = 0; continue; } int k; if (FxOf(PsRefRec(g_fx_ask[i].ps, &k), w) && FxKey(w) == g_fx_ask[i].key) { *asked = 1; return 1; } }
+    { float pl[4]; const int at = PlayerChar() && PlayerPos(pl); int b = -1; float bd = 0;   // of the groups that wait the nearest to you (the first of the list until 2027-01-01)
+        for (int i = 0; i < 8; ++i) { if (!g_fx_ask[i].key || now - g_fx_ask[i].seen > 1000) continue; const FxRec* f = FxFind(g_fx_ask[i].key, 0); if (f && f->st) { g_fx_ask[i].key = 0; continue; } int k; FxWho v; if (!FxOf(PsRefRec(g_fx_ask[i].ps, &k), &v) || FxKey(&v) != g_fx_ask[i].key) continue;
+            float x, z; SdPos(v.owner, &x, &z); const float d = at ? (x - pl[0]) * (x - pl[0]) + (z - pl[2]) * (z - pl[2]) : 0; if (b < 0 || d < bd) { b = i; bd = d; *w = v; } }
+        if (b >= 0) { *asked = 1; return 1; } }
     static ULONGLONG last; if (now - last < 60) return 0; last = now; *asked = 0; float pp[4]; if (!PlayerChar() || !PlayerPos(pp)) return 0; int b = -1; float bd = FX_AHEAD * FX_AHEAD;
     for (int g = 0; g < SD_NGROUP; ++g) { if (!g_sd_all[kSdGroup[g].tab] || (g_fx_no[g] && now < g_fx_no[g])) continue; float x, z; SdPos(kSdGroup[g].owner, &x, &z); const float d = (x - pp[0]) * (x - pp[0]) + (z - pp[2]) * (z - pp[2]); if (d < bd) { bd = d; b = g; } }
     if (b < 0) return 0; g_fx_no[b] = now + 2000; const int s = SdScout(b, w); if (s < 0) return 0; const uint64_t key = s ? FxKey(w) : 0; FxRec* f = FxFind(key, 0); if (f) { f->live = 1; f->tab = kSdTable[w->tab]; } if (!key || (f && f->st)) { g_fx_no[b] = now + 60000; return 0; } return 1; }

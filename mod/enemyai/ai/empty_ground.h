@@ -63,10 +63,12 @@ static void EgLook(int i, const float* pp, ULONGLONG now) {
     if (EgD(r->mid, pp) > EG_OUT) EgAway(i, "you are far away"); else if (f->tl && now - f->tl >= EG_LOST_MS) EgAway(i, "one was too far from his place and you had left him"); else if (!left) { f->st = EG_AWAY; f->t = now; } }
 static __attribute__((noinline)) void EgTick(void) {
     static int rest, load, was; static ULONGLONG t; const ULONGLONG now = GetTickCount64(); const int ld = AiLoading(), kneel = RestNew(&rest); if (g_eg_bad) return;
-    if (kneel || (ld && !load)) { if (was) { const N3SummonApi* s = AiSummon(); if (s) s->enemy_group_remove(EG_TAG, 0); } memset(g_eg, 0, sizeof g_eg); for (int i = 0; i < EG_N; ++i) g_eg[i].t = now; } load = ld;
+    if (kneel || (ld && !load)) { if (was) { const N3SummonApi* s = AiSummon(); if (s) s->enemy_group_remove(EG_TAG, 0); } memset(g_eg, 0, sizeof g_eg); for (int i = 0; i < EG_N; ++i) g_eg[i].t = now - 3000; } load = ld;   /* 2 s after the rest, like everybody else (5 until 2027-01-01) */
     if (!(g_eg_on && g_am_state && !g_on.on && !AiSession())) { if (was) { was = 0; for (int i = 0; i < EG_N; ++i) EgAway(i, "the row or the overhaul is off, a mode is on, or somebody plays with you"); } return; }
     if (ld || now - t < 250) return; t = now; float pp[4]; const int w = CurWorld(); if (w <= 0 || !PlayerPos(pp)) return; was = 1;
+    int go = -1; float gd = 0;   // who comes next: the group nearest to you
     for (int i = 0; i < EG_N; ++i) { const int here = EgCounts(&kEg[i], g_eg_on, w, g_ps_known && !ElNoAddMode(), (uint32_t)g_ps_place); EgState* f = &g_eg[i];
         if (f->st == EG_HERE) { if (!here) EgAway(i, "another map, a mission or a scroll"); else if (!MrHold(now)) EgLook(i, pp, now); }
-        else if (here && !MrHold(now) && now - f->t >= 5000 && EgComes(&kEg[i], pp, f->dead, f->fails)) { EgCall(i, pp); return; } } }   // one group at a time
+        else if (here && !MrHold(now) && now - f->t >= 5000 && EgComes(&kEg[i], pp, f->dead, f->fails)) { const float d = EgD(kEg[i].mid, pp); if (go < 0 || d < gd) { go = i; gd = d; } } }
+    if (go >= 0) EgCall(go, pp); }   // one group at a time
 #endif
