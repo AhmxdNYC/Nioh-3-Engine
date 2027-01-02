@@ -18,8 +18,9 @@ static volatile long t_flag; static int t_core;   // the test's Core: reads the 
 static void Changed(void) { ++t_core; t_flag = GetPrivateProfileIntW(L"Mods", L"EnemyAI", 1, t_ini) != 0; }
 static Nioh3CoreApi t_api; static const Nioh3CoreApi* g_ea_core = &t_api;
 static int g_am_ready = 1, g_am_want, g_am_state, g_ai_asked, g_ai_tier, g_mw_on, g_applied; static volatile LONG g_mw_ready; static struct { int on; } g_on;
+static int t_given; static char t_own[MAX_PATH], t_dll[MAX_PATH]; static void AiPath(char* o, size_t n, const char* f) { snprintf(o, n, "%s", strstr(f, ".dll") ? t_dll : t_own); }
 static int AiKnowsBosses(void) { return t_tools; }
-static void SdStore(const char* k, const char* v) { if (!strcmp(k, "AiMaster.Enable")) snprintf(t_store, sizeof t_store, "%s", v); }
+static void SdStore(const char* k, const char* v) { if (!strcmp(k, "AiMaster.Enable")) snprintf(t_store, sizeof t_store, "%s", v); if (!strcmp(k, "AiMaster.SoftLockGiven")) { ++t_given; WritePrivateProfileStringA("AiMaster", "SoftLockGiven", v, t_own); } }
 static int AiWanted(void) { return g_am_want; }
 static int AiMayRun(int w, int mod, int tools, int online, int tier) { return w && mod && tools && !online && !tier; }
 static void AiMasterApply(int on) { if (on != g_am_state) ++g_applied; g_am_state = on; }
@@ -33,10 +34,17 @@ static void Off(void) { WritePrivateProfileStringW(L"Mods", L"EnemyAI", L"0", t_
 int main(void) {
     wchar_t tmp[MAX_PATH]; GetTempPathW(MAX_PATH, tmp); _snwprintf(t_dir, MAX_PATH, L"%lsn3mk_%lu", tmp, GetCurrentProcessId()); CreateDirectoryW(t_dir, 0); _snwprintf(t_ini, MAX_PATH, L"%ls\\Nioh3Engine.ini", t_dir);
     WritePrivateProfileStringW(L"Mods", L"Training", L"0", t_ini); WritePrivateProfileStringW(L"Mods", L"EnemyAI", L"0", t_ini);
+    _snprintf(t_own, MAX_PATH, "%ls\\own.ini", t_dir); _snprintf(t_dll, MAX_PATH, "%ls\\sl.dll", t_dir); { FILE* f = fopen(t_dll, "w"); if (f) fclose(f); } WritePrivateProfileStringW(L"Mods", L"SoftLock", L"0", t_ini);
     t_api.version = NIOH3_CORE_API_VERSION; t_api.size = sizeof t_api; t_api.mods_changed = Changed; lg_bind_ptr(&t_flag); g_am_want = 1; Frames(100);   // the game started with the mod off
-    CK(!g_am_state); Press(); CK(Ini(L"EnemyAI") == 1 && lg_on() && t_core == 1 && g_am_want == 1 && g_am_state == 1 && g_applied == 1 && t_notes == 1 && t_on == 1 && !strcmp(t_second, MK_NEXT_ON) && !strcmp(t_store, "1"));
+    CK(!g_am_state && Ini(L"SoftLock") == 0 && !t_given); Press(); Frames(700); CK(Ini(L"SoftLock") == 1 && t_given == 1);   // off as shipped: Soft Lock waits; on for the first time: it comes too
+    CK(Ini(L"EnemyAI") == 1 && lg_on() && t_core == 2 && g_am_want == 1 && g_am_state == 1 && g_applied == 1 && t_notes == 1 && t_on == 1 && !strcmp(t_second, MK_NEXT_ON) && !strcmp(t_store, "1"));
     CK(Ini(L"Training") == 0);   // nobody else is switched
     Press(); CK(Ini(L"EnemyAI") == 1 && lg_on() && !t_core && !g_am_want && !g_am_state && g_applied == 1 && t_notes == 1 && !t_on && !strcmp(t_store, "0"));   // on: only [AiMaster] Enable, as ever
+    CK(Ini(L"SoftLock") == 1); WritePrivateProfileStringW(L"Mods", L"SoftLock", L"0", t_ini);   // off again leaves it alone; then the player switches it off: it stays off, also in the next game
+    InterlockedExchange(&g_mk_sl, 0); Press(); Frames(700); CK(g_am_state && Ini(L"SoftLock") == 0 && t_given == 1 && g_mk_sl == 4); Press(); CK(!g_am_state);
+    WritePrivateProfileStringA("AiMaster", "SoftLockGiven", 0, t_own); WritePrivateProfileStringW(L"Mods", L"SoftLock", 0, t_ini); InterlockedExchange(&g_mk_sl, 0); Press(); Frames(700); CK(Ini(L"SoftLock") == -1 && g_mk_sl == 1);   // the loader has not written its switch yet: wait
+    WritePrivateProfileStringW(L"Mods", L"SoftLock", L"0", t_ini); Frames(700); CK(Ini(L"SoftLock") == 1 && t_given == 2); Press();
+    WritePrivateProfileStringA("AiMaster", "SoftLockGiven", 0, t_own); WritePrivateProfileStringW(L"Mods", L"SoftLock", L"0", t_ini); DeleteFileA(t_dll); InterlockedExchange(&g_mk_sl, 0); Press(); Frames(700); CK(Ini(L"SoftLock") == 0 && t_given == 2 && g_mk_sl == 4); Press();   // not installed
     Off(); Frames(50); Press(); CK(Ini(L"EnemyAI") == 1 && lg_on() && g_am_want && g_am_state && t_notes == 1 && t_on);   // both were off: one press
     Off(); Frames(50); CK(!g_am_state); InterlockedIncrement(&t_press); Frames(60); InterlockedIncrement(&t_press); Frames(400); CK(lg_on());   // off during the game, a hasty second press
     if (!g_am_state) Press(); CK(g_am_state);
@@ -45,4 +53,4 @@ int main(void) {
     t_menu = 1; Press(); CK(!lg_on() && !t_notes); t_menu = 0;   // the mod menu is open
     SetFileAttributesW(t_ini, FILE_ATTRIBUTE_READONLY); g_am_want = 0; Press(); Frames(1200); CK(!lg_on() && t_notes == 1 && !t_on && !strcmp(t_second, MK_NO_FILE) && !g_am_want && !t_store[0]);   // it says so and changes nothing
     SetFileAttributesW(t_ini, FILE_ATTRIBUTE_NORMAL); Press(); CK(lg_on() && g_am_state && t_on == 1);
-    DeleteFileW(t_ini); RemoveDirectoryW(t_dir); printf("master_key_live: %d checks, %d bad\n", n, bad); return bad != 0; }
+    DeleteFileA(t_own); DeleteFileA(t_dll); DeleteFileW(t_ini); RemoveDirectoryW(t_dir); printf("master_key_live: %d checks, %d bad\n", n, bad); return bad != 0; }

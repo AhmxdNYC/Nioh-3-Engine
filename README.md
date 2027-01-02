@@ -42,7 +42,7 @@ everything you do slower or faster (50 - 150 %), "Turn speed" turns you faster w
 **Nioh3SoftLock** ([`mod/softlock/`](mod/softlock/)): without lock-on, your attacks and martial arts turn to the enemy the stick points at, in the way of Ninja
 Gaiden 1 to 3; stick let go they stay on the one your string is on, and a flick takes the next hit to somebody else. "Forward + button" is toward that enemy, as it is
 while locked on. "Reach" sets how far an attack may carry you to somebody just out of reach (0 - 200 cm), "Turn frames" how fast you face him. The game's option to lock on after a hit does nothing meanwhile. The lock-on button, dodges, guard, bow
-and guns stay the game's own. Items, talismans, ninjutsu and Guardian Spirit skills are aimed, but never carried. Never active online.
+and guns stay the game's own. Items, talismans, ninjutsu and Guardian Spirit skills are aimed, but never carried. Never active online. Off until you turn it on; the first time you turn on Enemy Encounters (Shift + U), it is turned on with it.
 
 Each mod works on its own; together they share one `dinput8.dll` loader and one menu.
 

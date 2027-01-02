@@ -6,7 +6,8 @@ The DLL holds two things:
 
 - the **`[BossAI]` settings** (`boss_ai_cd.h`): attack cooldown, follow-up timing, groups attack together. They work while the overhaul is
   off. While it is on they are at stock and greyed out on the Advanced page: both change the same attack timing.
-- the **AI overhaul** (`ai/`, by Hennadiy1): everything below. One switch, `[AiMaster] Enable` ("Smarter enemies" on the Enemy AI tab), on by default, applied within a second. Its shortcut is `[AiMaster] SwitchKey` with `SwitchKeyShift` (Shift+U, `ai/master_key.h`): it flips `Enable`, keeps every other setting and says "Enemy Encounters: Enabled / Disabled". If the mod is off on the Mods page, also from game start (`LiveToggle=1`: loaded and idle), it writes `[Mods] EnemyAI=1` first, the way that page does.
+- the **AI overhaul** (`ai/`, by Hennadiy1): everything below. One switch, `[AiMaster] Enable` ("Smarter enemies" on the Enemy AI tab), applied within a second. Its shortcut is `[AiMaster] SwitchKey` with `SwitchKeyShift` (Shift+U, `ai/master_key.h`): it flips `Enable`, keeps every other setting and says "Enemy Encounters: Enabled / Disabled". If the mod is off on the Mods page, also from game start (`LiveToggle=1`: loaded and idle), it writes `[Mods] EnemyAI=1` first, the way that page does.
+  The mod itself is off as shipped (`DefaultOn=0`, like Soft Lock). The first time the overhaul runs because the player wants it, it writes `[Mods] SoftLock=1` as well, once (`MkSoft`, `[AiMaster] SoftLockGiven`); after that Soft Lock is the player's.
   Off means stock enemies: hooks stay in and pass through, nothing is forced, nothing is spawned.
 
 The other rows of the tab (`choices.h`, live too): Strength (`[AiMaster] Strength`: attackers at a time and attack rate), Extra enemies (`[Spawns] ExtraEnemies`),

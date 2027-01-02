@@ -68,6 +68,8 @@ def off_means_idle():
     with open(os.path.join(MOD, "enemyai.c"), encoding="utf-8") as f:
         start = f.read().split("static DWORD WINAPI EaReadyThread", 1)[1]
     good = "livetoggle" in keys and "loadwhenoff" not in keys
+    with open(os.path.join(MOD, "manifest.ini"), encoding="utf-8") as f:
+        good &= "DefaultOn=0" in f.read().splitlines()  # off until the player turns it on (user 2027-01-02)
     good &= 0 < start.find("EaApplyOwnIni();") < start.find("if (!lg_on()) EaApplyLive();") < start.find("AiStart();")
     print("%-4s off = loaded and idle" % ("ok" if good else "FAIL"))
     return good

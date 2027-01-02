@@ -21,6 +21,7 @@ page = m.pages[0] if len(m.pages) == 1 else {}
 m.check(not m.rows and "tab" not in m.mod and page.get("type") == "page" and page.get("key") == "switch.SoftLock" and page.get("in") == "page.EnemyAI", "no rows and no tab: one switch, on the Mods page and on the Enemy Encounters page")
 m.check(len(page.get("note", "")) <= 64 and len(page.get("help", "")) <= 240 and "recommended" in page.get("note", ""), "its note there fits and recommends it")
 m.check(m.on(m.mod, "livetoggle"), "that switch works during the game")
+m.check(m.mod.get("defaulton") == "0", "off until it is turned on, by hand or by the first start of Enemy Encounters")
 # fine tuning is in the shipped ini only: the same keys and defaults as in the code
 RANGE = {"Reach": (0, 200), "Range": (300, 1200), "TurnFrames": (0, 20)}
 KEYS = ["Forward", "NoHitLock", "Reach", "Range", "TurnFrames"]

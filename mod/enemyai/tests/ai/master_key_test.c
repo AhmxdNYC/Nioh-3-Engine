@@ -18,5 +18,6 @@ int main(void) {
     CK(MkPlan(1, 1, 1, 0) == MK_FLIP && MkPlan(1, 1, 0, 0) == MK_MOD_ON && MkPlan(1, 0, 0, 0) == MK_SAY_TOOL && MkPlan(1, 0, 1, 0) == MK_SAY_TOOL);
     CK(MkPlan(0, 1, 0, 0) == MK_NOTHING && MkPlan(2, 1, 1, 0) == MK_NOTHING && MkPlan(1, 1, 0, 1) == MK_NOTHING && MkPlan(3, 1, 1, 0) == MK_FLIP);
     CK(MkArrived(1, 0, 9000) == 1 && MkArrived(0, 0, 100) == 0 && MkArrived(0, 1, 100) == -1 && MkArrived(0, 0, 5001) == -1);
+    CK(MkGive(0, 1, 1) == 1 && MkGive(0, 1, 0) == 0 && MkGive(1, 1, 1) == -1 && MkGive(1, 1, 0) == -1 && MkGive(0, 0, 1) == -1 && MkGive(0, 0, 0) == -1);   // Soft Lock: once, only when it is there, and only after the loader has written its switch
     N3SwitchText(m, sizeof m, "Camera Zoom Out", 1, ""); CK(!strcmp(m, "Camera Zoom Out: Enabled")); N3SwitchText(m, sizeof m, "Camera Zoom Out", 0, 0); CK(!strcmp(m, "Camera Zoom Out: Disabled"));
     printf("master_key: %d checks, %d bad\n", n, bad); return bad != 0; }
