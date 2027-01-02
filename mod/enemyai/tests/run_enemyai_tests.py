@@ -75,10 +75,28 @@ def off_means_idle():
     return good
 
 
+def shortcut_is_known():
+    """A [Hotkey] block whose Help is over 200 characters is dropped whole (mod/shared/n3manifest.h), and then Shift+U does nothing: seen on
+    2027-01-02, on the day the mod became off by default."""
+    sec, n, good = "", 0, True
+    with open(os.path.join(MOD, "manifest.ini"), encoding="utf-8") as f:
+        for ln in f:
+            ln = ln.strip()
+            if ln.startswith("["):
+                sec = ln.lower()
+                n += sec == "[hotkey]"
+            elif sec == "[hotkey]" and ln.lower().startswith("help=") and len(ln[5:].strip().encode("utf-8")) > 200:
+                print("[Hotkey] Help has %d characters, 200 at most" % len(ln[5:].strip().encode("utf-8")))
+                good = False
+    good &= n > 0
+    print("%-4s the shortcut is known" % ("ok" if good else "FAIL"))
+    return good
+
+
 def main():
     tmp = tempfile.mkdtemp(prefix="n3ea_")
     try:
-        a = c_tests(tmp) & countdown(tmp) & sites() & off_means_idle()
+        a = c_tests(tmp) & countdown(tmp) & sites() & off_means_idle() & shortcut_is_known()
         print("run_enemyai_tests: %s" % ("all ok" if a else "FAILED"))
         return 0 if a else 1
     finally:
