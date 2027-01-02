@@ -68,7 +68,7 @@ Whose fight it is (`ai_host.h`, `AiOwners`, asked every 250 ms):
 | `ambush_place.h` | | in a fixed world: which ambush started where, so the same one comes there again (`Nioh3EnemyAI_ambush_places.tsv` beside the DLL) |
 | `hell_keep.h` | | nobody of ours within 22 m of a lesser crucible, and no adds for the crucible's own wave enemies (they count as a group in the tables, 20 m): only the written waves of `crucible_hand.h` come there |
 | `half_moves_gen.h` | | halves of moves (the landing of a leap, the second part of a string: first hit within 4 frames) that are never started by themselves, and the files with a bow or a gun (`tools/gen_half_moves.py`; used by `reactions.h`, `squad_rules.h`, `slots.h`) |
-| `solo.h`, `solo_tick.h`, `solo_spots_gen.h` | `[Spawns] AmbushSoloPct`, `AmbushEmptyPct` | a weak enemy who stands all alone is a trap: bait, or gone and an ambush at his place |
+| `solo.h`, `solo_tick.h`, `solo_spots_gen.h` | `[Spawns] AmbushSoloPct`, `AmbushEmptyPct` | a weak enemy who stands all alone is a trap: bait, or gone and an ambush at his place. `SoHard` = places by hand where the trap always springs, whatever the ground (one: the road behind Naito Masatoyo's camp in Warring States) |
 | `ambush_site.h` | | does the ground here do for a fight (level, open, dry)? |
 | `cue.h`, `rest.h` | `[Spawns] AmbushSound`, `AmbushFlash` | a drum and a flash for an ambush, off by default; you kneel at a shrine |
 | `ground_fit.h` | | a formation fitted to hills, ledges and walls (`FORMATION` lines) |

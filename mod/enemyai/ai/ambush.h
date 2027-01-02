@@ -163,7 +163,7 @@ static void AbTick(void) {
     g_ab.moves = ScD2(pp, g_ab.at) > 20.0f * 20.0f; memcpy(g_ab.at, pp, 12); if (!g_ab.hasFrom) { g_ab.hasFrom = 1; memcpy(g_ab.from, pp, 12); }   // since the last look, 100 ms ago
     const int so = m < 0 || g_ps_known == 0 || (uint32_t)g_ps_place || AiSession() || SdCruHere() ? -1 : SoTick(pp, me, now);   // the lone enemies
     if (m < 0 || g_ws.on || g_el_cur_camp >= 0 || !ElQueueFor(GV_CAMP + 1, WS_MEN)) { g_ab.dir = 0; return; }
-    for (int q = 0; q < g_elq_n; ++q) if (!ElPopRule(q) && ScD2(g_elqa[q].p, pp) < AB_NOTICED * AB_NOTICED) { g_ab.dir = 0; return; }   // somebody else is about to appear here
+    for (int q = 0; q < g_elq_n && !SoHard(so); ++q) if (!ElPopRule(q) && ScD2(g_elqa[q].p, pp) < AB_NOTICED * AB_NOTICED) { g_ab.dir = 0; return; }   // somebody else is about to appear here
     if (!g_ab.arrived) { g_ab.arrived = 1; memcpy(g_ab.in, pp, 12); }
     // the zone ahead: its fight is chosen and loaded now
     if (g_ab.arrived && g_ps_known && !(uint32_t)g_ps_place && !ElNoOurs() && !AiSession()) { const int s = SoNear(w, g_so_st, pp[0], pp[2], 9000.0f, 0), a = s >= 0 ? AB_NZ + s : AbWho(g_ab.seed, m, g_ab.st, pp[0], pp[2], g_ab_reach + AB_AHEAD);
@@ -173,9 +173,10 @@ static void AbTick(void) {
     if (z != g_ab.zone) { AbForget(); g_ab.zone = z; }
     if (g_ab.hold) return;
     // it began somewhere in this world before: there, and there always (ambush_place.h)
-    int sure = 0; if (so < 0 && g_ab.seed) { const int i = ApHas(g_ab.seed, m, z); if (i >= 0) { const float dx = g_ap[i].x - pp[0], dz = g_ap[i].z - pp[2]; if (dx * dx + dz * dz > AP_AT * AP_AT) { g_ab.dir = 0; return; } sure = 1; } }
+    int sure = 0; if (so < 0 && g_ab.seed) { const int i = ApHas(g_ab.seed, m, z); if (i >= 0) { const float dx = g_ap[i].x - pp[0], dz = g_ap[i].z - pp[2]; if (dx * dx + dz * dz > AP_AT * AP_AT) { g_ab.dir = 0; return; } sure = 1; } }   // (solo.h SoHard: the same by hand)
+    const int hard = SoHard(so); if (hard) { if ((g_ab.hasFired && ScD2(pp, g_ab.fired) < g_ap_apart * g_ap_apart) || (g_ab.endT && ScD2(pp, g_ab.ended) < g_ap_apart * g_ap_apart)) return; sure = 1; }
     if (sure) { float d = 0, g; const int f = AbForbid(me, pp); g_ab.dir = 0; if (!g_ab.moves || MrHold(now) || ScD2(pp, g_ab.in) < AB_ARRIVE * AB_ARRIVE || (g_ab.endT && now - g_ab.endT < AB_REST) || f) return;
-        if (AbBusy(me, pp, &d, AB_BUSY, 0) == 1 || !g_sc_fn || !ScGround(ScGameRay, pp[0], pp[1], pp[2], &g) || fabsf(g - pp[1]) > 40.0f) return; memcpy(g_ab.c, pp, 12); g_ab.c[1] = g; }
+        if (AbBusy(me, pp, &d, AB_BUSY, hard ? g_so[so].c : 0) == 1 || !g_sc_fn || !ScGround(ScGameRay, pp[0], pp[1], pp[2], &g) || fabsf(g - pp[1]) > 40.0f) return; memcpy(g_ab.c, pp, 12); g_ab.c[1] = g; }
     else if (!g_ab.dir) {
         if (!g_ab.moves) return;   // whatever kept it from starting: it never starts while you stand still
         if (g_ab.hasTried && ScD2(pp, g_ab.tried) < (so >= 0 ? 250.0f * 250.0f : 500.0f * 500.0f)) return;   // standing around in it

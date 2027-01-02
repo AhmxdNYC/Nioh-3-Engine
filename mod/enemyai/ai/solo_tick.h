@@ -31,7 +31,7 @@ static void SoRoom(int i) { const int w = kSoSpot[i].map, m = AbMap(w); if (m < 
 static void SoDrop(int i, const char* why) { ElLog("AMBUSH lone %s %u: %s -> he is left as he is", SoName(i), kSoSpot[i].pid, why); SoBack(i, 0); g_so_st[i] = SO_NONE; SoRoom(i); }
 // The ground round him (o = the place), while you are still far away. 1 = good, 0 = not known yet, -1 = no trap here
 static int SoLook(int i, SoRt* r, float d, uint64_t me) {
-    if (r->good) return 1; if (d > 16000.0f) return 0; const int bait = g_so_st[i] == SO_BAIT; if (bait) { float bd = 0; const int f = AbForbid(me, r->p), b = f ? 0 : AbBusy(me, r->p, &bd, SO_CLEAR, r->c);   // the ambush finds its ground round YOU when he is sprung: where he stands does not matter (his session of 2026-12-24 22:48: 47 refusals at 6 places, not one trap was left)
+    if (r->good) return 1; if (d > 16000.0f) return 0; const int bait = g_so_st[i] == SO_BAIT; if (bait) { float bd = 0; const int f = AbForbid(me, r->p), b = f || SoHard(i) ? 0 : AbBusy(me, r->p, &bd, SO_CLEAR, r->c);   // the ambush finds its ground round YOU when he is sprung: where he stands does not matter (his session of 2026-12-24 22:48: 47 refusals at 6 places, not one trap was left)
             if (f >= 10 || b == 1) { static char w[80]; if (f >= 10) snprintf(w, sizeof w, "%s", AbWhy(f)); else snprintf(w, sizeof w, "somebody else lives %.0f m from him", bd); SoDrop(i, w); return -1; }
             if (f) return 0; r->good = 1; ElLog("AMBUSH lone %s %u, %.0f m away: bait", SoName(i), kSoSpot[i].pid, d / 100.0f); return 1; }
     if (d < 2000.0f) { SoDrop(i, "you were there before the ground could be looked at"); return -1; }
@@ -65,7 +65,7 @@ static int SoTick(const float* pp, uint64_t me, ULONGLONG now) {
             else if ((SoMayGo(d, SoSeen(r->p, pp, me)) || SoFresh(now - r->came, d)) && SoSet(c, 0)) { r->gone = 1; ++g_so_ngone; g_so_owe[i] = 0; r->t = now; r->asked = 0; ElLog("AMBUSH lone %s %u is gone, %.0f m from you", SoName(i), kSoSpot[i].pid, d / 100.0f); } }
         else if (r->gone && c) { if (SoActive(c)) { ++r->back; r->gone = 0; --g_so_ngone; SoSet(c, 1); continue; }
             if (!r->asked && now - r->t >= 300) { uint32_t l = 0; r->asked = 1; RxRd32(c + g_so_lod, &l); ElLog("AMBUSH lone %s %u: the game says he is not active, display state %u (2 = not shown)", SoName(i), kSoSpot[i].pid, g_so_lod ? l : 9u); } }
-        if (!r->sprung && SoSprung(g_so_st[i], alive, aware, hurt, d, pp[1] - r->p[1])) { r->sprung = 1; ElLog("AMBUSH lone %s %u: the trap is sprung, %.1f m (%s)", SoName(i), kSoSpot[i].pid, d / 100.0f, g_so_st[i] == SO_EMPTY ? "nobody there" : !alive ? "he is dead" : aware ? "he knows you" : hurt ? "he is hurt" : "you walked up to him"); }
+        if (!r->sprung && (SoSprung(g_so_st[i], alive, aware, hurt, d, pp[1] - r->p[1]) || SoHardSprung(i, g_so_st[i], d, pp[1] - r->p[1]))) { r->sprung = 1; ElLog("AMBUSH lone %s %u: the trap is sprung, %.1f m (%s)", SoName(i), kSoSpot[i].pid, d / 100.0f, g_so_st[i] == SO_EMPTY ? "nobody there" : !alive ? "he is dead" : aware ? "he knows you" : hurt ? "he is hurt" : "you walked up to him"); }
         if (r->sprung && d > 3500.0f) r->sprung = 0;   // you got away before it found a good place
         if (r->sprung && d < cd) { cd = d; call = i; } }
     return call; }
